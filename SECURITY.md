@@ -1,127 +1,78 @@
 # Security
 
-What the `cortad` command does on your machine, what it sends to Cortad, and how Cortad keeps and
-deletes it.
+## Package integrity
 
-## Check it yourself
+Every npm release is built and published from this repository by GitHub Actions with build provenance.
 
-- This package is built and published from this repository by GitHub Actions, with a signed build
-  record on npm. `npm view cortad dist.attestations` shows it.
-- `npx -y cortad --explain` lists every file a connect would send, grouped by why each was picked. It
-  connects to nothing and writes nothing.
-- Everything the command sends to Cortad goes to `https://cortad.com`, over HTTPS. Its other
-  connections are to your app on your machine, to the stores your app's env names (samples, below),
-  and to the tool you choose for production history.
+Run `npm view cortad dist.attestations` to verify the published attestations.
 
-## What a connect sends
+PyPI releases use trusted publishing without a stored publishing token.
 
-You choose what Cortad gets: the files around your AI, picked on your machine (the default), or, with
-`--agent-picks`, only what your coding agent sends, such as a written `cortad/spec.md` of your AI's
-routes, request shapes, tools and rules in place of any code. Cortad never opens your app's databases
-or vector stores unless you connect with `--samples`.
+Both packages have zero dependencies and no installation scripts.
 
-**The files around your AI.** On your machine, Cortad's parsers pick the prompts, the tools the model
-can call, the code that calls a model, the routes that reach it and the request shapes they accept,
-and your evals. A file your code reads from disk goes only when its name or folder says it is a
-prompt. Every prompt file goes only after a check for secrets and for personal details: contact
-details, ids, dates of birth, and a person's name beside a health or family note. Code that guards
-sign-in, admin or paid access stays on your machine unless your coding agent sends it. Cortad's server can
-later ask only for a file in that set. If you would rather choose the files yourself, your coding agent can pick and send
-them instead (see README.md).
+## Setup credentials
 
-These are never sent:
+A setup code expires after 15 minutes and can be exchanged once for a setup session. The session lasts 24 hours and grants access only to setup endpoints.
 
-- Env files (`.env`, `.env.*`, `*.env`, `.envrc`), key or certificate files (`.pem`, `.key`,
-  `.p12`, `.pfx`, `.jks`, `.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`), anything in `.ssh`,
-  `.gnupg` or `.aws`, and `.npmrc` and `.netrc`.
-- The `.git` folder and the commit history. Only the 40-character id of the commit you are on is
-  sent, so a simulation is tied to the code it tested.
-- Files git ignores.
-- Any file that holds a private key, a provider token, or the value of a variable named as a secret
-  (its name has KEY, SECRET, TOKEN, PASSW, PRIVATE or CREDENTIAL in it, its value 12 characters or
-  more) in your env files or your environment.
-- Data files: CSV, JSON Lines, Parquet, spreadsheets and JSON over 64 KB.
-- Dependency, build and cache folders, databases, logs, lock files, archives, media, fonts, binaries
-  and model weights.
-- Symbolic links, files over 25 MB, and anything past 256 MB in total.
+## Local preview
 
-**The folder's name,** for your account's list of connected apps. Never the hostname.
+The `describe` command opens only files that Git tracks or would track.
 
-## What a simulation sends
+Hidden files and directories, including environment files, `.ssh` and `.aws`, are excluded. The same applies to vendored dependencies, build directories, lockfiles, key and certificate files, minified bundles, symbolic links, binaries and files larger than 512 KB.
 
-- **Test conversations.** Simulated users send messages to your app on your machine, each labelled
-  with the header `x-cortad-simulation: 1`. Your app's replies go to Cortad. Your app stores the
-  conversations wherever it stores its own chats. Your first simulation starts after your yes, given in
-  the browser or to your coding agent. After that, your coding agent starts one to test each change it
-  makes to your AI.
-- **Your app's model calls.** What your app sent its model while answering a test message, and what
-  the model answered.
-- **Your app's routes,** as your app lists them.
-- **Samples of your app's own content,** only when you connect with `--samples`: from the search or vector stores your app's env names,
-  opened on your machine, with personal details removed by the same rules as production history
-  below, so simulated users ask about your real content.
-- **Your app's output,** masked: the first error line printed while answering each test message, up
-  to 2,000 characters when Cortad asks for the log, and the last 2,000 characters when your app fails to
-  start or stops answering. All of it stays on your machine in `~/.cortad/<project>/app.log` (file
-  mode 0600).
-- **Paths in your project** are sent relative to it, with your home folder as `~`.
+The resulting preview is limited to 2 MB and remains on the machine until `cortad send` runs.
 
-## How secrets are masked
+## Secret masking
 
-The command collects the secret values in your env files, in the env files your start command names,
-and in environment variables named as credentials, and replaces each with `[masked]` in your app's
-output and in everything it sends.
+Values resembling credentials are masked locally. The masking rules cover:
 
-## What Cortad's server can make your machine do
+- Provider keys for OpenAI, Anthropic, Google, xAI, Groq, Hugging Face, Replicate and Perplexity.
+- AWS keys and GitHub, Slack and Stripe tokens.
+- Cortad API keys and JSON Web Tokens.
+- Private key blocks and passwords embedded in URLs.
+- Long random values assigned to names containing `KEY`, `SECRET`, `TOKEN`, `PASSWORD` or `CREDENTIAL`.
 
-- Send requests to your app's own port, and to no other port or host. The replies go to Cortad. Where an endpoint needs a signed-in user and you send it one message
-  yourself, later test messages to that endpoint carry that same sign-in. To learn the request your
-  own page makes, the command may open that page on your machine in a headless browser; nothing the
-  browser sees is sent.
-- Get a copy of a file it was sent, and of no other.
-- Take samples of your app's stores, as above.
-- Restart your app with your own start command.
+The `send` command scans the preview again. Submission is blocked if any entry still contains a detected credential. Cortad's server repeats this validation and rejects entries containing detected credentials.
 
-Any command the server sends is refused and noted in `~/.cortad/<project>/refused.log`.
+Stored previews are encrypted with the account's own key using AES-256-GCM.
 
-## What changes on your machine
+## Runtime authentication and identity
 
-- While Cortad tests your app, the command raises your app's own request-rate and concurrency limits
-  for that session, so simulated users are not turned away. It never raises a spend or budget limit.
-- One test account is made on your app's own sign-up, only after your yes, and kept in `~/.cortad`.
-- Cortad's tools and skill are added to one coding agent, inside this project only: the agent running
-  the connect, or on a plain terminal the one you name, or none. For Claude Code its entry is the
-  per-project one in `~/.claude.json`, as `claude mcp add` writes it; nothing else is written to your
-  home folder for any agent. The command prints every file it changed, `cortad unstick` removes the
-  skill, and `README.md` lists every file it creates.
+The API key remains inside the application. Requests are authenticated using HMAC signatures generated with that key.
 
-## Production conversations, when you send them
+A person's identifier leaves the application as the SHA-256 digest of `cortad:user:<id>`, the same digest `send-history` makes, and is stored by Cortad only as an HMAC digest generated with the account's key.
 
-`cortad intelligence history` runs only when you ask for it.
+Application conversation identifiers are stored by Cortad only as HMAC digests generated with the account's key.
 
-- From a database, it first takes only table and field names, never a row. Then it opens only the
-  tables you said yes to, read-only, on your machine.
-- It sends the newest whole conversations from the last 30 days, up to 2,500 messages.
-  Conversations Cortad itself had with your app are left out.
-- Before anything is written or sent, Cortad's rules remove from every message, tool call and tool
-  result: private keys, tokens and credentials, emails in any script, phone numbers in local and
-  international formats (Arabic-Indic and Persian digits counted as digits), national ID and exam seat
-  numbers, dates of birth, social handles, street addresses, payment card numbers, IBANs, IP
-  addresses, US Social Security numbers and values from your env files.
-- `--redact-with "<command>"` runs your own redaction on every text first; if it fails, nothing is
-  sent.
-- Conversation and user ids are replaced with an HMAC whose salt is made on your computer and never
-  sent.
-- `--dry-run` writes exactly what would be sent to `~/.cortad/<project>/history-dry-run.jsonl`,
-  readable only by you, and sends nothing.
+## OpenTelemetry
+
+The exporter uses a token derived from the API key, restricted to trace ingestion.
+
+Personal identifiers within spans travel over TLS and are stored by Cortad only as HMAC digests generated with the account's key.
+
+## Session replay
+
+The page tag masks every input. Its key contains no secret and, when configured with the application's address, is restricted to that site.
+
+## Past conversations
+
+The `send-history` command replaces conversation and personal identifiers with SHA-256 digests generated locally.
+
+Every message passes through the same secret-masking rules used for the local preview.
+
+Running the command with `--preview` transmits nothing.
+
+## Network connections
+
+All communication with Cortad goes to `https://cortad.com` over HTTPS.
 
 ## Where Cortad keeps data
 
 - Database: Postgres, hosted by PlanetScale, reached only over TLS with the server's certificate
   checked.
-- Code versions and the words of production conversations: Cloudflare R2, reached only through the
-  Cortad API. Conversations brought in from your own store are kept in the database instead,
-  encrypted with your account's key.
+- The words of production conversations: Cloudflare R2, reached only through the Cortad API.
+  Conversations brought in from your own store are kept in the database instead, encrypted with
+  your account's key.
 - The Cortad API runs on Cloudflare Workers and Cloudflare Containers.
 - No route of the Cortad API stores a model-provider key.
 
@@ -129,20 +80,11 @@ Any command the server sends is refused and noted in `~/.cortad/<project>/refuse
 
 - In transit: HTTPS.
 - Per account: each account has its own 256-bit key, stored only wrapped (AES-256-GCM).
-- Each stored object is encrypted with its own data key (AES-256-GCM), made new every time it is
-  written: each file's content in a code version, each code version's list of files, and each
-  production conversation. The data key is wrapped by the account's key, and the object's storage
+- Each production conversation is encrypted with its own data key (AES-256-GCM), made new every
+  time it is written. The data key is wrapped by the account's key, and the object's storage
   address is bound into the encryption, so an object moved elsewhere does not decrypt.
-- Test conversations, simulation results, account records, and short quotes taken from production
-  conversations are in the database, which PlanetScale encrypts at rest. R2 also encrypts every object
-  at rest (AES-256-GCM).
-
-## Keeping and deleting
-
-- You can delete a production conversation at any time.
-- You can delete your account in Settings. Its keys stop working at once.
-- Whether Cortad may also use your data to improve the service is your choice, on the Data Sharing
-  screen or in Settings.
+- Account records and short quotes taken from production conversations are in the database, which
+  PlanetScale encrypts at rest. R2 also encrypts every object at rest (AES-256-GCM).
 
 ## Who processes your data
 

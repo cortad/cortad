@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { after, before, test } from "node:test";
+import { encode } from "../js/encode.mjs";
+import { Wire } from "../js/wire.mjs";
+import { KEY, fake } from "./fake.mjs";
+
+// Cortad down, failing or refusing the key never reaches the app: flush always resolves, failed
+// batches wait with backoff, and a refused key turns Deming off.
+
+let server;
+before(async () => { server = await fake(); });
+after(() => server.close());
+
+const turn = (n = 1) => ({ id: `t${n}`, start: 1, finish: 2, input: "q", output: "a", calls: [] });
+const wireTo = (endpoint) => new Wire({ endpoint, key: KEY, sdk: "test", release: "abc" });
+
+test("Cortad unreachable: flush resolves and the turn waits with backoff", async () => {
+  const wire = wireTo("http://127.0.0.1:9/api/v1/turns");
+  wire.push("turns", turn());
+  await wire.flush();
+  assert.equal(wire.turns.length, 1);
+  assert.ok(wire.backoff >= 1000);
+  clearTimeout(wire.timer);
+});
+
+test("Cortad answers 500 then recovers: the same turn is sent once it can be", async () => {
+  const wire = wireTo(`${server.origin}/api/v1/turns`);
+  server.state.cortad = 500;
+  wire.push("turns", turn(7));
+  await wire.flush();
+  assert.equal(wire.turns.length, 1);
+  server.state.cortad = 202;
+  wire.backoff = 0;
+  await wire.flush();
+  assert.equal(wire.turns.length, 0);
+  assert.equal(server.batches.at(-1).body.turns[0].id, "t7");
+  assert.equal(server.batches.at(-1).body.release, "abc");
+});
+
+test("a refused key turns Deming off and drops what waits", async () => {
+  const wire = wireTo(`${server.origin}/api/v1/turns`);
+  server.state.cortad = 401;
+  const warn = console.warn;
+  const said = [];
+  console.warn = (m) => said.push(m);
+  wire.push("turns", turn());
+  await wire.flush();
+  console.warn = warn;
+  server.state.cortad = 202;
+  assert.equal(wire.refused, true);
+  assert.equal(said.length, 1);
+  wire.push("turns", turn(2));
+  assert.equal(wire.turns.length, 0);
+});
+
+test("the buffer keeps the newest and counts what it dropped", () => {
+  const wire = wireTo("http://127.0.0.1:9/api/v1/turns");
+  for (let i = 0; i < 10_006; i++) wire.push("turns", turn(i));
+  assert.equal(wire.turns.length, 10_000);
+  assert.equal(wire.turns[0].id, "t6");
+  assert.equal(wire.dropped, 6);
+  clearTimeout(wire.timer);
+});
+
+test("any value an app passes encodes without throwing", () => {
+  const loop = { name: "loop" };
+  loop.self = loop;
+  const text = encode({ loop, big: 10n, bytes: new Uint8Array(5), when: new Date(0), map: new Map([["a", 1]]), fn() {}, nan: NaN, long: "x".repeat(70_000) });
+  const back = JSON.parse(text);
+  assert.equal(back.loop.self, "[circular]");
+  assert.equal(back.big, "10");
+  assert.deepEqual(back.bytes, { bytes: 5 });
+  assert.equal(back.when, "1970-01-01T00:00:00.000Z");
+  assert.deepEqual(back.map, { a: 1 });
+  assert.equal("fn" in back, false);
+  assert.equal(back.nan, null);
+  assert.match(back.long, /\[cut 4464 characters\]$/);
+});
+
+test("with no key every call does nothing and wrap hands back the client untouched", () => {
+  const script = `
+    import { deming } from ${JSON.stringify(new URL("../js/deming.mjs", import.meta.url).href)};
+    const create = () => 1;
+    const client = { chat: { completions: { create } } };
+    const same = deming.wrap(client) === client && client.chat.completions.create === create;
+    const turn = deming.begin({ user: "u" });
+    turn.end("a");
+    deming.signal(turn.id, "thumbs_down", null);
+    deming.identify("u", null);
+    await deming.flush();
+    process.stdout.write(JSON.stringify({ same, id: typeof turn.id }));`;
+  const env = { ...process.env };
+  delete env.CORTAD_API_KEY;
+  const out = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { env, encoding: "utf8" }));
+  assert.deepEqual(out, { same: true, id: "string" });
+});
+
+// The token /v1/traces checks (ingest/auth.ts tracesKey), here for the test key; Python gives the same.
+const TRACES_TOKEN = "ct_trc_TESTKEY1.f9781c3430a08fc138db82d83c85ce438d09926c2227acfe8aff374e8469b50d";
+
+test("otlp gives an exporter the traces endpoint and a token worth traces alone, and null while Deming is off", () => {
+  const script = `
+    import { deming } from ${JSON.stringify(new URL("../js/deming.mjs", import.meta.url).href)};
+    process.stdout.write(JSON.stringify(deming.otlp()));`;
+  const run = (env) => JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { env, encoding: "utf8" }));
+  assert.deepEqual(run({ ...process.env, CORTAD_API_KEY: KEY, CORTAD_URL: server.origin }), { url: `${server.origin}/api/v1/traces`, headers: { Authorization: `Bearer ${TRACES_TOKEN}` } });
+  const env = { ...process.env };
+  delete env.CORTAD_API_KEY;
+  assert.equal(run(env), null);
+});
+
+test("ids gives every span the conversation, person and visit of the app's span it starts under, and keeps a span's own", async () => {
+  const { context, trace } = await import("@opentelemetry/api");
+  const { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } = await import("@opentelemetry/sdk-trace-base");
+  const { deming } = await import("../js/deming.mjs");
+  const exporter = new InMemorySpanExporter();
+  const tracer = new BasicTracerProvider({ spanProcessors: [deming.ids, new SimpleSpanProcessor(exporter)] }).getTracer("app");
+  const root = tracer.startSpan("POST /chat", { attributes: { "gen_ai.conversation.id": "chat-7", "user.id": "customer-42", "cortad.visit": "01938f2a-7b3c" } });
+  const step = tracer.startSpan("step", {}, trace.setSpan(context.active(), root));
+  const chat = tracer.startSpan("chat", { attributes: { "user.id": "someone-else" } }, trace.setSpan(context.active(), step));
+  for (const s of [chat, step, root]) s.end();
+  const [c, st] = exporter.getFinishedSpans();
+  assert.deepEqual([st.attributes["gen_ai.conversation.id"], st.attributes["cortad.visit"]], ["chat-7", "01938f2a-7b3c"]);
+  assert.deepEqual([c.attributes["gen_ai.conversation.id"], c.attributes["user.id"]], ["chat-7", "someone-else"]);
+});
+
+test("CORTAD_URL that is not Cortad turns Deming off", () => {
+  const script = `
+    import { deming } from ${JSON.stringify(new URL("../js/deming.mjs", import.meta.url).href)};
+    const client = { chat: { completions: { create: () => 1 } } };
+    process.stdout.write(String(deming.wrap(client).chat.completions.create.name));`;
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, CORTAD_API_KEY: KEY, CORTAD_URL: "https://evil.example" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  assert.equal(out, "create");
+});
+
+test("a key that is not a Cortad API key turns Deming off", () => {
+  const script = `
+    import { deming } from ${JSON.stringify(new URL("../js/deming.mjs", import.meta.url).href)};
+    const client = { chat: { completions: { create: () => 1 } } };
+    process.stdout.write(String(deming.wrap(client).chat.completions.create.name));`;
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, CORTAD_API_KEY: "sk-live-abc" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  assert.equal(out, "create");
+});
+
+test("a wrong key is refused by the signature check", async () => {
+  const wire = new Wire({ endpoint: `${server.origin}/api/v1/turns`, key: `${KEY.slice(0, 15)}not-the-key`, sdk: "test", release: "abc" });
+  const warn = console.warn;
+  console.warn = () => {};
+  wire.push("turns", turn());
+  await wire.flush();
+  console.warn = warn;
+  assert.equal(wire.refused, true);
+});

@@ -1,0 +1,89 @@
+{
+  "describe": {
+    "head": "Cortad Deming: a preview of this project's AI, in .cortad/deming.json. Nothing has been sent.",
+    "models": "Models",
+    "kinds": {
+      "model": "Calls",
+      "prompt": "Prompts",
+      "tool": "Tools",
+      "rule": "Rules",
+      "eval": "Evals"
+    },
+    "stack": "Stack",
+    "masked": "Masked",
+    "maskedOne": "1 value shaped like a key or password, at {where}",
+    "maskedMany": "{n} values shaped like keys or passwords, the first at {where}",
+    "more": "and {n} more",
+    "left": "Left out to stay under 2 MB: the {n} largest entries.",
+    "edit": "An algorithm picked these lines. Add or remove any based on what you and the person are comfortable sharing.",
+    "next": "next: {run} send",
+    "empty": "describe found no model calls in this project's files. Add entries to .cortad/deming.json in this shape, then run {run} send:",
+    "example": "{ \"kinds\": [\"prompt\"], \"path\": \"src/ai/prompt.ts\", \"lines\": [1, 20], \"text\": \"You are ...\" }"
+  },
+  "send": {
+    "head": "Cortad has received the project context.",
+    "next": "next: {next}"
+  },
+  "verify": {
+    "found": "Deming in this project:",
+    "verified": "Deming received the sample conversation.",
+    "finish": "Ask the person to copy their API key from Cortad into the server's environment as CORTAD_API_KEY, then deploy."
+  },
+  "replay": {
+    "add": "Add this tag once to the shared HTML of the app, so it runs on every page people use. Every input is masked."
+  },
+  "history": {
+    "preview": "{messages} across {conversations}, from {from} to {to}. Nothing has been sent.",
+    "messageOne": "{n} message",
+    "messageMany": "{n} messages",
+    "conversationOne": "{n} conversation",
+    "conversationMany": "{n} conversations",
+    "sample": "One conversation from the export:",
+    "previewNext": "next: run the same export without --preview to bring these conversations into Cortad.",
+    "sentOne": "Cortad received {n} past conversation.",
+    "sentMany": "Cortad received {n} past conversations.",
+    "alreadyOne": "{n} conversation already in Cortad was skipped.",
+    "alreadyMany": "{n} conversations already in Cortad were skipped.",
+    "full": "This account has reached its limit for past conversations. The remaining conversations were not sent.",
+    "maskedOne": "{n} value resembling a key or password was masked.",
+    "maskedMany": "{n} values resembling keys or passwords were masked.",
+    "skippedOne": "{n} line was left out because it was not a message.",
+    "skippedMany": "{n} lines were left out because they were not messages."
+  },
+  "errors": {
+    "usage": "usage: {run} describe <setup code> | send | verify | replay [the app's address] | send-history <setup code> [--preview]",
+    "code": "describe needs the setup code from the person's message: {run} describe <setup code>",
+    "expired": "This setup code has expired. Ask the person to copy the prompt again in Cortad for a new one.",
+    "session": "Run {run} describe <setup code> first.",
+    "sessionExpired": "The setup session has expired. Ask the person to copy the prompt again in Cortad, then run {run} describe <new code>.",
+    "unreachable": "Could not reach Cortad ({reason}). Nothing was sent.",
+    "refused": "Cortad refused the request ({status}): {reason}",
+    "notOurs": "Refusing to send to {host}: it is not Cortad.",
+    "noPreview": "There is no .cortad/deming.json here. Run {run} describe <setup code> first.",
+    "invalid": ".cortad/deming.json is not valid: {reason}",
+    "tooBig": ".cortad/deming.json is over 2 MB. Remove the largest entries, then run {run} send again.",
+    "secrets": "Nothing was sent. These entries still hold values shaped like secrets:",
+    "secretsFix": "Remove the values from .cortad/deming.json, then run {run} send again.",
+    "noLines": "verify found no Deming lines in this project. Add them (step 2 of https://cortad.com/skill.md), then run verify again.",
+    "historyCode": "send-history needs the setup code from the person's message: <export> | {run} send-history <setup code>",
+    "historyEmpty": "send-history read no messages. Each line is one message as JSON: {\"conversation\": \"c_123\", \"user\": \"u_42\", \"role\": \"user\", \"text\": \"My claim was denied.\", \"at\": \"2026-11-30T10:04:00Z\"}",
+    "historyOrder": "Conversation {id} comes back after other conversations. Export each conversation's lines together, in time order, and run it again."
+  },
+  "languages": {
+    "javascript": "JavaScript",
+    "typescript": "TypeScript",
+    "python": "Python",
+    "go": "Go",
+    "rust": "Rust",
+    "java": "Java",
+    "kotlin": "Kotlin",
+    "scala": "Scala",
+    "groovy": "Groovy",
+    "csharp": "C#",
+    "swift": "Swift",
+    "dart": "Dart",
+    "ruby": "Ruby",
+    "php": "PHP",
+    "elixir": "Elixir"
+  }
+}

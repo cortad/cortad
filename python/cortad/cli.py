@@ -1,0 +1,194 @@
+"""The cortad command, as js/cli.mjs: describe, send and verify, printing the same words."""
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+from .api import Stop, api_of, open_session, post, read_session, write_private
+from .describe import KINDS, describe
+from .history import preview_history, send_history
+from .send import send
+from .verify import verify
+from .version import VERSION
+
+_here = Path(__file__).resolve().parent
+_words_path = _here / "words.json"
+if not _words_path.exists():
+    _words_path = _here.parent.parent / "words.json"
+WORDS = json.loads(_words_path.read_text(encoding="utf-8"))
+RUN = "uvx cortad"
+_CODE = re.compile(r"[A-Z2-9]{8}")
+
+
+def say(template, **vars):
+    return re.sub(r"\{(\w+)\}", lambda m: str(vars[m[1]]) if m[1] in vars else RUN if m[1] == "run" else m[0], template)
+
+
+def out(line=""):
+    sys.stdout.write(f"{line}\n")
+
+
+def table(rows):
+    w = max(len(k) for k, _ in rows) + 2
+    for k, v in rows:
+        out(f"  {k.ljust(w)}{v}")
+
+
+def listed(items, most=4):
+    shown = ", ".join(items[:most])
+    return shown + (f", {say(WORDS['describe']['more'], n=len(items) - most)}" if len(items) > most else "")
+
+
+def run_describe(root, code):
+    if code is not None:
+        code = code.strip().upper()
+        if not _CODE.fullmatch(code):
+            raise Stop("code")
+        open_session(root, api_of(os.environ.get("CORTAD_URL")), code)
+    else:
+        try:
+            read_session(root)
+        except Stop:
+            raise Stop("code") from None
+    found = describe(root)
+    write_private(root, "deming.json", json.dumps(found["preview"], indent=2, ensure_ascii=False) + "\n")
+    print_describe(found)
+
+
+def print_describe(found):
+    W, preview = WORDS["describe"], found["preview"]
+    out(W["head"])
+    out()
+    rows = []
+    if found["models"]:
+        rows.append((W["models"], listed(found["models"], 6)))
+    for kind in KINDS:
+        where = [f"{e['path']}:{e['lines'][0]}-{e['lines'][1]}" for e in preview["entries"] if kind in e["kinds"]]
+        if where:
+            rows.append((W["kinds"][kind], listed(where)))
+    s = preview["stack"]
+    stack = list(dict.fromkeys([WORDS["languages"].get(l, l) for l in s["languages"]] + s["frameworks"] + s["ai"] + s["tracing"] + s["replay"]))
+    if stack:
+        rows.append((W["stack"], ", ".join(stack)))
+    masked = found["masked"]
+    if masked:
+        rows.append((W["masked"], say(W["maskedOne"] if len(masked) == 1 else W["maskedMany"], n=len(masked), where=f"{masked[0]['path']}:{masked[0]['line']}")))
+    if rows:
+        table(rows)
+    if found["left"]:
+        out()
+        out(say(W["left"], n=found["left"]))
+    out()
+    if not preview["entries"]:
+        out(say(W["empty"]))
+        out(f"  {W['example']}")
+        return
+    out(W["edit"])
+    out()
+    out(say(W["next"]))
+
+
+def run_send(root):
+    answer = send(root)
+    out(WORDS["send"]["head"])
+    if answer.get("next"):
+        out()
+        out(say(WORDS["send"]["next"], next=answer["next"]))
+
+
+def run_verify(root):
+    W = WORDS["verify"]
+    lines = verify(root)["lines"]
+    out(W["found"])
+    for l in lines[:8]:
+        out(f"  {l['path']}:{l['line']}  {l['what']}")
+    out()
+    out(W["verified"])
+    out(W["finish"])
+
+
+def _one_line(text, most=100):
+    t = " ".join(text.split())
+    return f"{t[:most - 3]}..." if len(t) > most else t
+
+
+def run_history(root, args):
+    """The app's past conversations from the agent's export on stdin. --preview reads them and sends
+    nothing."""
+    W = WORDS["history"]
+
+    def count(key, n):
+        return say(W[f"{key}{'One' if n == 1 else 'Many'}"], n=n)
+
+    if "--preview" in args:
+        p = preview_history(sys.stdin)
+        if not p["conversations"]:
+            raise Stop("historyEmpty")
+        out(say(W["preview"], messages=count("message", p["messages"]), conversations=count("conversation", p["conversations"]), **{"from": p["from"][:10], "to": p["to"][:10]}))
+        out(W["sample"])
+        for m in p["first"]["messages"][:6]:
+            out(f"  {m['role'].ljust(10)}{_one_line(m['text'])}")
+        if p["masked"]:
+            out(count("masked", p["masked"]))
+        if p["skipped"]:
+            out(count("skipped", p["skipped"]))
+        out()
+        out(W["previewNext"])
+        return
+    code = args[0].strip().upper() if args else ""
+    if not _CODE.fullmatch(code):
+        raise Stop("historyCode")
+    open_session(root, api_of(os.environ.get("CORTAD_URL")), code)
+    r = send_history(sys.stdin, read_session(root))
+    out(count("sent", r["taken"]))
+    if r["already"]:
+        out(count("already", r["already"]))
+    if r["full"] or r["over"]:
+        out(W["full"])
+    if r["masked"]:
+        out(count("masked", r["masked"]))
+    if r["skipped"]:
+        out(count("skipped", r["skipped"]))
+
+
+def run_replay(root, site):
+    """The page tag for session replay, with a public key made for this account; given the app's
+    address, the key answers that site alone."""
+    session = read_session(root)
+    answer = post(session["api"], "/v1/setup/replay", {"site": site} if site else {}, session["session"])
+    out(answer["tag"])
+    out(WORDS["replay"]["add"])
+
+
+def fail(e):
+    E = WORDS["errors"]
+    sys.stderr.write(f"{say(E.get(e.key, e.key), **e.vars)}\n")
+    if e.key == "secrets":
+        for h in e.vars["held"]:
+            sys.stderr.write(f"  {h['where']}  ({h['name']})\n")
+        sys.stderr.write(f"{say(E['secretsFix'])}\n")
+    return 1
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    command, rest = (args[0], args[1:]) if args else (None, [])
+    root = os.getcwd()
+    commands = {"describe": lambda: run_describe(root, rest[0] if rest else None), "send": lambda: run_send(root), "verify": lambda: run_verify(root), "replay": lambda: run_replay(root, rest[0] if rest else None), "send-history": lambda: run_history(root, rest)}
+    if command in ("--version", "-v"):
+        out(VERSION)
+        return 0
+    if command not in commands:
+        sys.stderr.write(f"{say(WORDS['errors']['usage'])}\n")
+        return 2 if command else 0
+    try:
+        commands[command]()
+    except Stop as e:
+        return fail(e)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

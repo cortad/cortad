@@ -20,5 +20,8 @@ jobs:
           package-manager-cache: false
       - name: The tag is the version in package.json
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: test
+      - run: node --test test/
       - run: npm install -g npm@11.15.0
       - run: npm publish --access public --provenance

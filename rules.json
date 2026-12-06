@@ -1,0 +1,1235 @@
+{
+  "version": 1,
+  "limits": {
+    "fileBytes": 524288,
+    "entryBytes": 32768,
+    "previewBytes": 2097152,
+    "callLines": 60,
+    "objectLines": 200,
+    "blockLines": 200,
+    "decoratorLines": 40,
+    "dataBytes": 65536
+  },
+  "skip": {
+    "dirs": [
+      "node_modules",
+      "vendor",
+      "third_party",
+      "dist",
+      "build",
+      "out",
+      "target",
+      "coverage",
+      "__pycache__",
+      "venv",
+      "site-packages",
+      "bower_components",
+      "Pods",
+      "DerivedData"
+    ],
+    "names": "^(?:package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|bun\\.lockb?|poetry\\.lock|uv\\.lock|Pipfile\\.lock|Cargo\\.lock|go\\.sum|composer\\.lock|Gemfile\\.lock|mix\\.lock|pubspec\\.lock|packages\\.lock\\.json|id_rsa.*|id_ed25519.*|id_ecdsa.*|credentials\\.json|service-account.*\\.json)$|\\.(?:min\\.js|min\\.css|map|lock|pem|key|p12|pfx|jks|keystore|crt|cer|der|gpg|asc)$",
+    "tests": "(?:^|/)(?:__tests__|__mocks__|tests?|spec|specs|e2e|fixtures?|mocks?|testdata|test-data)/|\\.(?:test|spec)\\.[A-Za-z]+$|_(?:test|spec)\\.(?:py|go|rb|exs?)$|(?:^|/)test_[^/]*\\.py$|(?:^|/)conftest\\.py$"
+  },
+  "families": {
+    "js": {
+      "ext": [
+        "js",
+        "mjs",
+        "cjs",
+        "jsx",
+        "ts",
+        "tsx",
+        "mts",
+        "cts",
+        "vue",
+        "svelte",
+        "astro"
+      ],
+      "line": [
+        "//"
+      ],
+      "block": [
+        [
+          "/*",
+          "*/"
+        ]
+      ],
+      "quotes": [
+        "`",
+        "\"",
+        "'"
+      ],
+      "template": true,
+      "regex": true
+    },
+    "py": {
+      "ext": [
+        "py",
+        "pyi"
+      ],
+      "line": [
+        "#"
+      ],
+      "quotes": [
+        "\"\"\"",
+        "'''",
+        "\"",
+        "'"
+      ],
+      "prefixes": "rbufRBUF"
+    },
+    "go": {
+      "ext": [
+        "go"
+      ],
+      "line": [
+        "//"
+      ],
+      "block": [
+        [
+          "/*",
+          "*/"
+        ]
+      ],
+      "quotes": [
+        "`",
+        "\""
+      ],
+      "chars": true
+    },
+    "rs": {
+      "ext": [
+        "rs"
+      ],
+      "line": [
+        "//"
+      ],
+      "block": [
+        [
+          "/*",
+          "*/"
+        ]
+      ],
+      "quotes": [
+        "\""
+      ],
+      "prefixes": "b",
+      "chars": true,
+      "rawhash": "r"
+    },
+    "jvm": {
+      "ext": [
+        "java",
+        "kt",
+        "kts",
+        "scala",
+        "groovy",
+        "gradle"
+      ],
+      "line": [
+        "//"
+      ],
+      "block": [
+        [
+          "/*",
+          "*/"
+        ]
+      ],
+      "quotes": [
+        "\"\"\"",
+        "\""
+      ],
+      "chars": true
+    },
+    "cs": {
+      "ext": [
+        "cs"
+      ],
+      "line": [
+        "//"
+      ],
+      "block": [
+        [
+          "/*",
+          "*/"
+        ]
+      ],
+      "quotes": [
+        "\"\"\"",
+        "\""
+      ],
+      "verbatim": true,
+      "chars": true
+    },
+    "swift": {
+      "ext": [
+        "swift"
+      ],
+      "line": [
+        "//"
+      ],
+      "block": [
+        [
+          "/*",
+          "*/"
+        ]
+      ],
+      "quotes": [
+        "\"\"\"",
+        "\""
+      ],
+      "rawhash": ""
+    },
+    "dart": {
+      "ext": [
+        "dart"
+      ],
+      "line": [
+        "//"
+      ],
+      "block": [
+        [
+          "/*",
+          "*/"
+        ]
+      ],
+      "quotes": [
+        "'''",
+        "\"\"\"",
+        "'",
+        "\""
+      ],
+      "prefixes": "r"
+    },
+    "rb": {
+      "ext": [
+        "rb",
+        "rake",
+        "gemspec"
+      ],
+      "line": [
+        "#"
+      ],
+      "quotes": [
+        "\"",
+        "'"
+      ],
+      "multiline": true,
+      "heredoc": "rb"
+    },
+    "php": {
+      "ext": [
+        "php"
+      ],
+      "line": [
+        "//",
+        "#"
+      ],
+      "block": [
+        [
+          "/*",
+          "*/"
+        ]
+      ],
+      "quotes": [
+        "\"",
+        "'"
+      ],
+      "multiline": true,
+      "heredoc": "php",
+      "attr": "#["
+    },
+    "ex": {
+      "ext": [
+        "ex",
+        "exs"
+      ],
+      "line": [
+        "#"
+      ],
+      "quotes": [
+        "\"\"\"",
+        "'''",
+        "\"",
+        "'"
+      ],
+      "multiline": true
+    },
+    "data": {
+      "ext": [
+        "json",
+        "jsonc",
+        "yaml",
+        "yml",
+        "toml"
+      ],
+      "line": [
+        "#"
+      ],
+      "quotes": [
+        "\"\"\"",
+        "'''",
+        "\"",
+        "'"
+      ]
+    },
+    "text": {
+      "ext": [
+        "prompt",
+        "prompty",
+        "md",
+        "mdx",
+        "txt",
+        "jinja",
+        "j2",
+        "hbs",
+        "mustache",
+        "liquid",
+        "tmpl",
+        "tpl"
+      ]
+    }
+  },
+  "languages": {
+    "js": "javascript",
+    "jsx": "javascript",
+    "mjs": "javascript",
+    "cjs": "javascript",
+    "vue": "javascript",
+    "svelte": "javascript",
+    "astro": "javascript",
+    "ts": "typescript",
+    "tsx": "typescript",
+    "mts": "typescript",
+    "cts": "typescript",
+    "py": "python",
+    "pyi": "python",
+    "go": "go",
+    "rs": "rust",
+    "java": "java",
+    "kt": "kotlin",
+    "kts": "kotlin",
+    "scala": "scala",
+    "groovy": "groovy",
+    "gradle": "groovy",
+    "cs": "csharp",
+    "swift": "swift",
+    "dart": "dart",
+    "rb": "ruby",
+    "rake": "ruby",
+    "gemspec": "ruby",
+    "php": "php",
+    "ex": "elixir",
+    "exs": "elixir"
+  },
+  "anchors": [
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "js"
+      ],
+      "pattern": "(?:from[ \\t]*|require\\([ \\t]*|import\\([ \\t]*)[\"'](?:openai|@anthropic-ai/sdk|@google/genai|@google/generative-ai|ai|@ai-sdk/[\\w.-]+|@mistralai/mistralai|cohere-ai|groq-sdk|@aws-sdk/client-bedrock-runtime|@langchain/[\\w.-]+|langchain|llamaindex|ollama|@openai/agents|@mastra/core|together-ai|replicate|@huggingface/inference)(?:/[\\w./-]*)?[\"']",
+      "needles": [
+        "openai",
+        "anthropic",
+        "@google/",
+        "\"ai\"",
+        "'ai'",
+        "\"ai/",
+        "'ai/",
+        "@ai-sdk/",
+        "mistral",
+        "cohere",
+        "groq",
+        "bedrock",
+        "langchain",
+        "llamaindex",
+        "ollama",
+        "@openai/agents",
+        "@mastra/",
+        "together-ai",
+        "replicate",
+        "@huggingface/"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "py"
+      ],
+      "pattern": "(?:^|\\n)[ \\t]*(?:from|import)[ \\t]+(?:openai|anthropic|google\\.genai|google\\.generativeai|vertexai|langchain[\\w.]*|langgraph[\\w.]*|llama_index[\\w.]*|litellm|mistralai|cohere|groq|ollama|agents|crewai|pydantic_ai|dspy|instructor|haystack|semantic_kernel|together|replicate|huggingface_hub)\\b",
+      "needles": [
+        "openai",
+        "anthropic",
+        "google.genai",
+        "google.generativeai",
+        "vertexai",
+        "langchain",
+        "langgraph",
+        "llama_index",
+        "litellm",
+        "mistralai",
+        "cohere",
+        "groq",
+        "ollama",
+        "agents",
+        "crewai",
+        "pydantic_ai",
+        "dspy",
+        "instructor",
+        "haystack",
+        "semantic_kernel",
+        "together",
+        "replicate",
+        "huggingface_hub"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "go"
+      ],
+      "pattern": "\"(?:github\\.com/(?:sashabaranov/go-openai|openai/openai-go|anthropics/anthropic-sdk-go|google/generative-ai-go|tmc/langchaingo|firebase/genkit)|google\\.golang\\.org/genai|cloud\\.google\\.com/go/vertexai)[\\w./-]*\"",
+      "needles": [
+        "go-openai",
+        "openai-go",
+        "anthropic-sdk-go",
+        "generative-ai-go",
+        "langchaingo",
+        "genkit",
+        "/genai",
+        "vertexai"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "jvm"
+      ],
+      "pattern": "import[ \\t]+(?:static[ \\t]+)?(?:com\\.openai|com\\.anthropic|dev\\.langchain4j|org\\.springframework\\.ai|com\\.google\\.genai|com\\.google\\.cloud\\.vertexai|com\\.azure\\.ai\\.openai)\\b",
+      "needles": [
+        "com.openai",
+        "com.anthropic",
+        "langchain4j",
+        "springframework.ai",
+        "com.google.genai",
+        "vertexai",
+        "azure.ai.openai"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "cs"
+      ],
+      "pattern": "using[ \\t]+(?:OpenAI|Azure\\.AI\\.OpenAI|Microsoft\\.SemanticKernel|Microsoft\\.Extensions\\.AI|Anthropic|Mscc\\.GenerativeAI)\\b",
+      "needles": [
+        "OpenAI",
+        "SemanticKernel",
+        "Extensions.AI",
+        "Anthropic",
+        "GenerativeAI"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "rb"
+      ],
+      "pattern": "require[ \\t(]*[\"'](?:openai|anthropic|langchain|ruby_llm|gemini-ai|ollama-ai)[\"']",
+      "needles": [
+        "openai",
+        "anthropic",
+        "langchain",
+        "ruby_llm",
+        "gemini-ai",
+        "ollama-ai"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "php"
+      ],
+      "pattern": "use[ \\t]+(?:OpenAI|Anthropic|Gemini|LLPhant|Prism)\\\\",
+      "needles": [
+        "OpenAI",
+        "Anthropic",
+        "Gemini",
+        "LLPhant",
+        "Prism"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "rs"
+      ],
+      "pattern": "use[ \\t]+(?:async_openai|anthropic|rig|genai|ollama_rs|openai_api_rs)\\b",
+      "needles": [
+        "async_openai",
+        "anthropic",
+        "rig",
+        "genai",
+        "ollama_rs",
+        "openai_api_rs"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "line",
+      "emit": false,
+      "families": [
+        "swift",
+        "dart",
+        "ex"
+      ],
+      "pattern": "(?:import[ \\t]+(?:OpenAI|SwiftOpenAI|GoogleGenerativeAI|AnthropicSwiftSDK)\\b|import[ \\t]+['\"]package:(?:dart_openai|google_generative_ai|langchain|anthropic_sdk_dart|openai_dart)/|\\b(?:OpenAI|ExOpenAI|Anthropix|LangChain)\\.)",
+      "needles": [
+        "OpenAI",
+        "GoogleGenerativeAI",
+        "AnthropicSwiftSDK",
+        "dart_openai",
+        "google_generative_ai",
+        "langchain",
+        "anthropic_sdk_dart",
+        "openai_dart",
+        "ExOpenAI",
+        "Anthropix",
+        "LangChain"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\.(?:chat\\.completions|completions|responses|beta\\.chat\\.completions|messages|beta\\.messages)\\.(?:create|parse|stream|acreate)[ \\t]*\\(",
+      "needles": [
+        "completions.",
+        "responses.",
+        "messages."
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\.(?:models\\.)?(?:generate_content|generateContent|generate_content_stream|generateContentStream|send_message|sendMessage|send_message_stream|sendMessageStream)[ \\t]*\\(",
+      "needles": [
+        "generate_content",
+        "generateContent",
+        "send_message",
+        "sendMessage"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\b(?:getGenerativeModel|GenerativeModel|generateText|streamText|generateObject|streamObject|streamUI|init_chat_model|initChatModel)[ \\t]*\\(",
+      "needles": [
+        "GenerativeModel",
+        "generateText",
+        "streamText",
+        "generateObject",
+        "streamObject",
+        "streamUI",
+        "init_chat_model",
+        "initChatModel"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\b(?:ChatOpenAI|AzureChatOpenAI|ChatAnthropic|ChatGoogleGenerativeAI|ChatVertexAI|ChatBedrock|ChatBedrockConverse|ChatMistralAI|ChatGroq|ChatOllama|ChatDeepSeek|ChatXAI|ChatCohere|ChatTogether|ChatFireworks)[ \\t]*\\(",
+      "needles": [
+        "Chat"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\blitellm\\.a?completion[ \\t]*\\(|\\b(?:converse|converse_stream|invoke_model|invoke_model_with_response_stream)[ \\t]*\\(|\\b(?:ConverseCommand|ConverseStreamCommand|InvokeModelCommand|InvokeModelWithResponseStreamCommand)[ \\t]*\\(",
+      "needles": [
+        "litellm.",
+        "converse",
+        "invoke_model",
+        "Converse",
+        "InvokeModel"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\bAgent[ \\t]*\\([ \\t\\r\\n]*\\{?[ \\t\\r\\n]*(?:name|instructions|role|model|system_prompt)[ \\t]*[:=]",
+      "needles": [
+        "Agent"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\b(?:CreateChatCompletion|CreateChatCompletionStream|CreateCompletion)[ \\t]*\\(|\\.(?:Chat\\.Completions|Messages|Responses)\\.(?:New|NewStreaming)[ \\t]*\\(|\\.(?:GenerateContent|GenerateContentStream)[ \\t]*\\(",
+      "needles": [
+        "CreateChatCompletion",
+        "CreateCompletion",
+        ".New",
+        "GenerateContent"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\b(?:ChatClient|OpenAiChatModel|AnthropicChatModel|VertexAiGeminiChatModel|OllamaChatModel|AzureOpenAiChatModel)\\b[\\w.]*[ \\t]*\\(|\\.(?:chatModel|chatLanguageModel)\\(\\)|\\bAiServices\\.(?:create|builder)[ \\t]*\\(|\\.(?:defaultSystem|defaultTools|defaultOptions)[ \\t]*\\(|\\.prompt\\(\\)[ \\t\\r\\n]*\\.(?:user|system|messages|tools|options)[ \\t]*\\(",
+      "needles": [
+        "ChatClient",
+        "ChatModel",
+        "chatModel()",
+        "chatLanguageModel()",
+        "AiServices",
+        "defaultSystem",
+        "defaultTools",
+        "defaultOptions",
+        ".prompt()"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\b(?:CompleteChatAsync|CompleteChatStreamingAsync|CompleteChat|GetChatCompletionsAsync|GetChatMessageContentAsync|GetStreamingChatMessageContentsAsync|InvokePromptAsync|GetResponseAsync|GetStreamingResponseAsync)[ \\t]*\\(",
+      "needles": [
+        "CompleteChat",
+        "GetChatCompletions",
+        "GetChatMessageContent",
+        "GetStreamingChatMessageContents",
+        "InvokePrompt",
+        "GetResponse",
+        "GetStreamingResponse"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call",
+      "pattern": "\\.chat\\([ \\t]*parameters:|->chat\\(\\)->(?:create|createStreamed)[ \\t]*\\(|\\bRubyLLM\\.chat[ \\t]*\\(",
+      "needles": [
+        ".chat(",
+        "->chat()",
+        "RubyLLM.chat"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "call-or-line",
+      "pattern": "(?:api\\.openai\\.com|api\\.anthropic\\.com|generativelanguage\\.googleapis\\.com|aiplatform\\.googleapis\\.com|\\.openai\\.azure\\.com|api\\.mistral\\.ai|api\\.groq\\.com|api\\.together\\.xyz|api\\.fireworks\\.ai|openrouter\\.ai/api|api\\.deepseek\\.com|api\\.x\\.ai|api\\.perplexity\\.ai|api\\.cohere\\.(?:ai|com)|bedrock-runtime|localhost:11434|/v1/chat/completions|/v1/messages\\b|/v1/responses\\b)",
+      "strings": true,
+      "needles": [
+        "api.openai.com",
+        "api.anthropic.com",
+        "generativelanguage",
+        "aiplatform",
+        "openai.azure.com",
+        "api.mistral.ai",
+        "api.groq.com",
+        "api.together.xyz",
+        "api.fireworks.ai",
+        "openrouter.ai",
+        "api.deepseek.com",
+        "api.x.ai",
+        "api.perplexity.ai",
+        "api.cohere.",
+        "bedrock-runtime",
+        "11434",
+        "/v1/chat/completions",
+        "/v1/messages",
+        "/v1/responses"
+      ]
+    },
+    {
+      "kind": "model",
+      "span": "block",
+      "families": [
+        "data"
+      ],
+      "pattern": "(?:^|\\n)[ \\t-]*[\"']?(?:model|model_name|modelName|model_id|modelId|deployment|deployment_name|engine|provider)[\"']?[ \\t]*[:=][ \\t]*[\"']?(?:gpt-[0-9]|gpt-oss|o[1-9]\\b|chatgpt-|claude-|gemini-|gemma|llama|mistral|mixtral|command-|deepseek|qwen|grok-|kimi-|openai[/:]|anthropic[/:]|google[/:]|bedrock[/:]|azure[/:]|ollama[/:]|vertex)",
+      "strings": true,
+      "needles": [
+        "gpt-",
+        "chatgpt-",
+        "claude-",
+        "gemini-",
+        "gemma",
+        "llama",
+        "mistral",
+        "mixtral",
+        "command-",
+        "deepseek",
+        "qwen",
+        "grok-",
+        "kimi-",
+        "openai",
+        "anthropic",
+        "google",
+        "bedrock",
+        "azure",
+        "ollama",
+        "vertex",
+        "o1",
+        "o2",
+        "o3",
+        "o4",
+        "o5",
+        "o6",
+        "o7",
+        "o8",
+        "o9"
+      ]
+    },
+    {
+      "kind": "tool",
+      "span": "call",
+      "families": [
+        "js"
+      ],
+      "pattern": "\\b(?:tool|createTool|zodFunction|zodResponsesFunction|betaZodTool|new[ \\t]+DynamicStructuredTool|new[ \\t]+DynamicTool|new[ \\t]+FunctionTool)[ \\t]*\\([ \\t\\r\\n]*\\{",
+      "needles": [
+        "tool",
+        "Tool",
+        "zodFunction",
+        "zodResponsesFunction"
+      ]
+    },
+    {
+      "kind": "tool",
+      "span": "object",
+      "pattern": "[\"']?type[\"']?[ \\t]*[:=][ \\t]*[\"']function[\"']|[\"']?(?:input_schema|inputSchema|args_schema|function_declarations|functionDeclarations)[\"']?[ \\t]*[:=]",
+      "needles": [
+        "function",
+        "input_schema",
+        "inputSchema",
+        "args_schema",
+        "function_declarations",
+        "functionDeclarations"
+      ]
+    },
+    {
+      "kind": "tool",
+      "span": "list",
+      "pattern": "\\btools[\"']?[ \\t]*[:=][ \\t]*\\[",
+      "needles": [
+        "tools"
+      ]
+    },
+    {
+      "kind": "tool",
+      "span": "call",
+      "pattern": "\\b(?:StructuredTool\\.from_function|Tool\\.from_function|FunctionTool\\.from_defaults|FunctionDeclaration|types\\.FunctionDeclaration|types\\.Tool|NewTool|mcp\\.NewTool|ToolSpecification\\.builder|FunctionDefinition|ChatTool\\.CreateFunctionTool|AIFunctionFactory\\.Create|KernelFunctionFactory\\.CreateFromMethod)[ \\t]*\\(",
+      "needles": [
+        "from_function",
+        "from_defaults",
+        "FunctionDeclaration",
+        "types.Tool",
+        "NewTool",
+        "ToolSpecification",
+        "FunctionDefinition",
+        "CreateFunctionTool",
+        "AIFunctionFactory",
+        "KernelFunctionFactory"
+      ]
+    },
+    {
+      "kind": "tool",
+      "span": "decorator",
+      "pattern": "(?:^|\\n)[ \\t]*(?:@(?:tool|function_tool|\\w+\\.tool|\\w+\\.tool_plain|Tool|ai_function|kernel_function)\\b|\\[(?:KernelFunction|Description)\\b)",
+      "needles": [
+        "@",
+        "[KernelFunction",
+        "[Description"
+      ]
+    },
+    {
+      "kind": "rule",
+      "span": "call",
+      "pattern": "\\.moderations\\.create[ \\t]*\\(|\\b(?:InputGuardrail|OutputGuardrail|RailsConfig\\.from_path|RailsConfig\\.from_content|LLMRails|Guard\\.from_rail|Guard\\.for_rail_string)[ \\t]*\\(|\\bGuard\\(\\)[ \\t\\r\\n]*\\.use(?:_many)?[ \\t]*\\(",
+      "needles": [
+        "moderations.",
+        "Guardrail",
+        "RailsConfig",
+        "LLMRails",
+        "Guard"
+      ]
+    },
+    {
+      "kind": "rule",
+      "span": "decorator",
+      "pattern": "(?:^|\\n)[ \\t]*@(?:input_guardrail|output_guardrail)\\b",
+      "needles": [
+        "_guardrail"
+      ]
+    },
+    {
+      "kind": "rule",
+      "span": "call-or-line",
+      "pattern": "\\b(?:safety_settings|safetySettings|HarmBlockThreshold|HarmCategory|content_filter|omni-moderation-latest|text-moderation-latest|llama-guard[\\w.-]*|LlamaGuard)\\b",
+      "strings": true,
+      "needles": [
+        "safety_settings",
+        "safetySettings",
+        "HarmBlockThreshold",
+        "HarmCategory",
+        "content_filter",
+        "moderation-latest",
+        "llama-guard",
+        "LlamaGuard"
+      ]
+    },
+    {
+      "kind": "eval",
+      "span": "call",
+      "pattern": "\\bEval[ \\t]*\\([ \\t\\r\\n]*[\"'`]|\\b(?:LLMTestCase|GEval|ConversationalTestCase|EvaluationDataset|SingleTurnSample|evaluate_dataset)[ \\t]*\\(",
+      "needles": [
+        "Eval",
+        "LLMTestCase",
+        "ConversationalTestCase",
+        "EvaluationDataset",
+        "SingleTurnSample",
+        "evaluate_dataset"
+      ]
+    }
+  ],
+  "models": "^(?:gpt-[0-9][\\w.-]*|gpt-oss[\\w.:-]*|chatgpt-[\\w.-]+|o[1-9](?:-[\\w.-]+)?|claude-[\\w.@-]+|gemini-[\\w.-]+|gemma[\\w.:-]*|(?:meta-llama/)?[Ll]lama[\\w.:/-]*|mistral[\\w.:-]*|mixtral[\\w.:-]*|codestral[\\w.:-]*|magistral[\\w.:-]*|ministral[\\w.:-]*|command-[\\w.-]+|deepseek[\\w.:/-]*|qwen[\\w.:/-]*|[Qq]wen/[\\w.-]+|grok-[\\w.-]+|kimi-[\\w.-]+|text-embedding-[\\w.-]+|(?:openai|anthropic|google|meta|mistralai|deepseek|x-ai|xai|qwen|moonshotai|cohere)/[\\w.:-]+|(?:openai|anthropic|google-gla|google-vertex|google|groq|mistral|bedrock|ollama|azure|vertex):[\\w.:/-]+|(?:us\\.|eu\\.|apac\\.)?anthropic\\.claude[\\w.:-]*|amazon\\.(?:nova|titan)[\\w.:-]*|meta\\.llama[\\w.:-]*|cohere\\.command[\\w.:-]*|mistral\\.[\\w.:-]+)$",
+  "prompts": {
+    "aiPath": "(?:^|/)(?:prompts?|agents?|llm|llms|ai|genai|chat|chatbot|assistant|assistants|bot|copilot|rag|completions?|tools?)(?:/|\\.|_|-)",
+    "file": "(?:^|/)prompts?/|prompt[^/]*$|\\.prompty?$",
+    "named": "(?:system|prompt|instruction|persona|guideline|preamble|template|directive)\\w*[\"']?[ \\t]*(?:[:=(]|=>)[ \\t]*(?:[\\w.]+[ \\t]*\\(?[ \\t]*)?$|[\"']?role[\"']?[ \\t]*[:=][ \\t]*[\"'](?:system|developer)[\"']",
+    "strong": "\\byou are\\b|\\byou're\\b|\\bact as\\b|\\byour (?:role|task|job|goal|purpose) is\\b|\\bsystem prompt\\b|<instructions>|<system>|<rules>|(?:^|\\n)#+[ \\t]*(?:role|instructions|rules|guidelines|persona|objective)\\b",
+    "weak": "\\b(?:always|never|must|should|do not|don't|respond|answer|reply|user|assistant|follow|instructions?|guidelines?|rules?|step by step|format|concise|politely|tone|refuse|escalate|you)\\b",
+    "minNamed": 30,
+    "minStrong": 40,
+    "minWeak": 80,
+    "weakCount": 3,
+    "hint": "(?:system|prompt|instruction|persona|guideline|preamble|template|directive)\\w*[\"']?[ \\t]*(?:[:=(]|=>)|role[\"']?[ \\t]*[:=][ \\t]*[\"'](?:system|developer)"
+  },
+  "evals": "(?:^|/)(?:evals?|__evals__|evaluations?)/|\\.evals?\\.[A-Za-z]+$|(?:^|/)promptfooconfig\\.(?:ya?ml|json|js|ts)$|(?:^|/)promptfoo/",
+  "secrets": [
+    {
+      "name": "private key",
+      "pattern": "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"
+    },
+    {
+      "name": "anthropic key",
+      "pattern": "sk-ant-[A-Za-z0-9_-]{20,}"
+    },
+    {
+      "name": "openai key",
+      "pattern": "sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}"
+    },
+    {
+      "name": "google key",
+      "pattern": "AIza[0-9A-Za-z_-]{35}"
+    },
+    {
+      "name": "xai key",
+      "pattern": "xai-[A-Za-z0-9]{20,}"
+    },
+    {
+      "name": "groq key",
+      "pattern": "gsk_[A-Za-z0-9]{20,}"
+    },
+    {
+      "name": "hugging face token",
+      "pattern": "hf_[A-Za-z0-9]{30,}"
+    },
+    {
+      "name": "replicate token",
+      "pattern": "r8_[A-Za-z0-9]{20,}"
+    },
+    {
+      "name": "perplexity key",
+      "pattern": "pplx-[A-Za-z0-9]{20,}"
+    },
+    {
+      "name": "aws key",
+      "pattern": "(?:AKIA|ASIA)[0-9A-Z]{16}"
+    },
+    {
+      "name": "github token",
+      "pattern": "gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}"
+    },
+    {
+      "name": "slack token",
+      "pattern": "xox[abposr]-[A-Za-z0-9-]{10,}"
+    },
+    {
+      "name": "stripe key",
+      "pattern": "(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{20,}"
+    },
+    {
+      "name": "cortad key",
+      "pattern": "(?:ct_(?:ing|trc|mcp|set)_|bl_live_)[A-Za-z0-9_.-]{8,}"
+    },
+    {
+      "name": "token",
+      "pattern": "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"
+    },
+    {
+      "name": "password in a url",
+      "group": 2,
+      "pattern": "([a-z][a-z0-9+.-]*://[^:/ \\t\\r\\n\"'@]+:)([^@/ \\t\\r\\n\"']{3,})(@)"
+    },
+    {
+      "name": "secret",
+      "group": 2,
+      "random": true,
+      "pattern": "((?:[A-Za-z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL)[A-Za-z0-9_]*|[a-z0-9_]*(?:key|secret|token|password|passwd|credential)[a-z0-9_]*)[\"']?[ \\t]*[:=][ \\t]*[\"'])([A-Za-z0-9_+/=.-]{16,})([\"'])"
+    }
+  ],
+  "stack": [
+    {
+      "group": "frameworks",
+      "label": "Next.js",
+      "files": "package\\.json$",
+      "pattern": "\"next\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "Express",
+      "files": "package\\.json$",
+      "pattern": "\"express\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "Fastify",
+      "files": "package\\.json$",
+      "pattern": "\"fastify\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "Hono",
+      "files": "package\\.json$",
+      "pattern": "\"hono\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "NestJS",
+      "files": "package\\.json$",
+      "pattern": "\"@nestjs/core\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "Nuxt",
+      "files": "package\\.json$",
+      "pattern": "\"nuxt\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "SvelteKit",
+      "files": "package\\.json$",
+      "pattern": "\"@sveltejs/kit\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "Remix",
+      "files": "package\\.json$",
+      "pattern": "\"@remix-run/[\\w-]+\"[ \\t]*:|\"react-router\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "Astro",
+      "files": "package\\.json$",
+      "pattern": "\"astro\"[ \\t]*:"
+    },
+    {
+      "group": "frameworks",
+      "label": "FastAPI",
+      "files": "(?:requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "^[ \\t\"']*fastapi\\b"
+    },
+    {
+      "group": "frameworks",
+      "label": "Flask",
+      "files": "(?:requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "^[ \\t\"']*flask\\b"
+    },
+    {
+      "group": "frameworks",
+      "label": "Django",
+      "files": "(?:requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "^[ \\t\"']*django\\b"
+    },
+    {
+      "group": "frameworks",
+      "label": "Streamlit",
+      "files": "(?:requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "^[ \\t\"']*streamlit\\b"
+    },
+    {
+      "group": "frameworks",
+      "label": "Rails",
+      "files": "Gemfile$",
+      "pattern": "gem[ \\t]+[\"']rails[\"']"
+    },
+    {
+      "group": "frameworks",
+      "label": "Laravel",
+      "files": "composer\\.json$",
+      "pattern": "\"laravel/framework\""
+    },
+    {
+      "group": "frameworks",
+      "label": "Spring Boot",
+      "files": "(?:pom\\.xml|build\\.gradle(?:\\.kts)?)$",
+      "pattern": "spring-boot"
+    },
+    {
+      "group": "frameworks",
+      "label": "ASP.NET Core",
+      "files": "\\.csproj$",
+      "pattern": "Microsoft\\.NET\\.Sdk\\.Web|Microsoft\\.AspNetCore"
+    },
+    {
+      "group": "ai",
+      "label": "OpenAI",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile|go\\.mod|pom\\.xml|build\\.gradle(?:\\.kts)?|Gemfile|composer\\.json|Cargo\\.toml|\\.csproj)$",
+      "flags": "im",
+      "pattern": "\"openai\"[ \\t]*:|^[ \\t\"']*openai\\b|github\\.com/(?:sashabaranov/go-openai|openai/openai-go)|com\\.openai|gem[ \\t]+[\"'](?:ruby-)?openai[\"']|openai-php/client|async-openai|Include=\"(?:OpenAI|Azure\\.AI\\.OpenAI)\""
+    },
+    {
+      "group": "ai",
+      "label": "Anthropic",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile|go\\.mod|pom\\.xml|build\\.gradle(?:\\.kts)?|Gemfile|composer\\.json|Cargo\\.toml|\\.csproj)$",
+      "flags": "im",
+      "pattern": "\"@anthropic-ai/sdk\"[ \\t]*:|^[ \\t\"']*anthropic\\b|anthropics/anthropic-sdk-go|com\\.anthropic|gem[ \\t]+[\"']anthropic[\"']|Include=\"Anthropic"
+    },
+    {
+      "group": "ai",
+      "label": "Google Gemini",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile|go\\.mod|pom\\.xml|build\\.gradle(?:\\.kts)?)$",
+      "flags": "im",
+      "pattern": "\"@google/(?:genai|generative-ai)\"[ \\t]*:|^[ \\t\"']*google-(?:genai|generativeai|cloud-aiplatform)\\b|google\\.golang\\.org/genai|generative-ai-go|com\\.google\\.genai"
+    },
+    {
+      "group": "ai",
+      "label": "Vercel AI SDK",
+      "files": "package\\.json$",
+      "pattern": "\"ai\"[ \\t]*:|\"@ai-sdk/[\\w-]+\"[ \\t]*:"
+    },
+    {
+      "group": "ai",
+      "label": "LangChain",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile|go\\.mod|Gemfile)$",
+      "flags": "im",
+      "pattern": "\"(?:langchain|@langchain/[\\w-]+)\"[ \\t]*:|^[ \\t\"']*langchain[\\w-]*\\b|tmc/langchaingo|langchainrb"
+    },
+    {
+      "group": "ai",
+      "label": "LangGraph",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"@langchain/langgraph\"[ \\t]*:|^[ \\t\"']*langgraph\\b"
+    },
+    {
+      "group": "ai",
+      "label": "LlamaIndex",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"llamaindex\"[ \\t]*:|^[ \\t\"']*llama-index\\b"
+    },
+    {
+      "group": "ai",
+      "label": "LiteLLM",
+      "files": "(?:requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "^[ \\t\"']*litellm\\b"
+    },
+    {
+      "group": "ai",
+      "label": "OpenAI Agents SDK",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"@openai/agents\"[ \\t]*:|^[ \\t\"']*openai-agents\\b"
+    },
+    {
+      "group": "ai",
+      "label": "Mastra",
+      "files": "package\\.json$",
+      "pattern": "\"@mastra/core\"[ \\t]*:"
+    },
+    {
+      "group": "ai",
+      "label": "CrewAI",
+      "files": "(?:requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "^[ \\t\"']*crewai\\b"
+    },
+    {
+      "group": "ai",
+      "label": "Pydantic AI",
+      "files": "(?:requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "^[ \\t\"']*pydantic-ai\\b"
+    },
+    {
+      "group": "ai",
+      "label": "Amazon Bedrock",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"@aws-sdk/client-bedrock-runtime\"[ \\t]*:|^[ \\t\"']*langchain-aws\\b"
+    },
+    {
+      "group": "ai",
+      "label": "Mistral",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"@mistralai/mistralai\"[ \\t]*:|^[ \\t\"']*mistralai\\b"
+    },
+    {
+      "group": "ai",
+      "label": "Spring AI",
+      "files": "(?:pom\\.xml|build\\.gradle(?:\\.kts)?)$",
+      "pattern": "org\\.springframework\\.ai|spring-ai"
+    },
+    {
+      "group": "ai",
+      "label": "LangChain4j",
+      "files": "(?:pom\\.xml|build\\.gradle(?:\\.kts)?)$",
+      "pattern": "langchain4j"
+    },
+    {
+      "group": "ai",
+      "label": "Semantic Kernel",
+      "files": "(?:\\.csproj|requirements[\\w.-]*\\.txt|pyproject\\.toml)$",
+      "flags": "im",
+      "pattern": "Microsoft\\.SemanticKernel|^[ \\t\"']*semantic-kernel\\b"
+    },
+    {
+      "group": "tracing",
+      "label": "Langfuse",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"langfuse[\\w-]*\"[ \\t]*:|\"@langfuse/[\\w-]+\"[ \\t]*:|^[ \\t\"']*langfuse\\b"
+    },
+    {
+      "group": "tracing",
+      "label": "Braintrust",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"braintrust\"[ \\t]*:|\"@braintrust/[\\w-]+\"[ \\t]*:|^[ \\t\"']*braintrust\\b"
+    },
+    {
+      "group": "tracing",
+      "label": "LangSmith",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"langsmith\"[ \\t]*:|^[ \\t\"']*langsmith\\b"
+    },
+    {
+      "group": "tracing",
+      "label": "Helicone",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile|\\.env\\.example)$",
+      "flags": "im",
+      "pattern": "\"@helicone/[\\w-]+\"[ \\t]*:|^[ \\t\"']*helicone\\b|helicone\\.ai"
+    },
+    {
+      "group": "tracing",
+      "label": "OpenTelemetry",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile|go\\.mod|pom\\.xml|build\\.gradle(?:\\.kts)?|\\.csproj|Gemfile|Cargo\\.toml)$",
+      "flags": "im",
+      "pattern": "\"@opentelemetry/[\\w-]+\"[ \\t]*:|\"@vercel/otel\"[ \\t]*:|^[ \\t\"']*opentelemetry-[\\w-]+|go\\.opentelemetry\\.io/otel|io\\.opentelemetry|Include=\"OpenTelemetry|opentelemetry"
+    },
+    {
+      "group": "tracing",
+      "label": "OpenInference",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"@arizeai/openinference-[\\w-]+\"[ \\t]*:|^[ \\t\"']*openinference-[\\w-]+|^[ \\t\"']*arize-phoenix\\b"
+    },
+    {
+      "group": "tracing",
+      "label": "OpenLLMetry",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"@traceloop/[\\w-]+\"[ \\t]*:|^[ \\t\"']*traceloop-sdk\\b"
+    },
+    {
+      "group": "tracing",
+      "label": "Logfire",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"@pydantic/logfire[\\w-]*\"[ \\t]*:|^[ \\t\"']*logfire\\b"
+    },
+    {
+      "group": "tracing",
+      "label": "Datadog",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile|go\\.mod|Gemfile)$",
+      "flags": "im",
+      "pattern": "\"dd-trace\"[ \\t]*:|^[ \\t\"']*ddtrace\\b|DataDog/dd-trace-go|gem[ \\t]+[\"']datadog[\"']"
+    },
+    {
+      "group": "tracing",
+      "label": "Opik",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"opik\"[ \\t]*:|^[ \\t\"']*opik\\b"
+    },
+    {
+      "group": "tracing",
+      "label": "Amplitude",
+      "files": "(?:package\\.json|requirements[\\w.-]*\\.txt|pyproject\\.toml|Pipfile)$",
+      "flags": "im",
+      "pattern": "\"@amplitude/[\\w-]+\"[ \\t]*:|^[ \\t\"']*amplitude-analytics\\b"
+    },
+    {
+      "group": "replay",
+      "label": "PostHog",
+      "files": "package\\.json$",
+      "pattern": "\"posthog-js\"[ \\t]*:"
+    },
+    {
+      "group": "replay",
+      "label": "Amplitude",
+      "files": "package\\.json$",
+      "pattern": "\"@amplitude/(?:session-replay-browser|plugin-session-replay-browser|unified)\"[ \\t]*:"
+    },
+    {
+      "group": "replay",
+      "label": "Sentry",
+      "files": "package\\.json$",
+      "pattern": "\"@sentry/(?:browser|react|nextjs|vue|svelte|sveltekit|astro|remix|angular)\"[ \\t]*:"
+    },
+    {
+      "group": "replay",
+      "label": "LogRocket",
+      "files": "package\\.json$",
+      "pattern": "\"logrocket\"[ \\t]*:"
+    },
+    {
+      "group": "replay",
+      "label": "FullStory",
+      "files": "package\\.json$",
+      "pattern": "\"@fullstory/browser\"[ \\t]*:|\"@fullstory/snippet\"[ \\t]*:"
+    },
+    {
+      "group": "replay",
+      "label": "Clarity",
+      "files": "package\\.json$",
+      "pattern": "\"@microsoft/clarity\"[ \\t]*:"
+    }
+  ]
+}

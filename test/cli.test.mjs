@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
+import { cp, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test as nodeTest } from "node:test";
+import { fake } from "./fake.mjs";
+
+// The three commands as an agent runs them, against a local stand-in for Cortad.
+
+const PYTHON = new URL("../python", import.meta.url).pathname;
+const RUNNERS = {
+  node: [process.execPath, new URL("../js/cli.mjs", import.meta.url).pathname],
+  python: ["python3", "-P", "-m", "cortad"],
+};
+let server;
+before(async () => { server = await fake(); });
+after(() => server.close());
+
+for (const [name, [bin, ...head]] of Object.entries(RUNNERS)) {
+let root;
+const env = (url) => ({ ...process.env, CORTAD_URL: url, ...(name === "python" ? { PYTHONPATH: PYTHON } : {}) });
+const run = (...args) => new Promise((resolve) => {
+  execFile(bin, [...head, ...args], { cwd: root, env: env(server.origin) }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+});
+const test = (title, fn) => nodeTest(`${name}: ${title}`, fn);
+nodeTest(`${name}: a fresh copy of a fixture project`, async () => {
+  root = await mkdtemp(join(tmpdir(), `cortad-cli-${name}-`));
+  await cp(new URL("../fixtures/express-openai", import.meta.url).pathname, root, { recursive: true });
+});
+
+test("describe: a preview on disk, private, and nothing sent but the code", async () => {
+  const { code, stdout } = await run("describe", "k7q2m9xd");
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /Nothing has been sent/);
+  assert.match(stdout, /next: (npx -y|uvx) cortad send/);
+  const preview = JSON.parse(await readFile(join(root, ".cortad/deming.json"), "utf8"));
+  assert.ok(preview.entries.length > 0);
+  assert.equal((await stat(join(root, ".cortad/session.json"))).mode & 0o777, 0o600);
+  assert.equal(await readFile(join(root, ".cortad/.gitignore"), "utf8"), "*\n");
+  const sent = server.batches.filter((b) => b.url.startsWith("/api/v1/setup/"));
+  assert.deepEqual(sent.at(-1).body, { code: "K7Q2M9XD" });
+});
+
+test("send: the edited preview goes, and the reply points to step 2", async () => {
+  const path = join(root, ".cortad/deming.json");
+  const preview = JSON.parse(await readFile(path, "utf8"));
+  preview.entries = preview.entries.slice(0, 1);
+  await writeFile(path, JSON.stringify(preview));
+  const { code, stdout } = await run("send");
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /skill\.md#step-2/);
+  const describe = server.batches.findLast((b) => b.url === "/api/v1/setup/describe");
+  assert.equal(describe.auth, "Bearer ss_test");
+  assert.equal(describe.body.entries.length, 1);
+});
+
+test("send refuses a preview that holds a secret, and names it", async () => {
+  const path = join(root, ".cortad/deming.json");
+  const preview = JSON.parse(await readFile(path, "utf8"));
+  preview.entries[0].text += `\nconst key = "sk-ant-api03-${"a1B2c3D4e5".repeat(9)}";`;
+  await writeFile(path, JSON.stringify(preview));
+  const before = server.batches.length;
+  const { code, stderr } = await run("send");
+  assert.equal(code, 1);
+  assert.match(stderr, /Nothing was sent/);
+  assert.equal(server.batches.length, before);
+});
+
+test("verify: no Deming lines yet, then the lines found and a sample turn delivered", async () => {
+  assert.match((await run("verify")).stderr, /found no Deming lines/);
+  const server_js = join(root, "src/server.js");
+  const text = await readFile(server_js, "utf8");
+  await writeFile(server_js, `const { deming } = require("cortad");\n${text}\nconst turn = deming.begin({ user, conversation, input });\nturn.end(reply);\n`);
+  const { code, stdout } = await run("verify");
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /src\/server\.js:\d+ {2}deming\.begin/);
+  const sample = server.batches.findLast((b) => b.url === "/api/v1/setup/verify");
+  assert.equal(sample.auth, "Bearer ss_test");
+  assert.equal(sample.gzip, true);
+  assert.equal(sample.body.turns.length, 1);
+});
+
+test("replay: the page tag for this account, asked for the app's address when one is given", async () => {
+  const { code, stdout } = await run("replay", "https://app.example.com");
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /^<script src="https:\/\/b\.cortad\.com\/i\/cortad\.js" data-key="ct_pub_test" async><\/script>\nAdd this tag once to the shared HTML of the app/);
+  const asked = server.batches.findLast((b) => b.url === "/api/v1/setup/replay");
+  assert.deepEqual([asked.auth, asked.body], ["Bearer ss_test", { site: "https://app.example.com" }]);
+});
+
+test("send-history: a preview sends nothing; the send carries digests and masked words, and stops once the account takes no more", async () => {
+  const lines = [
+    { conversation: "c_1", user: "u_42", role: "user", text: `My claim was denied. My key is sk-ant-api03-${"a1B2c3D4e5".repeat(4)}`, at: "2026-11-30T10:04:00Z" },
+    { conversation: "c_1", role: "assistant", text: "I can look into that.", at: "2026-11-30T10:04:05Z" },
+    { conversation: "c_2", user: "u_7", role: "user", text: "Is my claim open?", at: "2026-12-01 09:00:00+00" },
+  ].map((l) => JSON.stringify(l)).join("\n");
+  const pipe = (...args) => new Promise((resolve) => {
+    const child = execFile(bin, [...head, ...args], { cwd: root, env: env(server.origin) }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+    child.stdin.end(`${lines}\nnot a message\n`);
+  });
+  const before = server.batches.length;
+  const preview = await pipe("send-history", "--preview");
+  assert.equal(preview.code, 0, preview.stderr);
+  assert.match(preview.stdout, /^3 messages across 2 conversations, from 2026-11-30 to 2026-12-01\. Nothing has been sent\./);
+  assert.match(preview.stdout, /1 value resembling a key or password was masked\.\n1 line was left out because it was not a message\./);
+  assert.match(preview.stdout, /user {6}My claim was denied\. My key is \[masked\]/);
+  assert.equal(server.batches.length, before);
+
+  const { code, stdout, stderr } = await pipe("send-history", "k7q2m9xd");
+  assert.equal(code, 0, stderr);
+  assert.match(stdout, /Cortad received 2 past conversations\./);
+  const part = server.batches.findLast((b) => b.url === "/api/v1/history");
+  assert.equal(part.auth, "Bearer ss_test");
+  assert.deepEqual(part.body.conversations.map((c) => [c.id, c.user, c.messages.length]), [
+    [createHash("sha256").update("c_1").digest("hex"), createHash("sha256").update("cortad:user:u_42").digest("hex"), 2],
+    [createHash("sha256").update("c_2").digest("hex"), createHash("sha256").update("cortad:user:u_7").digest("hex"), 1],
+  ]);
+  assert.doesNotMatch(JSON.stringify(part.body), /sk-ant|u_42|c_1/);
+  assert.equal(part.body.conversations[1].messages[0].at, "2026-12-01T09:00:00.000Z");
+});
+
+test("an expired code and a host that is not Cortad stop with one plain line", async () => {
+  assert.match((await run("describe", "EXPZRED2")).stderr, /expired/);
+  const elsewhere = await new Promise((resolve) => execFile(bin, [...head, "describe", "K7Q2M9XD"], { cwd: root, env: env("https://cortad.com.evil.example") }, (e, o, err) => resolve(err)));
+  assert.match(elsewhere, /it is not Cortad/);
+});
+}
