@@ -23,7 +23,7 @@ jobs:
       - name: The SDKs the tests run against
         run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: test
-      - run: node --test test/
+      - run: node --test test/*.test.mjs
       - name: Speed, against its budget
         run: node test/bench.mjs
 
