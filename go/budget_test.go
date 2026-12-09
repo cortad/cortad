@@ -28,6 +28,7 @@ func TestOverheadBudgets(t *testing.T) {
 		{"outbound request outside a turn", BenchmarkOutboundOutsideTurn, BenchmarkOutboundBare, 100},
 		{"outbound request kept as a step", BenchmarkOutboundStepInTurn, BenchmarkOutboundBare, 400},
 		{"model call on the app's path", BenchmarkModelCall, BenchmarkModelCallBare, 5000},
+		{"person named inside a turn", BenchmarkIdentify, BenchmarkIdentifyBare, 400},
 	}
 	best := func(f func(*testing.B)) float64 {
 		return float64(testing.Benchmark(f).NsPerOp())

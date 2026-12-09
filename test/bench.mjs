@@ -6,7 +6,7 @@ import { KEY, fake } from "./fake.mjs";
 // Exits 1 when a figure is over its budget. Budgets sit well above the measured figures in the
 // README, so only a real regression trips them.
 
-const BUDGET_NS = { turn: 2_000, call: 10_000 };
+const BUDGET_NS = { turn: 2_000, call: 10_000, identify: 500 };
 const server = await fake();
 process.env.CORTAD_API_KEY = KEY;
 process.env.CORTAD_URL = server.origin;
@@ -49,15 +49,37 @@ async function added(rounds, n) {
   return { plain: median(plain), extra: median(extra) };
 }
 
+// A person named inside a turn, as an app does after sign-in: an id and one trait, a new person every
+// call, so the people held are full and turning over, the costliest case. The same loop without the
+// identify call is the bare side.
+function inTurn(n, op) {
+  let ns;
+  deming.run(() => {
+    const t = process.hrtime.bigint();
+    for (let i = 0; i < n; i++) op(i);
+    ns = Number(process.hrtime.bigint() - t) / n;
+  });
+  return ns;
+}
+let person = 0;
+const named = () => deming.identify(`member-${person++}`, { plan: "pro" });
+const unnamed = () => `member-${person++}`;
+function identifyAdded(rounds, n) {
+  inTurn(n, named);
+  return median(Array.from({ length: rounds }, () => inTurn(n, named) - inTurn(n, unnamed)));
+}
+
 await added(3, 2_000);
 const turn = await perOp(15, 20_000, turnOnly);
 const { plain, extra } = await added(31, 2_000);
+const identify = identifyAdded(31, 20_000);
 await deming.flush();
 await server.close();
 
-const figures = { turn: Math.round(turn), call: Math.round(extra) };
+const figures = { turn: Math.round(turn), call: Math.round(extra), identify: Math.round(identify) };
 console.log(`begin and end: ${figures.turn} ns per turn`);
 console.log(`a wrapped model call: ${figures.call} ns more than the bare SDK (${Math.round(plain)} ns per bare call)`);
+console.log(`identify inside a turn: ${figures.identify} ns`);
 const over = Object.keys(BUDGET_NS).filter((k) => figures[k] > BUDGET_NS[k]);
 if (over.length) {
   console.error(`over budget: ${over.map((k) => `${k} ${figures[k]} ns > ${BUDGET_NS[k]} ns`).join(", ")}`);

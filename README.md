@@ -175,6 +175,7 @@ Measured on an Apple M4 Pro running Node.js 26: medians from test/bench.mjs, and
 | Each streamed chunk | 10 ns | 200 ns |
 | Begin and end a turn | 302 ns | 2 µs |
 | Wrapped OpenAI chat call | 251 ns | 10 µs |
+| `deming.identify` with an id and one trait, inside a turn, a new person each call | 146 ns | 500 ns |
 
 Python 3.14 on the same machine, from test/python/bench_capture.py (no CI budget column: its budgets are in that file):
 
@@ -186,6 +187,7 @@ Python 3.14 on the same machine, from test/python/bench_capture.py (no CI budget
 | An outbound request inside a turn | 652 ns |
 | A model call with a 20 KB prompt | 1.3 µs |
 | Each streamed chunk | 212 ns |
+| `deming.identify` with an id and one trait, inside a turn, a new person each call | 425 ns |
 
 Network requests were replaced with fixed responses to isolate the cost of instrumentation. CI fails the build if any operation exceeds its budget; on a slower machine, such as a CI runner, the register line's budgets are scaled by how much slower it dispatches the same request.
 

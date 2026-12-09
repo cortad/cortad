@@ -67,6 +67,20 @@ test("identify's traits go with the person's later turns, under the properties b
   assert.equal(sent.find((t) => t.id === other.id).properties, undefined);
 });
 
+test("identify keeps the traits of the 10,000 people named last, however many it has named", async () => {
+  deming.identify("first", { plan: "old" });
+  for (let i = 0; i < 25_000; i++) deming.identify(`p${i}`, { n: i });
+  const turns = ["p24999", "p15000", "first"].map((user) => {
+    const turn = deming.begin({ user, input: "Hi" });
+    turn.end("Hello.");
+    return turn;
+  });
+  await deming.flush();
+  const sent = server.batches.flatMap((b) => b.body.turns ?? []);
+  const [last, tenThousandAgo, first] = turns.map((turn) => sent.find((t) => t.id === turn.id).properties);
+  assert.deepEqual([last, tenThousandAgo, first], [{ n: 24999 }, { n: 15000 }, undefined]);
+});
+
 test("OpenAI chat: the same result as the bare client, and the call in the turn", async () => {
   const bare = await raw.chat.completions.create({ model: "gpt-test", messages: ask, temperature: 0.2 });
   const { turn, output } = await turnOf(() => openai.chat.completions.create({ model: "gpt-test", messages: ask, temperature: 0.2 }));

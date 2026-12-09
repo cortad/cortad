@@ -67,6 +67,20 @@ class Runtime(unittest.TestCase):
         self.assertEqual(sent[turn.id]["properties"], {"plan": "team", "seats": 4})
         self.assertIsNone(sent[other.id].get("properties"))
 
+    def test_identify_keeps_the_people_named_last_however_many(self):
+        self.deming.identify("first", {"plan": "old"})
+        for i in range(25_000):
+            self.deming.identify(f"p{i}", {"n": i})
+        turns = []
+        for user in ("p24999", "p15000", "first"):
+            turn = self.deming.begin(user=user, input="Hi")
+            turn.end("Hello.")
+            turns.append(turn)
+        self.deming.flush()
+        batches = json.load(urllib.request.urlopen(f"{self.origin}/__batches"))
+        sent = {t["id"]: t for b in batches for t in (b["body"].get("turns") or [])}
+        self.assertEqual([sent[t.id].get("properties") for t in turns], [{"n": 24999}, {"n": 15000}, None])
+
     def test_openai_chat_same_result_and_recorded(self):
         bare = self.bare.chat.completions.create(model="gpt-test", messages=ASK, temperature=0.2)
         seen = {}

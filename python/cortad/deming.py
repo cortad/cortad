@@ -16,14 +16,20 @@ from .wire import KEY_PREFIX
 
 
 # What identify said of each person, laid on their later turns under the properties begin sets, as
-# js/deming.mjs TRAITS. ponytail: held in this process for the 10,000 people identified last.
-_traits = {}
+# js/deming.mjs keeps them. ponytail: held in this process for at least the 10,000 people identified
+# last, in two generations, the old one dropped whole when the young one fills; dropping the oldest key
+# one at a time made every call scan the slots a dict's deletions leave.
+_young, _old = {}, {}
 _traits_lock = threading.Lock()
 _MOST_PEOPLE = 10_000
 
 
 def _traits_of(user):
-    return None if user is None or user == "" else _traits.get(str(user))
+    if user is None or user == "":
+        return None
+    key = str(user)
+    traits = _young.get(key)
+    return traits if traits is not None else _old.get(key)
 
 
 class Turn:
@@ -170,12 +176,11 @@ class _Deming:
         self.context(user=user)
         if not traits:
             return
-        key = str(user)
+        global _young, _old
         with _traits_lock:
-            was = _traits.pop(key, {})
-            _traits[key] = {**was, **traits}
-            if len(_traits) > _MOST_PEOPLE:
-                del _traits[next(iter(_traits))]
+            _young[str(user)] = {**(_traits_of(user) or {}), **traits}
+            if len(_young) >= _MOST_PEOPLE:
+                _old, _young = _young, {}
 
     def otlp(self):
         """Where the app's own OpenTelemetry exports to Cortad, as OTLPSpanExporter's arguments: the

@@ -21,12 +21,13 @@ from cortad.capture.install import Guard  # noqa: E402
 from cortad.capture.net import begin, got, sent  # noqa: E402
 from cortad.capture.asgi import serve_asgi  # noqa: E402
 from cortad.capture.wsgi import serve_wsgi  # noqa: E402
+from cortad import deming  # noqa: E402
 from cortad.scope import Scope  # noqa: E402
 from cortad.state import context  # noqa: E402
 
 # About three times what a laptop measures on Python 3.12, so a slower CI machine passes and a
 # regression of the kind that matters (a scan, a copy, a lock per request) does not.
-BUDGET_NS = {"asgi": 8_000, "wsgi": 8_000, "json": 10_000, "outside": 400, "inside": 2_500, "call": 5_000, "chunk": 800}
+BUDGET_NS = {"asgi": 8_000, "wsgi": 8_000, "json": 10_000, "outside": 400, "inside": 2_500, "call": 5_000, "chunk": 800, "identify": 1_200}
 GUARD = Guard("bench")
 
 
@@ -121,12 +122,21 @@ def main():
     chunk = f"data: {json.dumps({'choices': [{'delta': {'content': 'word '}}]})}\n\n".encode()
     figures["chunk"] = per_op(15, 2_000, lambda: got(c, chunk))
     release(c)
+
+    # A person named inside a turn, as an app does after sign-in: an id and one trait, a new person every
+    # call, so the people held are full and turning over, the costliest case. The same loop without the
+    # identify call is the bare side.
+    count = iter(range(10**9))
+    named = lambda: deming.identify(f"member-{next(count)}", {"plan": "pro"})
+    unnamed = lambda: f"member-{next(count)}"
+    figures["identify"] = added(15, 20_000, named, unnamed)
     context.reset(token)
 
     figures = {k: round(v) for k, v in figures.items()}
     print(f"a turn around a request: {figures['asgi']} ns under ASGI, {figures['wsgi']} ns under WSGI, {figures['json']} ns with a JSON body")
     print(f"an outbound request outside a turn: {figures['outside']} ns; inside one: {figures['inside']} ns")
     print(f"a model call with a 20 KB prompt: {figures['call']} ns; each streamed chunk: {figures['chunk']} ns")
+    print(f"identify the person inside a turn: {figures['identify']} ns")
     over = [k for k, budget in BUDGET_NS.items() if figures[k] > budget]
     if over:
         print("over budget: " + ", ".join(f"{k} {figures[k]} ns > {BUDGET_NS[k]} ns" for k in over), file=sys.stderr)

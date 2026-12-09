@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -662,5 +663,19 @@ func TestIdentifyNamesThePersonAndLaysTheirTraits(t *testing.T) {
 	}
 	if props["plan"] != "pro" || props["email"] != "[redacted:email]" {
 		t.Errorf("properties %v", turn.Properties)
+	}
+}
+
+func TestTraitsKeepThePeopleIdentifiedLastAndMergeEachCall(t *testing.T) {
+	keepTraits("first", map[string]any{"plan": "old"})
+	keepTraits("first", map[string]any{"seats": 3})
+	if got := traitsFor("first"); got["plan"] != "old" || got["seats"] != 3 {
+		t.Errorf("merged %v", got)
+	}
+	for i := 0; i < 25_000; i++ {
+		keepTraits("p"+strconv.Itoa(i), map[string]any{"n": i})
+	}
+	if traitsFor("p24999")["n"] != 24999 || traitsFor("p15000")["n"] != 15000 || traitsFor("first") != nil {
+		t.Errorf("held %v, %v, %v", traitsFor("p24999"), traitsFor("p15000"), traitsFor("first"))
 	}
 }

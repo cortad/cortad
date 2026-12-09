@@ -48,7 +48,7 @@ upgrades and gin's `CloseNotify` behave as before. A fault inside Cortad stops t
 says so once; your request goes on. Turns are masked, gzipped, signed and sent from a goroutine of its
 own, in batches, and no request waits for them.
 
-Added to each request on an Apple M4 Pro (`go test -run TestOverheadBudgets -v`), measured against the
+Added to each request on an Apple M4 Pro with Go 1.27.5 (`go test -run TestOverheadBudgets -v`), measured against the
 same work done without Cortad:
 
 | Path | Added |
@@ -57,6 +57,7 @@ same work done without Cortad:
 | An outbound request outside any request | under 5 ns |
 | An outbound request kept as a step of a turn | 66 ns |
 | A model call, keeping its request and response | 0.8 us |
+| `cortad.Identify` with an id and one trait, inside a turn, a new person each call | 177 ns |
 
 Tested on Go 1.19 and the current release under the race detector, with openai-go, go-openai, the
 Anthropic SDK, genai and langchaingo, whole and streamed, over HTTP/1.1 and HTTP/2.

@@ -126,30 +126,43 @@ func ms(t time.Time) int64 {
 	return t.UnixMilli()
 }
 
-// What Identify said of each person, laid on their later turns.
-// ponytail: the people identified last, up to mostPeople; past that the table starts again.
+// What Identify said of each person, laid on their later turns, each call's traits over the ones before.
+// ponytail: at least the mostPeople people identified last, in two generations, as the npm package
+// keeps them: a person identified joins the young one, and when it fills the old one is dropped whole.
 const mostPeople = 10_000
 
 var (
-	traitsMu sync.Mutex
-	traits   = map[string]map[string]any{}
+	traitsMu    sync.Mutex
+	youngTraits = map[string]map[string]any{}
+	oldTraits   = map[string]map[string]any{}
 )
 
 func keepTraits(user string, t map[string]any) {
-	copied := make(map[string]any, len(t))
-	for k, v := range t {
-		copied[k] = v
-	}
 	traitsMu.Lock()
-	if len(traits) >= mostPeople {
-		traits = map[string]map[string]any{}
+	defer traitsMu.Unlock()
+	was := traitsHeld(user)
+	merged := make(map[string]any, len(was)+len(t))
+	for k, v := range was {
+		merged[k] = v
 	}
-	traits[user] = copied
-	traitsMu.Unlock()
+	for k, v := range t {
+		merged[k] = v
+	}
+	youngTraits[user] = merged
+	if len(youngTraits) >= mostPeople {
+		oldTraits, youngTraits = youngTraits, map[string]map[string]any{}
+	}
 }
 
 func traitsFor(user string) map[string]any {
 	traitsMu.Lock()
 	defer traitsMu.Unlock()
-	return traits[user]
+	return traitsHeld(user)
+}
+
+func traitsHeld(user string) map[string]any {
+	if t, ok := youngTraits[user]; ok {
+		return t
+	}
+	return oldTraits[user]
 }

@@ -10,11 +10,18 @@ import { KEY_PREFIX } from "./wire.mjs";
 // With no CORTAD_API_KEY, or with CORTAD_DISABLED=1, every call does nothing.
 
 // What identify said of each person, laid on their later turns under the properties begin sets.
-// ponytail: held in this process for the 10,000 people identified last; a person identified only in
-// another instance carries nothing here.
-const TRAITS = new Map();
+// ponytail: held in this process for at least the 10,000 people identified last, in two generations:
+// a person identified joins the young one, and when it fills the old one is dropped whole. Dropping
+// the oldest key one at a time made every call scan the holes a Map's deletions leave. A person
+// identified only in another instance carries nothing here.
 const MOST_PEOPLE = 10_000;
-const traitsOf = (user) => (user == null || user === "" ? undefined : TRAITS.get(String(user)));
+let young = new Map();
+let old = new Map();
+const traitsOf = (user) => {
+  if (user == null || user === "") return undefined;
+  const key = String(user);
+  return young.get(key) ?? old.get(key);
+};
 
 class Turn {
   constructor({ user, conversation, input, properties, replay, visit }, wire) {
@@ -170,11 +177,8 @@ export const deming = {
     if (!on() || user == null || user === "") return;
     deming.context({ user });
     if (!traits) return;
-    const key = String(user);
-    const was = TRAITS.get(key);
-    TRAITS.delete(key);
-    TRAITS.set(key, { ...was, ...traits });
-    if (TRAITS.size > MOST_PEOPLE) TRAITS.delete(TRAITS.keys().next().value);
+    young.set(String(user), { ...traitsOf(user), ...traits });
+    if (young.size >= MOST_PEOPLE) [old, young] = [young, new Map()];
   },
 
   // Where an app's own OpenTelemetry exports to Cortad: the traces endpoint, and a token derived from

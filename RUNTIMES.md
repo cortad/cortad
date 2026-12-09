@@ -28,7 +28,9 @@ another.
 5. **What the person received.** The bytes the app writes after the turn's first model call, for
    text, JSON and event streams, up to 128 KiB.
 6. **identify.** `identify(userId, traits)` names the person of the current turn (source `app`) and
-   lays `traits` (plain values: plan, country, role) on that person's turns as `properties`.
+   lays `traits` (plain values: plan, country, role) on that person's turns as `properties`, each
+   call's traits over the ones before. Traits are held for at least the 10,000 people identified last,
+   and a call costs the same however many people came before it.
 7. **Masking.** Before anything leaves the app: every string of words is masked with the patterns of
    `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. JSON bodies are masked
    value by value, leaving the keys in `go/mask.go`'s `keep` untouched; event streams and NDJSON line

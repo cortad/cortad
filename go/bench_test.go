@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -126,3 +127,32 @@ func BenchmarkModelCallBare(b *testing.B) {
 		roundTrip(b, rt, context.Background(), http.MethodPost, "https://api.openai.com/v1/chat/completions", question)
 	}
 }
+
+// Naming the person of a turn, with one trait, as an app does after sign-in; thirty thousand people in
+// turn, so the people held are full and turning over, the costliest case.
+func BenchmarkIdentify(b *testing.B) {
+	benchOn(b)
+	ctx := context.WithValue(context.Background(), turnKey{}, newTurn())
+	traits := map[string]any{"plan": "pro"}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		Identify(ctx, people[i%len(people)], traits)
+	}
+}
+
+// The same loop without the call.
+func BenchmarkIdentifyBare(b *testing.B) {
+	ctx := context.WithValue(context.Background(), turnKey{}, newTurn())
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_, _ = ctx, people[i%len(people)]
+	}
+}
+
+var people = func() []string {
+	ids := make([]string, 30_000)
+	for i := range ids {
+		ids[i] = "member-" + strconv.Itoa(i)
+	}
+	return ids
+}()
