@@ -21,7 +21,8 @@ _words_path = _here / "words.json"
 if not _words_path.exists():
     _words_path = _here.parent.parent / "words.json"
 WORDS = json.loads(_words_path.read_text(encoding="utf-8"))
-RUN = "uvx cortad"
+# The next command at this same version: a bare `uvx cortad` can run an older copy uvx kept.
+RUN = f"uvx cortad@{VERSION}"
 _CODE = re.compile(r"[A-Z2-9]{8}")
 
 

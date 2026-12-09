@@ -111,3 +111,25 @@ test("a React Router app that does not run on Node is never given Node's server 
   assert.throws(() => add(root), /noEntry/);
   assert.equal(existsSync(join(root, "app/entry.server.jsx")), false);
 });
+
+test("a library's example app gets the package in the example's own group, and remove takes it from there", async (t) => {
+  // A poetry that writes down what it was asked, so the test reads the commands add and remove ran.
+  const bin = mkdtempSync(join(tmpdir(), "cortad-bin-"));
+  const said = join(bin, "said");
+  writeFileSync(join(bin, "poetry"), `#!/bin/sh\necho "$@" >> ${said}\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  t.after(() => { process.env.PATH = path; });
+  const pyproject = '[tool.poetry]\nname = "assistant"\n\n[tool.poetry.dependencies]\npython = "^3.10"\n\n[tool.poetry.group.example.dependencies]\ndjango = "^5"\n';
+  const root = await project("library", {
+    "pyproject.toml": pyproject,
+    "assistant/models.py": 'from openai import OpenAI\nclient = OpenAI()\ndef answer(q):\n    return client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": q}])\n',
+    "manage.py": "",
+    "example/example/wsgi.py": "from django.core.wsgi import get_wsgi_application\napplication = get_wsgi_application()\n",
+  });
+  add(root);
+  assert.match(readFileSync(said, "utf8"), /^add --group example cortad==/m);
+  writeFileSync(join(root, "pyproject.toml"), `${pyproject}cortad = "${PY_VERSION}"\n`);
+  await remove(root);
+  assert.match(readFileSync(said, "utf8"), /^remove --group example cortad$/m);
+});

@@ -7,7 +7,7 @@ import os
 import re
 
 from .api import Stop
-from .project import EXAMPLES, node_services_of, python_entries_of, python_install, python_manager_of, python_services_of, read, run, shown, venv_python, with_python_line, write
+from .project import EXAMPLES, example_group, node_services_of, python_entries_of, python_install, python_manager_of, python_services_of, read, run, shown, venv_python, with_python_line, write
 from .version import VERSION
 
 ENV_LINES = "\n# Cortad Deming: copy the key from Cortad. Unset, nothing is captured or sent.\nCORTAD_API_KEY=\n"
@@ -40,7 +40,7 @@ def _add_to_python(root, dir, chosen):
     where = shown(root, dir)
     done = {"dir": where, "entry": ", ".join(re.sub(r"^\./", "", os.path.join(where, e["path"])) for e in entries), "how": entries[0]["how"], "python": True}
     spec = os.environ.get("CORTAD_PY_PACKAGE") or f"cortad=={VERSION}"
-    command = python_install(python_manager_of(dir), spec)
+    command = python_install(python_manager_of(dir), spec, example_group(entries))
     if command:
         _install(command, dir)
         done["installed"] = " ".join(command)

@@ -9,7 +9,8 @@ import { send } from "./send.mjs";
 import { verify } from "./verify.mjs";
 
 const WORDS = JSON.parse(readFileSync(new URL("../words.json", import.meta.url), "utf8"));
-const RUN = "npx -y cortad";
+// The next command at this same version: a bare `npx cortad` can run an older copy npx kept.
+const RUN = `npx -y cortad@${VERSION}`;
 const CODE = /^[A-Z2-9]{8}$/;
 
 const say = (template, vars = {}) => template.replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]) : k === "run" ? RUN : all));

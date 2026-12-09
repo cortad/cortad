@@ -36,8 +36,32 @@ export function pythonManagerOf(dir) {
   return "pip";
 }
 
-export function pythonInstall(manager, spec) {
-  return { uv: ["uv", ["add", spec]], poetry: ["poetry", ["add", spec]], pipenv: ["pipenv", ["install", spec]] }[manager] ?? null;
+export function pythonInstall(manager, spec, group) {
+  const g = group ? ["--group", group] : [];
+  return { uv: ["uv", ["add", ...g, spec]], poetry: ["poetry", ["add", ...g, spec]], pipenv: ["pipenv", ["install", ...(group ? ["--dev"] : []), spec]] }[manager] ?? null;
+}
+
+export function pythonUninstall(manager, group) {
+  const g = group ? ["--group", group] : [];
+  return { uv: ["uv", ["remove", ...g, "cortad"]], poetry: ["poetry", ["remove", ...g, "cortad"]], pipenv: ["pipenv", ["uninstall", "cortad"]] }[manager] ?? null;
+}
+
+// A library's example app (its server under example/, demo/ or sample/ beside the library's own
+// manifest) takes the package in that folder's dependency group, never in what the library ships with.
+const EXAMPLE = /^(?:examples?|demos?|samples?)$/;
+export function exampleGroup(entries) {
+  const tops = new Set(entries.map((e) => (e.path.includes("/") ? e.path.split("/")[0] : "")));
+  const [top] = tops;
+  return tops.size === 1 && EXAMPLE.test(top) ? top : undefined;
+}
+
+// The dependency group cortad sits in, read back from pyproject.toml, so remove takes it from there.
+export function pythonGroupOf(dir) {
+  const text = read(join(dir, "pyproject.toml"));
+  const poetry = /^\[tool\.poetry\.group\.([\w-]+)\.dependencies\]\n(?:(?!\[)[^\n]*\n)*?cortad\s*=/m.exec(text);
+  if (poetry) return poetry[1];
+  const groups = /^\[dependency-groups\]\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(text)?.[1] ?? "";
+  return /^([\w-]+)\s*=\s*\[[^\]]*["']cortad(?![\w-])/m.exec(groups)?.[1];
 }
 
 // The interpreter of the service's own virtual environment, where there is one.

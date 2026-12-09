@@ -100,12 +100,36 @@ def python_manager_of(dir):
     return "pipenv" if os.path.exists(os.path.join(dir, "Pipfile")) else "pip"
 
 
-def python_install(manager, spec):
-    return {"uv": ["uv", "add", spec], "poetry": ["poetry", "add", spec], "pipenv": ["pipenv", "install", spec]}.get(manager)
+def python_install(manager, spec, group=None):
+    g = ["--group", group] if group else []
+    return {"uv": ["uv", "add", *g, spec], "poetry": ["poetry", "add", *g, spec], "pipenv": ["pipenv", "install", *(["--dev"] if group else []), spec]}.get(manager)
 
 
-def python_uninstall(manager):
-    return {"uv": ["uv", "remove", "cortad"], "poetry": ["poetry", "remove", "cortad"], "pipenv": ["pipenv", "uninstall", "cortad"]}.get(manager)
+def python_uninstall(manager, group=None):
+    g = ["--group", group] if group else []
+    return {"uv": ["uv", "remove", *g, "cortad"], "poetry": ["poetry", "remove", *g, "cortad"], "pipenv": ["pipenv", "uninstall", "cortad"]}.get(manager)
+
+
+_EXAMPLE = re.compile(r"(?:examples?|demos?|samples?)\Z")
+
+
+def example_group(entries):
+    """A library's example app (its server under example/, demo/ or sample/ beside the library's own
+    manifest) takes the package in that folder's dependency group, never in what the library ships with."""
+    tops = {e["path"].split("/")[0] if "/" in e["path"] else "" for e in entries}
+    top = next(iter(tops)) if len(tops) == 1 else ""
+    return top if _EXAMPLE.match(top) else None
+
+
+def python_group_of(dir):
+    """The dependency group cortad sits in, read back from pyproject.toml, so remove takes it from there."""
+    text = read(os.path.join(dir, "pyproject.toml"))
+    poetry = re.search(r"^\[tool\.poetry\.group\.([\w-]+)\.dependencies\]\n(?:(?!\[)[^\n]*\n)*?cortad\s*=", text, re.M)
+    if poetry:
+        return poetry.group(1)
+    groups = re.search(r"^\[dependency-groups\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    found = re.search(r"^([\w-]+)\s*=\s*\[[^\]]*[\"']cortad(?![\w-])", groups.group(1) if groups else "", re.M)
+    return found.group(1) if found else None
 
 
 def venv_python(dir):

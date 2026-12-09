@@ -131,6 +131,25 @@ class Cli(unittest.TestCase):
         self.assertIn("Node.js is not on this machine", err)
         self.assertNotIn("cortad/register", (root / "src/server.js").read_text())
 
+    def test_a_librarys_example_app_takes_the_package_in_its_own_group(self):
+        root = Path(tempfile.mkdtemp(dir=self.scratch))
+        pyproject = '[tool.poetry]\nname = "assistant"\n\n[tool.poetry.dependencies]\npython = "^3.10"\n\n[tool.poetry.group.example.dependencies]\ndjango = "^5"\n'
+        (root / "pyproject.toml").write_text(pyproject)
+        (root / "assistant").mkdir()
+        (root / "assistant/models.py").write_text('from openai import OpenAI\nclient = OpenAI()\ndef answer(q):\n    return client.chat.completions.create(model="gpt-4o", messages=[{"role": "user", "content": q}])\n')
+        (root / "manage.py").write_text("")
+        (root / "example/example").mkdir(parents=True)
+        (root / "example/example/wsgi.py").write_text("from django.core.wsgi import get_wsgi_application\napplication = get_wsgi_application()\n")
+        self.describe(root)
+        said = root / "said"
+        tools = self.tools(poetry=f'echo "$@" >> {said}', git="exit 0")
+        code, _, err = self.cortad(root, "add", path=f"{tools}:/usr/bin:/bin")
+        self.assertEqual(code, 0, err)
+        self.assertRegex(said.read_text(), r"(?m)^add --group example cortad==")
+        (root / "pyproject.toml").write_text(pyproject + f'cortad = "{VERSION}"\n')
+        self.cortad(root, "remove", path=f"{tools}:/usr/bin:/bin")
+        self.assertRegex(said.read_text(), r"(?m)^remove --group example cortad$")
+
     def test_python_line_goes_after_the_docstring_and_future_imports(self):
         line = "import cortad.auto  # noqa: F401  # isort: skip"
         cases = [

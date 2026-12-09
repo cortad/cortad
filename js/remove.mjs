@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DIR, readSession } from "./api.mjs";
 import { allowed, listFiles } from "./files.mjs";
 import { managerOf, revealedOnly, servicesOf, shown, uninstallCommand, withoutLine } from "./project.mjs";
-import { pythonManagerOf, pythonServicesOf, venvPython } from "./python.mjs";
+import { pythonGroupOf, pythonManagerOf, pythonServicesOf, pythonUninstall, venvPython } from "./python.mjs";
 
 // remove: everything add and describe left here, undone. The line comes out of each file, the package
 // comes out where nothing else uses it, the key leaves .env.example, the preview Cortad holds is
@@ -55,7 +55,7 @@ export async function remove(root) {
 // virtual environment.
 function uninstallPython(dir) {
   const manager = pythonManagerOf(dir);
-  const command = { uv: ["uv", ["remove", "cortad"]], poetry: ["poetry", ["remove", "cortad"]], pipenv: ["pipenv", ["uninstall", "cortad"]] }[manager];
+  const command = pythonUninstall(manager, pythonGroupOf(dir));
   if (command) return spawnSync(command[0], command[1], { cwd: dir, encoding: "utf8", timeout: 300_000 }).status === 0;
   const requirements = join(dir, "requirements.txt");
   let removed = false;

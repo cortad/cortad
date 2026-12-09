@@ -12,7 +12,7 @@ import urllib.request
 
 from .api import DIR, Stop, read_session
 from .files import allowed, list_files
-from .project import EXAMPLES, node_services_of, python_manager_of, python_services_of, python_uninstall, read, run, shown, venv_python, write
+from .project import EXAMPLES, node_services_of, python_group_of, python_manager_of, python_services_of, python_uninstall, read, run, shown, venv_python, write
 from .version import VERSION
 
 _OTHER = re.compile(r"\bdeming\.\w+\s*\(|from\s+[\"']cortad[\"']|require\(\s*[\"']cortad[\"']\s*\)|from\s+cortad\s+import")
@@ -87,7 +87,7 @@ def _has_cortad(dir):
 def _uninstall_python(dir):
     """The package out of a Python service, the way it went in: its manager, or its requirements and
     virtual environment."""
-    command = python_uninstall(python_manager_of(dir))
+    command = python_uninstall(python_manager_of(dir), python_group_of(dir))
     if command:
         return run(command, dir)[0]
     removed = False

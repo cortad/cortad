@@ -39,7 +39,7 @@ test("describe: a preview on disk, private, and nothing sent but the code", asyn
   const { code, stdout } = await run("describe", "k7q2m9xd");
   assert.equal(code, 0, stdout);
   assert.match(stdout, /Nothing has been sent/);
-  assert.match(stdout, /next: (npx -y|uvx) cortad send/);
+  assert.match(stdout, /next: (npx -y|uvx) cortad@\d+\.\d+\.\d+ send/);
   const preview = JSON.parse(await readFile(join(root, ".cortad/deming.json"), "utf8"));
   assert.ok(preview.entries.length > 0);
   assert.deepEqual(preview.entries.filter((e) => /^(scripts|runs)\//.test(e.path)), []);

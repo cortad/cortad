@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { Stop } from "./api.mjs";
 import { lambdaHandlers, withLambda } from "./lambda.mjs";
 import { entryOf, installCommand, managerOf, servicesOf, shown, withLine } from "./project.mjs";
-import { pythonEntriesOf, pythonInstall, pythonManagerOf, pythonServicesOf, venvPython, withPythonLine } from "./python.mjs";
+import { exampleGroup, pythonEntriesOf, pythonInstall, pythonManagerOf, pythonServicesOf, venvPython, withPythonLine } from "./python.mjs";
 import { PY_VERSION, VERSION } from "./version.mjs";
 
 // add: Deming in each service that calls a model, with nothing to place by hand. The package goes in
@@ -104,7 +104,8 @@ function addToPython(root, dir, chosen) {
   const done = { dir: shown(root, dir), entry: entries.map((e) => join(shown(root, dir), e.path).replace(/^\.\//, "")).join(", "), how: entries[0].how, python: true };
   const spec = process.env.CORTAD_PY_PACKAGE ?? `cortad==${PY_VERSION}`;
   const manager = pythonManagerOf(dir);
-  const install = pythonInstall(manager, spec);
+  const group = exampleGroup(entries);
+  const install = pythonInstall(manager, spec, group);
   const requirements = join(dir, "requirements.txt");
   if (install) {
     const run = spawnSync(install[0], install[1], { cwd: dir, encoding: "utf8", timeout: 300_000, shell: process.platform === "win32" });
