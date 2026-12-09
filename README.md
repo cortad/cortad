@@ -109,7 +109,7 @@ For what a request does not show, import Deming:
 | `turn.end(output)` | Complete the turn with the AI's response. |
 | `deming.wrap(client)` | Instrument a model provider client. |
 | `deming.signal(turnId, name, { comment })` | Associate a signal with a turn. |
-| `deming.identify(user, traits)` | Associate traits with a person. |
+| `deming.identify(user, traits)` | Name the person of the request being answered, and lay their traits (plan, role) on their turns. |
 | `deming.flush()` | Flush buffered turns. |
 | `deming.otlp()` | Obtain OpenTelemetry exporter configuration. |
 | `deming.ids` | A span processor that copies `gen_ai.conversation.id`, `user.id` and `cortad.visit` onto every span started under the span that carries them. |

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cortad"
-version = "1.2.0"
+version = "1.2.1"
 description = "Adds Cortad Deming to an AI app."
 readme = "README.md"
 license-files = ["LICENSE"]

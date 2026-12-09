@@ -87,6 +87,8 @@ class Capture(unittest.TestCase):
     def test_context_names_the_person_and_conversation_and_run_gives_a_job_its_own_turn(self):
         (named,) = turns_after(lambda: post(f"{self.base}/named", {}))
         self.assertEqual((named["user"], named["user_source"], named["conversation"]), (digest("u_9"), "app", "k-1"))
+        (identified,) = turns_after(lambda: post(f"{self.base}/identified", {}))
+        self.assertEqual((identified["user"], identified["user_source"]), (digest("member-42"), "app"))
         (job,) = turns_after(lambda: deming.run(lambda: httpx.post(CHAT, json=chat("gpt-test", "q")), conversation="job-1"))
         self.assertEqual((job["conversation"], len(job["calls"])), ("job-1", 1))
 

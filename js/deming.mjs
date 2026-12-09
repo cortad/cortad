@@ -164,8 +164,12 @@ export const deming = {
     on()?.push("signals", { turn: turnId, name, comment: options?.comment, at: Date.now() });
   },
 
+  // Names the person of the request being answered, as context does, and lays their traits on this
+  // turn and their later ones.
   identify(user, traits) {
-    if (!on() || user == null || user === "" || !traits) return;
+    if (!on() || user == null || user === "") return;
+    deming.context({ user });
+    if (!traits) return;
     const key = String(user);
     const was = TRAITS.get(key);
     TRAITS.delete(key);

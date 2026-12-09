@@ -111,6 +111,13 @@ def named():
     return {"ok": True}
 
 
+@api.post("/identified")
+def identified():
+    deming.identify("member-42")
+    httpx.post(CHAT, json=chat("gpt-test", "q"))
+    return {"ok": True}
+
+
 @api.post("/retry")
 def retry():
     try:

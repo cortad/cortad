@@ -39,7 +39,7 @@ export declare const deming: {
   /** An AWS Lambda handler with a turn around each invocation, sent before it returns. */
   lambda<T>(handler: T): T;
   signal(turnId: string, name: string, options?: { comment?: string }): void;
-  /** Traits of a person, laid on their later turns under the properties begin sets. */
+  /** Names the person of the request being answered, and lays their traits on their turns. */
   identify(user: string, traits?: Record<string, unknown>): void;
   /** The OTLPTraceExporter options for Cortad, with a token worth traces alone; null while Deming is off. */
   otlp(): { url: string; headers: { Authorization: string } } | null;

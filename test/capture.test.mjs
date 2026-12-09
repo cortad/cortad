@@ -67,6 +67,11 @@ before(async () => {
     await axios.post(`${M}/openai/v1/chat/completions`, chat("gpt-test", "q"));
     res.json({ ok: true });
   });
+  routes.post("/identified", async (req, res) => {
+    deming.identify("member-42");
+    await axios.post(`${M}/openai/v1/chat/completions`, chat("gpt-test", "q"));
+    res.json({ ok: true });
+  });
   routes.post("/later", async (req, res) => {
     res.status(202).json({ queued: true });
     await new Promise((r) => setTimeout(r, 20));
@@ -138,6 +143,12 @@ test("a call outside any request goes out alone and is joined the same way", asy
   assert.equal(turn.calls.length, 1);
   assert.equal(turn.conversation_source, "inferred");
   assert.ok(turn.answers.length > 0);
+});
+
+test("deming.identify alone names the person of the request being answered", async () => {
+  const [named] = await turnsAfter(() => post("/identified", {}, { "x-user-id": "someone-else" }));
+  assert.equal(named.user, digest("member-42"));
+  assert.equal(named.user_source, "app");
 });
 
 test("deming.context names the person and conversation; deming.run gives a job its own turn", async () => {

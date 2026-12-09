@@ -163,7 +163,12 @@ class _Deming:
             wire.push("signals", {"turn": turn_id, "name": name, "comment": comment, "at": round(time.time() * 1000)})
 
     def identify(self, user, traits=None):
-        if on() is None or user is None or user == "" or not traits:
+        """Names the person of the request being answered, as context does, and lays their traits on
+        this turn and their later ones."""
+        if on() is None or user is None or user == "":
+            return
+        self.context(user=user)
+        if not traits:
             return
         key = str(user)
         with _traits_lock:
