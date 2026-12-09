@@ -86,3 +86,37 @@ jobs:
           python-version: "3.9"
       - name: The capture on the standard library alone, on the oldest Python cortad supports
         run: python test/python/test_stdlib.py
+
+  go:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ["1.22", "stable"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Capture, under the race detector
+        run: go vet ./... && go test -race -count=1 ./...
+        working-directory: go
+      - name: Overhead against its budget
+        run: go test -run TestOverheadBudgets -count=1 .
+        working-directory: go
+
+  go-sdks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: openai-go, go-openai, Anthropic, Gemini and langchaingo, read as the API reads them
+        run: go test -count=1 ./...
+        working-directory: go/sdktest

@@ -1,6 +1,6 @@
 {
   "name": "cortad",
-  "version": "3.1.4",
+  "version": "3.2.0",
   "description": "Adds Cortad Deming to an AI app.",
   "type": "module",
   "main": "./js/deming.cjs",
@@ -10,18 +10,36 @@
   },
   "exports": {
     ".": {
-      "require": { "types": "./js/index.d.cts", "default": "./js/deming.cjs" },
-      "default": { "types": "./js/index.d.ts", "default": "./js/deming.mjs" }
+      "require": {
+        "types": "./js/index.d.cts",
+        "default": "./js/deming.cjs"
+      },
+      "default": {
+        "types": "./js/index.d.ts",
+        "default": "./js/deming.mjs"
+      }
     },
     "./register": {
-      "require": { "types": "./js/register.d.cts", "default": "./js/register.cjs" },
-      "default": { "types": "./js/register.d.ts", "default": "./js/register.mjs" }
+      "require": {
+        "types": "./js/register.d.cts",
+        "default": "./js/register.cjs"
+      },
+      "default": {
+        "types": "./js/register.d.ts",
+        "default": "./js/register.mjs"
+      }
+    },
+    "./raw": {
+      "types": "./js/raw.d.ts",
+      "default": "./js/raw.mjs"
     },
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
-      "register": ["./js/register.d.ts"]
+      "register": [
+        "./js/register.d.ts"
+      ]
     }
   },
   "files": [

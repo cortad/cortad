@@ -1,0 +1,198 @@
+package cortad
+
+import (
+	"bytes"
+	"encoding/json"
+	"regexp"
+	"strings"
+)
+
+// Secrets and personal identifiers, masked in every word a turn carries before it leaves the app:
+// the list js/pii.mjs holds, in its order. Go's regular expressions have no lookbehind, so the two
+// patterns that use one here match from any position, which can only mask more.
+var pii = []struct{ label, pattern string }{
+	{"jwt", `\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`},
+	{"aws", `\b(?:AKIA|ASIA|AIDA|AROA|AGPA)[0-9A-Z]{16}\b`},
+	{"github", `\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\b`},
+	{"slack", `\bxox[abposr]-[A-Za-z0-9-]{10,}`},
+	{"gcp", `\bAIza[0-9A-Za-z_-]{35}\b`},
+	{"apikey", `\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}`},
+	{"auth", `\b[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{12,}`},
+	{"url-cred", `[a-z][a-z0-9+.-]{0,30}://[^\s/@:]{1,256}:[^\s/@]{1,256}@`},
+	{"email", `[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}\b`},
+	{"ssn", `\b\d{3}-\d{2}-\d{4}\b`},
+	{"card", `\b\d(?:[ -]?\d){12,18}\b`},
+	{"iban", `\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b`},
+	{"phone", `\+\d[\d ()-]{6,}\d|\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b`},
+	{"ip", `\b\d{1,3}(?:\.\d{1,3}){3}\b`},
+	{"token", `[A-Za-z0-9_-]{32,}`},
+}
+
+var anyPII = func() *regexp.Regexp {
+	parts := make([]string, len(pii))
+	for i, p := range pii {
+		parts[i] = "(" + p.pattern + ")"
+	}
+	return regexp.MustCompile(strings.Join(parts, "|"))
+}()
+
+const (
+	keyBegin = "-----BEGIN "
+	keyEnd   = "-----END "
+	keyMark  = "PRIVATE KEY-----"
+)
+
+// scrub masks one string of words.
+func scrub(text string) string {
+	if len(text) < 7 {
+		return text
+	}
+	text = privateKeys(text)
+	matches := anyPII.FindAllStringSubmatchIndex(text, -1)
+	if matches == nil {
+		return text
+	}
+	var out strings.Builder
+	last := 0
+	for _, m := range matches {
+		label := ""
+		for i := range pii {
+			if m[2+2*i] >= 0 {
+				label = pii[i].label
+				break
+			}
+		}
+		if label == "" || (label == "card" && !luhn(text[m[0]:m[1]])) {
+			continue
+		}
+		out.WriteString(text[last:m[0]])
+		out.WriteString("[redacted:" + label + "]")
+		last = m[1]
+	}
+	out.WriteString(text[last:])
+	return out.String()
+}
+
+// privateKeys masks PEM private key blocks, which RE2 cannot bound as the other patterns do.
+func privateKeys(text string) string {
+	for {
+		i := strings.Index(text, keyBegin)
+		if i < 0 {
+			return text
+		}
+		head := text[i+len(keyBegin):]
+		mark := strings.Index(head, keyMark)
+		if mark < 0 || mark > 40 {
+			return text
+		}
+		body := head[mark+len(keyMark):]
+		end := strings.Index(body, keyEnd)
+		if end < 0 || end > 8192 {
+			return text
+		}
+		tail := body[end+len(keyEnd):]
+		close := strings.Index(tail, keyMark)
+		if close < 0 || close > 40 {
+			return text
+		}
+		rest := tail[close+len(keyMark):]
+		text = text[:i] + "[redacted:key]" + rest
+	}
+}
+
+func luhn(s string) bool {
+	sum, double := 0, false
+	for i := len(s) - 1; i >= 0; i-- {
+		c := s[i]
+		if c < '0' || c > '9' {
+			continue
+		}
+		v := int(c - '0')
+		if double {
+			v *= 2
+			if v > 9 {
+				v -= 9
+			}
+		}
+		sum += v
+		double = !double
+	}
+	return sum%10 == 0
+}
+
+// Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs).
+var keep = map[string]bool{"id": true, "conversation": true, "user": true, "model": true, "provider": true, "host": true, "role": true, "type": true, "finish": true, "method": true, "kind": true, "name": true, "tool_call_id": true, "tool_use_id": true, "call_id": true, "toolUseId": true, "object": true, "finish_reason": true, "stop_reason": true, "finishReason": true, "event": true, "index": true, "item_id": true, "response_id": true, "previous_response_id": true, "responseId": true, "modelVersion": true, "status": true, "system_fingerprint": true}
+
+// maskBody masks the strings of a body as it crossed the network: JSON value by value, each event
+// of a stream or line of NDJSON the same way, and anything else as words.
+func maskBody(b []byte, typ string) string {
+	if len(b) == 0 {
+		return ""
+	}
+	t := bytes.TrimSpace(b)
+	if len(t) > 0 && (t[0] == '{' || t[0] == '[') && json.Valid(t) {
+		return maskJSON(t)
+	}
+	if strings.Contains(typ, "event-stream") || bytes.HasPrefix(t, []byte("data:")) || bytes.HasPrefix(t, []byte("event:")) || strings.Contains(typ, "ndjson") || (len(t) > 0 && t[0] == '{') {
+		lines := strings.Split(string(b), "\n")
+		for i, line := range lines {
+			lines[i] = maskLine(line)
+		}
+		return strings.Join(lines, "\n")
+	}
+	return scrub(string(b))
+}
+
+func maskLine(line string) string {
+	payload, prefix := line, ""
+	if strings.HasPrefix(line, "data:") {
+		prefix, payload = "data:", line[5:]
+		if strings.HasPrefix(payload, " ") {
+			prefix, payload = "data: ", payload[1:]
+		}
+	} else if strings.HasPrefix(line, "event:") || strings.HasPrefix(line, "id:") || strings.HasPrefix(line, ":") || line == "" {
+		return line
+	}
+	trimmed := strings.TrimRight(payload, "\r")
+	if json.Valid([]byte(trimmed)) {
+		return prefix + maskJSON([]byte(trimmed)) + payload[len(trimmed):]
+	}
+	return prefix + scrub(payload)
+}
+
+func maskJSON(b []byte) string {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil {
+		return scrub(string(b))
+	}
+	var out bytes.Buffer
+	e := json.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	if e.Encode(masked(v, "")) != nil {
+		return scrub(string(b))
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+func masked(v any, key string) any {
+	switch x := v.(type) {
+	case string:
+		if keep[key] {
+			return x
+		}
+		return scrub(x)
+	case map[string]any:
+		for k, item := range x {
+			x[k] = masked(item, k)
+		}
+		return x
+	case []any:
+		for i, item := range x {
+			x[i] = masked(item, "")
+		}
+		return x
+	}
+	return v
+}

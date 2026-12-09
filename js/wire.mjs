@@ -162,7 +162,7 @@ async function encoded(t) {
 }
 
 // Words that let Cortad join a turn to its conversation, sent as digests only.
-const digests = (texts) => Promise.all(texts.map(async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).slice(0, 32)));
+export const digests = (texts) => Promise.all(texts.map(async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).slice(0, 32)));
 
 const breath = () => new Promise((resolve) => (typeof setImmediate === "function" ? setImmediate(resolve) : setTimeout(resolve, 0)));
 

@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import { crc32, gunzipSync, gzipSync } from "node:zlib";
+import { fromRaw } from "../js/raw.mjs";
 import { protocols } from "./protocols.mjs";
 
 // One local server standing in for Cortad and for each provider's API, answering in the shape each
@@ -100,7 +101,7 @@ export async function fake() {
   const server = createServer((req, res) => {
     const parts = [];
     req.on("data", (d) => parts.push(d));
-    req.on("end", () => {
+    req.on("end", async () => {
       const sent = Buffer.concat(parts);
       const raw = req.headers["content-encoding"] === "gzip" ? gunzipSync(sent) : sent;
       const body = raw.length ? JSON.parse(raw) : {};
@@ -117,6 +118,8 @@ export async function fake() {
       }
       if (url.startsWith("/api/v1/turns")) {
         if (!signed(req, sent)) return send(res, 401, { error: "unauthorized" });
+        // Turns from the other runtimes are read as the API reads them.
+        if (body.raw?.length) body.turns = [...(body.turns ?? []), ...(await Promise.all(body.raw.map(fromRaw)))];
         batches.push({ url, signed: true, auth: req.headers.authorization, gzip: req.headers["content-encoding"] === "gzip", body });
         return send(res, state.cortad, {});
       }
