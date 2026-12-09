@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node: ["20", "22", "24"]
+        node: ["22", "24", "26"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -26,6 +26,26 @@ jobs:
       - run: node --test test/*.test.mjs
       - name: Speed, against its budget
         run: node test/bench.mjs
+      - name: Speed of the register line, against its budget
+        run: node test/bench-capture.mjs
+
+  runtimes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+      - name: The SDKs the tests run against
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: test
+      - name: A turn per request under Bun, through node:http and Bun.serve
+        run: bun test/runtimes.mjs
+      - name: A turn per request under Deno, through node:http and Deno.serve
+        run: deno run -A test/runtimes.mjs
 
   python:
     runs-on: ubuntu-latest
@@ -40,3 +60,28 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install --quiet --require-virtualenv -r test/python/requirements.txt
       - run: .venv/bin/python test/python/test_runtime.py
+      - run: .venv/bin/python test/python/test_capture.py
+      - run: .venv/bin/python test/python/test_clients.py
+      - run: .venv/bin/python test/python/test_realtime.py
+      - run: .venv/bin/python test/python/test_servers.py
+      - run: .venv/bin/python test/python/test_requests.py
+      - run: .venv/bin/python test/python/test_stdlib.py
+      - run: .venv/bin/python test/python/test_cli.py
+      - run: .venv/bin/python test/python/test_grpc.py
+      - run: .venv/bin/python test/python/test_sockets.py
+      - name: Speed of import cortad.auto, against its budget
+        run: .venv/bin/python test/python/bench_capture.py
+
+  python-oldest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - name: The capture on the standard library alone, on the oldest Python cortad supports
+        run: python test/python/test_stdlib.py

@@ -2,9 +2,17 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { describe } from "../js/describe.mjs";
+import { encode } from "../js/encode.mjs";
 import { messageOf } from "../js/history.mjs";
+import { plain as plainText } from "../js/infer.mjs";
 import { mask } from "../js/masking.mjs";
+import { PII, scrub } from "../js/pii.mjs";
+import { shape } from "../js/shapes.mjs";
+import { apiOf } from "../js/capture/match.mjs";
+import { PY_VERSION, VERSION } from "../js/version.mjs";
+import { protocols } from "./protocols.mjs";
 
 // describe in Node and in Python read the same rules.json and must write the same deming.json,
 // byte for byte, on every fixture project.
@@ -69,4 +77,174 @@ sys.stdout.write(json.dumps([message_of(l) for l in json.loads(sys.argv[2])]))`,
     "2026-11-30T10:04:00.000Z", "2026-12-01T03:30:00.123Z", "2026-12-01T16:00:00.000Z", "2026-12-01T09:00:00.000Z",
     "2025-12-06T10:00:00.000Z", "2025-12-06T10:00:00.000Z", null, null, null, null, null, null, null, null,
   ]);
+});
+
+test("the masks every turn passes through are the same list, in the same order, and mask alike in Node and in Python", () => {
+  const text = "Mail jo@example.com or call +1 (415) 555-0100. Card 4111 1111 1111 1111, order 1234 5678 9012 3456. Key sk-abcdefghijklmnopqrstuvwx from 10.0.0.1, Bearer abcdefghijklmnop, SSN 123-45-6789.";
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.pii import PII, scrub
+sys.stdout.write(json.dumps({"pii": PII, "text": scrub(sys.argv[2])}))`, PYTHON, text], { encoding: "utf8" }));
+  assert.deepEqual(python.pii, PII);
+  assert.equal(python.text, scrub(text));
+  assert.match(python.text, /order 1234 5678 9012 3456/, "a number that fails the card check is left alone");
+});
+
+// Turns as Node holds them, rebuilt in Python from the same bytes and shaped there: calls seen on the
+// network, realtime answers with their socket's events, steps, and what the person received.
+const SHAPE = `import base64, json, sys
+sys.path.insert(0, sys.argv[1])
+from types import SimpleNamespace
+from cortad.capture.net import Call, Step
+from cortad.encode import encode
+from cortad.pii import scrub
+from cortad.shapes import shape
+s = lambda ms: ms / 1000
+raw = lambda parts: [base64.b64decode(p) for p in parts]
+def call(c):
+    if "events" in c:
+        return SimpleNamespace(**{"model": None, **c, "events": [(e["out"], e["data"]) for e in c["events"]], "start": s(c["start"]), "end": s(c["end"])})
+    out = Call(c["provider"], c["host"], c["api"], c["path"])
+    out.start, out.first, out.end = s(c["start"]), s(c["first"]), s(c["end"])
+    h = c["http"]
+    out.http.update(sent=raw(h["sent"]), got=raw(h["got"]), status=h["status"], type=h["type"], encoding=h.get("encoding"))
+    return out
+def step(x):
+    out = Step(x["method"], x["host"], x["path"])
+    out.start, out.end, out.status = s(x["start"]), s(x["end"]), x["status"]
+    return out
+shaped = []
+for t in json.loads(sys.argv[2]):
+    t.update(start=s(t["start"]), finish=s(t["finish"]), calls=[call(c) for c in t["calls"]], spans=[step(x) for x in t.get("spans") or []])
+    for key in ("delivered",):
+        if t.get(key):
+            t[key]["parts"] = raw(t[key]["parts"])
+    if t.get("body"):
+        t["body"] = raw(t["body"])
+    t.setdefault("conversation", None)
+    t.setdefault("user", None)
+    shaped.append(json.loads(encode(shape(SimpleNamespace(**t)), scrub)))
+sys.stdout.write(json.dumps(shaped))`;
+const b64 = (b) => Buffer.from(b).toString("base64");
+const forPython = (t) => ({
+  ...t,
+  ...(t.delivered ? { delivered: { ...t.delivered, parts: t.delivered.parts.map(b64) } } : {}),
+  ...(t.body ? { body: t.body.map(b64) } : {}),
+  calls: t.calls.map((c) => (c.http ? { ...c, http: { ...c.http, sent: c.http.sent.map(b64), got: c.http.got.map(b64) } } : c)),
+});
+const inPython = (turns) => JSON.parse(execFileSync("python3", ["-I", "-c", SHAPE, PYTHON, JSON.stringify(turns.map(forPython))], { encoding: "utf8" }));
+const inNode = (turns) => turns.map((t) => JSON.parse(encode(shape({ ...t, calls: t.calls.map((c) => ({ ...c, ...(c.http ? { http: { ...c.http } } : {}) })) }), scrub)));
+// Python sends null where Node leaves a key out; the API reads both alike.
+const set = (v) => (Array.isArray(v) ? v.map(set) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, set(x)])) : v);
+const AT = 1_765_000_000_000;
+
+// One request as the app sent it and the bytes that came back, read in Node and in Python: a JSON
+// answer (compressed, after a failure the SDK retried) and a stream of events, in a turn Cortad opened.
+test("a captured call's bytes shape into the same turn in Node and in Python", () => {
+  const ask = JSON.stringify({ model: "gpt-test", messages: [{ role: "system", content: "You are the claims assistant." }, { role: "user", content: "Is my claim open? Mail jo@example.com" }], temperature: 0.2 });
+  const answer = JSON.stringify({ id: "c1", model: "gpt-test", choices: [{ index: 0, message: { role: "assistant", content: "Your claim is open." }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 5 } });
+  const events = [
+    { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: "claude-test", content: [], usage: { input_tokens: 10, output_tokens: 1 } } },
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Your claim " } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "is open." } },
+    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 5 } },
+  ];
+  const sse = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+  const claude = JSON.stringify({ model: "claude-test", max_tokens: 50, stream: true, messages: [{ role: "user", content: "Summarise it." }] });
+  const call = (api, host, path, sent, got, status, type, encoding, start) => ({ provider: api.split(".")[0], host, api, path, start, first: start + 250, end: start + 500, http: { sent: [Buffer.from(sent)], got: [got], bytes: 0, status, type, encoding } });
+  const calls = [
+    call("openai.chat", "api.example.com", "/v1/chat/completions", ask, Buffer.from(JSON.stringify({ error: { message: "overloaded" } })), 500, "application/json", undefined, AT),
+    call("openai.chat", "api.example.com", "/v1/chat/completions", ask, gzipSync(answer), 200, "application/json", "gzip", AT + 1000),
+    call("anthropic.messages", "api.anthropic.com", "/v1/messages", claude, Buffer.from(sse), 200, "text/event-stream", undefined, AT + 2000),
+  ];
+  const delivered = Buffer.from('data: {"type":"chunk","content":"Your claim "}\n\ndata: {"type":"chunk","content":"is open."}\n\n');
+  const turn = { id: "t1", auto: true, start: AT, finish: AT + 3000, user: "u_7", user_source: "token", status: 200, visit: "01938f2a-7b3c", delivered: { type: "text/event-stream", parts: [delivered] }, spans: [{ kind: "http", method: "GET", host: "db.example.com", path: "/policies", start: AT + 500, status: 200, end: AT + 750 }], calls };
+  const [node] = inNode([turn]);
+  assert.deepEqual(set(inPython([turn])[0]), set(node));
+  assert.deepEqual(node.calls.map((c) => [c.model, c.retries, c.error, plainText(c.output)]), [["gpt-test", 1, null, "Your claim is open."], ["claude-test", undefined, null, "Your claim is open."]], "the retry is one call, and both answers were read");
+  assert.equal(node.primary, 1);
+  assert.equal(node.input, "Summarise it.");
+  assert.ok(node.gists.answers.length && node.calls[0].messages[1].content.includes("[redacted:email]"));
+});
+
+// Every provider protocol the capture reads (test/protocols.test.mjs), as its stand-in answers it.
+const user = [{ role: "user", content: "Is my claim open?" }];
+const PROTOCOLS = [
+  ["/model/amazon.nova-pro-v1%3A0/converse", { messages: [{ role: "user", content: [{ text: "Is my claim open?" }] }], system: [{ text: "You are the claims assistant." }], inferenceConfig: { maxTokens: 50 } }],
+  ["/model/amazon.nova-pro-v1%3A0/converse-stream", { messages: [{ role: "user", content: [{ text: "Is my claim open?" }] }] }],
+  ["/model/anthropic.claude-sonnet/invoke", { anthropic_version: "bedrock-2023-05-31", max_tokens: 50, messages: user }],
+  ["/model/anthropic.claude-sonnet/invoke-with-response-stream", { anthropic_version: "bedrock-2023-05-31", max_tokens: 50, messages: user }],
+  ["/model/meta.llama3-70b/invoke", { prompt: "Is my claim open?", max_gen_len: 50 }],
+  ["/model/meta.llama3-70b/invoke-with-response-stream", { prompt: "Is my claim open?", max_gen_len: 50 }],
+  ["/v1/projects/p/locations/us-east5/publishers/anthropic/models/claude-vertex:rawPredict", { anthropic_version: "vertex-2023-10-16", max_tokens: 50, messages: user }],
+  ["/v1/projects/p/locations/us-east5/publishers/anthropic/models/claude-vertex:streamRawPredict", { anthropic_version: "vertex-2023-10-16", max_tokens: 50, messages: user, stream: true }],
+  ["/v2/chat", { model: "command-a", messages: user }],
+  ["/v2/chat", { model: "command-a", messages: user, stream: true }],
+  ["/v1/chat", { model: "command-r", message: "Is my claim open?", chat_history: [{ role: "CHATBOT", message: "Hello." }], preamble: "You are the claims assistant." }],
+  ["/v1/chat", { model: "command-r", message: "Is my claim open?", stream: true }],
+  ["/generate", { inputs: "Is my claim open?", parameters: { max_new_tokens: 20 } }],
+  ["/generate_stream", { inputs: "Is my claim open?", parameters: { max_new_tokens: 20 } }],
+  ["/v1/completions", { model: "gpt-3.5-turbo-instruct", prompt: "Is my claim open?" }],
+  ["/v1/completions", { model: "gpt-3.5-turbo-instruct", prompt: "Is my claim open?", stream: true }],
+  ["/api/generate", { model: "llama3", prompt: "Is my claim open?", stream: true }],
+  ["/models/meta-llama/Llama-3-8B", { inputs: "Is my claim open?" }, "api-inference.huggingface.co"],
+];
+
+// What a stand-in wrote, as the network would carry it.
+function answered(path, body) {
+  const res = { type: undefined, got: [], writeHead(status, headers) { this.type = headers?.["content-type"]; }, write(c) { this.got.push(Buffer.from(c)); }, end(c) { if (c) this.got.push(Buffer.from(c)); } };
+  protocols(path, body, res);
+  return res;
+}
+
+test("every provider's own protocol, whole and streamed, shapes alike in Node and in Python", () => {
+  const turns = PROTOCOLS.map(([path, body, host = "api.example.com"], i) => {
+    const { type, got } = answered(path, body);
+    const api = apiOf("POST", path, host);
+    return { id: `p${i}`, auto: true, start: AT, finish: AT + 1000, calls: [{ provider: "test", host, api, path, start: AT, first: AT + 100, end: AT + 500, http: { sent: [Buffer.from(JSON.stringify(body))], got, bytes: 0, status: 200, type } }] };
+  });
+  const node = inNode(turns);
+  assert.deepEqual(inPython(turns).map(set), node.map(set));
+  node.forEach((t, i) => {
+    assert.equal(t.calls.length, 1, `${PROTOCOLS[i][0]}: read as a model call`);
+    assert.equal(t.output, "Your claim is open.", `${PROTOCOLS[i][0]}: the answer`);
+  });
+});
+
+test("realtime answers and a request body's ids shape alike in Node and in Python", () => {
+  const out = (o) => ({ out: true, data: JSON.stringify(o) });
+  const got = (o) => ({ out: false, data: JSON.stringify(o) });
+  const openai = [
+    out({ type: "session.update", session: { instructions: "You are the claims assistant.", tools: [{ type: "function", name: "lookup_policy" }] } }),
+    out({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "Is my claim open?" }] } }),
+    got({ type: "response.done", response: { status: "completed", output: [{ type: "function_call", call_id: "c1", name: "lookup_policy", arguments: '{"id":"P-7"}' }], usage: { input_tokens: 7, output_tokens: 2 } } }),
+    out({ type: "conversation.item.create", item: { type: "function_call_output", call_id: "c1", output: '{"open":true}' } }),
+    got({ type: "conversation.item.input_audio_transcription.completed", transcript: "And when will it close?" }),
+    got({ type: "response.done", response: { status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "Your claim is open." }] }], usage: { input_tokens: 9, output_tokens: 4 } } }),
+  ];
+  const gemini = [
+    out({ setup: { model: "models/gemini-live", systemInstruction: { parts: [{ text: "You are the claims assistant." }] } } }),
+    out({ clientContent: { turns: [{ role: "user", parts: [{ text: "Is my claim open?" }] }], turnComplete: true } }),
+    got({ serverContent: { modelTurn: { parts: [{ text: "Your claim " }] } } }),
+    got({ toolCall: { functionCalls: [{ id: "f1", name: "lookup_policy", args: { id: "P-7" } }] } }),
+    got({ serverContent: { modelTurn: { parts: [{ text: "is open." }] }, turnComplete: true } }),
+    got({ usageMetadata: { promptTokenCount: 7, responseTokenCount: 4 } }),
+  ];
+  const socket = (kind, events) => ({ id: `rt-${kind}`, auto: true, start: AT, finish: AT + 900, conversation: `realtime:${kind}`, conversation_source: "request", calls: [{ provider: kind === "gemini" ? "google" : "openai", host: "api.example.com", api: `realtime.${kind}`, path: "/v1/realtime", model: kind === "gemini" ? undefined : "gpt-realtime", events, start: AT, end: AT + 900 }] });
+  const ask = JSON.stringify({ model: "gpt-test", messages: user });
+  const answer = JSON.stringify({ model: "gpt-test", choices: [{ message: { role: "assistant", content: "Your claim is open." }, finish_reason: "stop" }] });
+  const bodied = { id: "b1", auto: true, start: AT, finish: AT + 600, body: [Buffer.from('{"id":"chat-'), Buffer.from('k9","messages":[],"userId":"u_body"}')], calls: [{ provider: "openai", host: "api.example.com", api: "openai.chat", path: "/v1/chat/completions", start: AT, first: AT + 100, end: AT + 500, http: { sent: [Buffer.from(ask)], got: [Buffer.from(answer)], bytes: 0, status: 200, type: "application/json" } }] };
+  const turns = [socket("openai", openai), socket("gemini", gemini), bodied];
+  const node = inNode(turns);
+  assert.deepEqual(inPython(turns).map(set), node.map(set));
+  const [rt, live, body] = node;
+  assert.deepEqual([rt.calls[0].output[0].content, rt.calls[0].usage.output, rt.calls[0].model], ["Your claim is open.", 4, "gpt-realtime"]);
+  assert.deepEqual([live.calls[0].output[0].content, live.calls[0].usage.output, live.tool_calls.length], ["Your claim is open.", 4, 1]);
+  assert.deepEqual([body.conversation, body.conversation_source, body.user_source], ["chat-k9", "request", "body"]);
+});
+
+test("the Python package's version and the npm release it pairs with are the ones js/version.mjs names", () => {
+  const python = execFileSync("python3", ["-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); from cortad.version import JS_VERSION, VERSION; print(VERSION, JS_VERSION)", PYTHON], { encoding: "utf8" }).trim();
+  assert.equal(python, `${PY_VERSION} ${VERSION}`);
 });

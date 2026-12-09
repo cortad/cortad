@@ -2,7 +2,7 @@
 
 Add Cortad Deming to your AI application.
 
-Cortad v3 has no dependencies. It supports Node.js 20 or later and Python 3.9 or later.
+Cortad v3 has no dependencies. It supports Node.js 22 or later and Python 3.9 or later. On an older Node, `require("cortad")` and `require("cortad/register")` turn Deming off instead of failing.
 
 ## Setup
 
@@ -30,11 +30,36 @@ The command writes a local preview to `.cortad/deming.json` and masks values tha
 
 Scans the preview for secrets again and submits it to Cortad.
 
+### Add
+
+`npx -y cortad add [--entry <file>]`
+
+Installs `cortad`, pinned, with the project's own package manager, in each server that calls a model, and puts one line first in the file that server starts from: `import "cortad/register";`, or `require("cortad/register");` in CommonJS. Where a framework runs the server itself, the line goes in the file it loads at startup:
+
+| Framework | File |
+|---|---|
+| Next.js | `instrumentation.ts` |
+| NestJS | `src/main.ts` |
+| SvelteKit | `src/hooks.server.ts` |
+| Nuxt | `server/plugins/cortad.ts` |
+| Astro | `src/middleware.ts` |
+| React Router, Remix | `app/entry.server.tsx` |
+| AWS Lambda (serverless.yml, SAM) | each handler, wrapped in `deming.lambda` |
+| Python (FastAPI, Django, Flask and others) | `import cortad.auto` in the module that builds the app |
+
+A file the project does not have is written. Names `CORTAD_API_KEY` in the project's example env file. Running it again changes nothing.
+
 ### Verify
 
-`npx cortad verify`
+`npx -y cortad verify`
 
-Lists the Deming integration lines in the project and sends one sample conversation.
+Lists the Deming lines in the project. Where the register line is in, it tests capture inside the project with its own installed client libraries, against a local stand-in for a model and for Cortad. Then it sends one sample conversation.
+
+### Remove
+
+`npx -y cortad remove`
+
+Takes the register line out, uninstalls `cortad` where nothing else uses it, removes `CORTAD_API_KEY` from the example env file, deletes the project description stored in Cortad, and removes `.cortad`.
 
 ### Session replay
 
@@ -54,14 +79,32 @@ Import the conversations into Cortad. Export instructions are available at https
 
 ## JavaScript
 
-Install with `npm install cortad`.
+`npx -y cortad add` is the whole integration. It adds this line first in the file the server starts from:
 
-Import Deming:
+`import "cortad/register"`
+
+Each request the server answers is a turn, and every model call made while answering is in it, whichever client makes it. A turn carries the app's instructions, the messages, tool calls, the answer the person received, and the app's other requests on the way, with timing and status. The conversation is read from an id in the route, body or query, the person from the signed-in user, a bearer token or a session cookie; a conversation with no id is joined by what was said.
+
+| What | Covered |
+|---|---|
+| Model APIs | OpenAI chat and Responses (and every compatible endpoint: Azure, Groq, Fireworks, OpenRouter, Together, DeepSeek, xAI, Mistral, vLLM, LiteLLM), Anthropic, Gemini and Vertex (REST and gRPC), Bedrock Converse and InvokeModel, Vertex rawPredict, Cohere, Ollama, Hugging Face TGI and Inference, legacy completions; whole and streamed |
+| Realtime | OpenAI and Azure Realtime, Gemini Live, over WebSocket |
+| Transports | fetch, node:http and https, node:http2, gRPC, WebSocket |
+| Clients, tested by major version | openai 4 to 7, @anthropic-ai/sdk 0.39 and 1, groq-sdk 0 and 1, @google/generative-ai, @google/genai 1 and 3, @google-ai/generativelanguage, @google-cloud/aiplatform, @mistralai/mistralai 1, cohere-ai 7, the Vercel AI SDK 4, 5 and 7, LangChain, axios, got, node-fetch |
+| Servers | Node's http server and every framework on it (Express, Fastify, Koa, Hono, NestJS, Next.js, SvelteKit, Nuxt, Astro, React Router), Bun.serve, Deno.serve, and chat over WebSocket (ws, Socket.IO on any transport): each message a turn |
+| Runtimes | Node.js 22, 24 and 26, Bun, Deno; `deming.handler` for Workers and edge functions, `deming.lambda` for AWS Lambda |
+
+Astro loads its middleware on the first request a server answers. To watch that request too, start the standalone server with `node --import cortad/register ./dist/server/entry.mjs`.
+
+For what a request does not show, import Deming:
 
 `import { deming } from "cortad"`
 
 | Method | Usage |
 |---|---|
+| `deming.context({ user, conversation, properties, replay, visit })` | Name the person and conversation of the request being answered. |
+| `deming.run(fn, { user, conversation })` | A turn around work no request starts, such as a queue job. |
+| `deming.handler(handler)` | A turn around each request of a fetch-style handler: Cloudflare Workers, Bun, Deno, edge functions. |
 | `deming.begin({ user, conversation, input, properties, replay, visit })` | Begin a turn. |
 | `turn.end(output)` | Complete the turn with the AI's response. |
 | `deming.wrap(client)` | Instrument a model provider client. |
@@ -71,7 +114,7 @@ Import Deming:
 | `deming.otlp()` | Obtain OpenTelemetry exporter configuration. |
 | `deming.ids` | A span processor that copies `gen_ai.conversation.id`, `user.id` and `cortad.visit` onto every span started under the span that carries them. |
 
-`deming.wrap(client)` supports OpenAI, Anthropic and Google GenAI.
+With the register line in, `deming.wrap(client)` returns the client as it is. Without it, `deming.wrap(client)` supports OpenAI, Anthropic and Google GenAI.
 Any endpoint reached through the OpenAI client is captured the same way, such as Azure OpenAI, Groq, OpenRouter, vLLM or Ollama.
 
 For the Vercel AI SDK, use `deming.wrap(ai)`.
@@ -108,20 +151,24 @@ Cortad introduces no network dependency into the application's request path. Ins
 
 Turns are serialized and compressed with gzip for background delivery. Requests have a five-second timeout and use backoff on HTTP 429 and 5xx responses. The buffer has a fixed capacity and discards its oldest entries when full.
 
-Instrumentation errors remain isolated from the application. Wrapping a provider client returns the original client and preserves the behavior of its streams and helper methods.
+Instrumentation errors remain isolated from the application. The register line changes no request, no response and nothing a client returns: it reads requests and responses as they pass, from the runtime's own diagnostics channels where they exist. Reading, masking and encoding happen on the background flush, never in a request.
 
 ## Performance
 
-Measured on an Apple M4 Pro running Node.js 26. Figures are the median of four runs.
+Measured on an Apple M4 Pro running Node.js 26: medians from test/bench.mjs, and of three runs of test/bench-capture.mjs.
 
 | Operation | Overhead | CI budget |
 |---|---:|---:|
-| Begin and end a turn | 290 ns | 2 µs |
-| Wrapped OpenAI chat call | 363 ns | 10 µs |
+| A turn around a request that makes no model call | 171 ns | 300 ns |
+| A whole JSON request with its events, inside its turn | 286 ns | 800 ns |
+| An outbound request outside a turn | 7 ns | 100 ns |
+| An outbound request inside a turn | 94 ns | 1 µs |
+| A model call with a 20 KB prompt | 178 ns | 10 µs |
+| Each streamed chunk | 10 ns | 200 ns |
+| Begin and end a turn | 302 ns | 2 µs |
+| Wrapped OpenAI chat call | 251 ns | 10 µs |
 
-The unwrapped OpenAI SDK call took 17.9 µs. Network requests were replaced with a fixed response to isolate the cost of instrumentation.
-
-CI fails the build if either operation exceeds its budget.
+Network requests were replaced with fixed responses to isolate the cost of instrumentation. CI fails the build if any operation exceeds its budget; on a slower machine, such as a CI runner, the register line's budgets are scaled by how much slower it dispatches the same request.
 
 ## Identity and authentication
 

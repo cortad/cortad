@@ -45,6 +45,15 @@ async function turnOf(run) {
 
 const ask = [{ role: "system", content: "You help with motor claims." }, { role: "user", content: "Is my claim open?" }];
 
+test("turns begun one after another in one context hold no reference to the ones before", () => {
+  let last;
+  for (let i = 0; i < 3; i++) {
+    last = deming.begin({ user: "u", conversation: "c", input: "q" });
+    last.end("a");
+  }
+  assert.equal(last.parent, undefined);
+});
+
 test("identify's traits go with the person's later turns, under the properties begin sets", async () => {
   deming.identify("u_7", { plan: "pro", seats: 3 });
   deming.identify("u_7", { seats: 4 });

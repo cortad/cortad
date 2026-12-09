@@ -16,6 +16,7 @@ import urllib.request
 from collections import deque
 
 from .encode import encode
+from .pii import scrub
 from .shapes import shape
 
 _BATCH = 50
@@ -31,10 +32,12 @@ _KEY_ID_LENGTH = len(KEY_PREFIX) + 8
 _log = logging.getLogger("cortad")
 
 
-def deliver(endpoint, credentials, payload):
+def deliver(endpoint, credentials, payload, turns=None):
     """One request as the runtime makes it: gzipped, with the headers credentials gives for its bytes.
-    verify sends its sample through the same path."""
-    body = gzip.compress(encode(payload).encode("utf-8"))
+    verify sends its sample through the same path. turns, when given, are already encoded."""
+    head = encode(payload, scrub if turns is not None else None)
+    text = f'{head[:-1]},"turns":[{",".join(turns)}]}}' if turns is not None else head
+    body = gzip.compress(text.encode("utf-8"))
     headers = {"content-type": "application/json", "content-encoding": "gzip", **credentials(body)}
     request = urllib.request.Request(endpoint, data=body, method="POST", headers=headers)
     try:
@@ -66,6 +69,11 @@ def subject(user):
 
 def bearer(token):
     return lambda body: {"authorization": f"Bearer {token}"}
+
+
+def _digests(texts):
+    """Words that let Cortad join a turn to its conversation, sent as digests only."""
+    return [hashlib.sha256(t.encode("utf-8")).hexdigest()[:32] for t in texts]
 
 
 class Wire:
@@ -156,12 +164,15 @@ class Wire:
         turns = []
         for t in batch["turns"]:
             try:
-                turns.append({**shape(t), "user": subject(t.user)})
+                turns.append(t if isinstance(t, str) else _encoded(t))
             except Exception:
                 self.dropped += 1
-        payload = {"sdk": self.sdk, "release": self.release, "dropped": dropped, "turns": turns, "signals": batch["signals"]}
+            time.sleep(0)  # each turn is read, masked and encoded on its own, the app's threads let in between
+        # A retry sends the turns as read the first time: a captured call's bytes are read once.
+        batch["turns"][:] = turns
+        payload = {"sdk": self.sdk, "release": self.release, "dropped": dropped, "signals": batch["signals"]}
         try:
-            status, headers, _ = deliver(self.endpoint, self.sign, payload)
+            status, headers, _ = deliver(self.endpoint, self.sign, payload, turns)
         except Exception:
             return "retry"
         if 200 <= status < 300:
@@ -180,3 +191,13 @@ class Wire:
                 self.backoff = min(_MOST_BACKOFF_S, wait)
             return "retry"
         return "drop"
+
+
+def _encoded(turn):
+    s = shape(turn)
+    s["user"] = subject(getattr(turn, "user", None))
+    gists = s.pop("gists", None)
+    if gists is not None:
+        s["links"] = _digests(gists["links"])
+        s["answers"] = _digests(gists["answers"])
+    return encode(s, scrub)

@@ -1,4 +1,8 @@
+import { release } from "./capture/budget.mjs";
+import { readHttp, textOf } from "./capture/read.mjs";
+import { readRealtime } from "./capture/realtime.mjs";
 import { encode } from "./encode.mjs";
+import { deliveredText, fromBody, gist, plain } from "./infer.mjs";
 
 // A finished turn in the format /v1/turns reads. This runs on the background flush, never in a
 // request: streamed chunks are put back together here, each provider's call is read into one shape,
@@ -13,9 +17,14 @@ const system = (s) => (s == null || s === "" ? [] : [{ role: "system", content: 
 
 export function shape(turn) {
   const calls = [];
+  const said = [];
+  const texts = [];
+  const bodies = [];
   const tools = new Map();
   let previous = [];
-  for (const call of turn.calls ?? []) {
+  for (const raw of turn.calls ?? []) {
+    const call = raw.http !== undefined ? fromHttp(raw) : raw.events !== undefined ? fromRealtime(raw) : raw;
+    if (!call) continue;
     let read;
     try { read = READ[call.api](call.params ?? {}, call.chunks ? REDUCE[call.api](call.chunks) : call.result); } catch { continue; }
     for (const r of read.results) {
@@ -23,19 +32,111 @@ export function shape(turn) {
       if (t && t.returned === null) Object.assign(t, { result: r.result, error: r.error ?? null, returned: ms(call.start) });
     }
     for (const q of read.requested) tools.set(q.id, { id: q.id, name: q.name, arguments: q.arguments, result: null, error: null, requested: ms(call.end), returned: null });
+    // An SDK's retry of a call that failed is the same call, sent again.
+    let retries;
+    if (call.body !== undefined && bodies.at(-1) === call.body && calls.at(-1)?.error) {
+      retries = (calls.at(-1).retries ?? 0) + 1;
+      for (const list of [calls, said, texts, bodies]) list.pop();
+      previous = said.at(-1) ?? [];
+    }
     const prior = shared(previous, read.messages);
     previous = read.messages;
     calls.push({
       provider: call.provider, host: call.host, model: read.model, settings: read.settings,
       ...(prior ? { prior } : {}), messages: read.messages.slice(prior), tools: read.tools ?? [], output: read.output,
       usage: read.usage, start: ms(call.start), first_token: ms(call.first), end: ms(call.end), finish: read.finish ?? null, error: problem(call.error),
+      ...(retries ? { retries } : {}),
     });
+    said.push(read.messages);
+    texts.push(plain(read.output));
+    bodies.push(call.body);
   }
-  return {
+  const out = {
     id: turn.id, conversation: turn.conversation, user: turn.user, start: ms(turn.start), end: ms(turn.finish),
     input: turn.input, output: turn.output, error: problem(turn.error), properties: turn.properties, release: turn.release, replay: turn.replay, visit: turn.visit,
     calls, tool_calls: [...tools.values()],
   };
+  return turn.auto ? inferred(out, turn, said, texts) : out;
+}
+
+// A turn Cortad opened itself: the call that answered the person, what they said and received, and
+// for a conversation the app did not name, the words that let Cortad join it to the turns around it.
+function inferred(out, turn, said, texts) {
+  // Ids the request's JSON body carried, where nothing earlier named them.
+  if (turn.body && (!turn.conversation || !turn.user)) {
+    const found = fromBody(turn.body);
+    if (!turn.conversation && found.conversation) Object.assign(turn, { conversation: found.conversation, conversation_source: "request" });
+    if (!turn.user && found.user) Object.assign(turn, { user: found.user, user_source: "body" });
+    out.conversation = turn.conversation;
+  }
+  const delivered = turn.delivered ? deliveredText(turn.delivered.type, joined(turn.delivered.parts)) : "";
+  const primary = primaryOf(texts, delivered, said);
+  const messages = said[primary] ?? [];
+  Object.assign(out, {
+    input: out.input ?? personSaid(messages),
+    output: out.output ?? (delivered || texts[primary] || undefined),
+    primary: calls(out) ? primary : undefined,
+    delivered: delivered ? { type: turn.delivered.type, text: delivered } : undefined,
+    status: turn.status, aborted: turn.aborted,
+    spans: turn.spans?.map((s) => ({ ...s, start: ms(s.start), end: ms(s.end) })),
+    user_source: turn.user ? turn.user_source : undefined,
+    conversation_source: turn.conversation ? turn.conversation_source : "inferred",
+  });
+  if (!turn.conversation) {
+    const replies = messages.filter((m) => m?.role === "assistant" || m?.role === "model").map((m) => gist(plain(m.content ?? m.parts)));
+    out.gists = { links: [...new Set(replies.filter(Boolean))].slice(-40), answers: [...new Set([gist(texts[primary]), gist(delivered)].filter(Boolean))] };
+  }
+  return out;
+}
+
+const calls = (out) => out.calls.length > 0;
+
+const joined = textOf;
+
+// The call whose answer reached the person; failing that, the one that read the most of the
+// conversation. A router, title or moderation call never stands for the turn.
+function primaryOf(texts, delivered, said) {
+  const d = gist(delivered);
+  if (d) {
+    for (let i = texts.length - 1; i >= 0; i--) {
+      const g = gist(texts[i]);
+      if (g && (d.startsWith(g.slice(0, 60)) || g.startsWith(d.slice(0, 60)))) return i;
+    }
+  }
+  let best = -1;
+  for (let i = 0; i < texts.length; i++) if (texts[i] && (best < 0 || said[i].length >= said[best].length)) best = i;
+  return best < 0 ? texts.length - 1 : best;
+}
+
+// What the person said: the last message of theirs that is words, not a tool's result.
+const TOOL_RESULT = new Set(["tool_result", "function_call_output", "tool-result", "toolResult"]);
+function personSaid(messages) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role !== "user") continue;
+    const content = m.content ?? m.parts;
+    if (Array.isArray(content) && content.length && content.every((b) => TOOL_RESULT.has(b?.type) || b?.toolResult || b?.functionResponse)) continue;
+    const text = plain(content);
+    if (text) return text;
+  }
+  return undefined;
+}
+
+// A realtime answer, read from its socket's events.
+function fromRealtime(raw) {
+  let r = null;
+  try { r = readRealtime(raw); } catch {}
+  return r && { provider: raw.provider, host: raw.host, api: r.api, params: r.params, result: r.result, start: raw.start, end: raw.end };
+}
+
+// A model call seen on the network, as the SDK hooks would have recorded it. Its bytes go back to the
+// budget whether or not it reads as a model call.
+function fromHttp(raw) {
+  let r = null;
+  try { r = raw.http ? readHttp(raw) : null; } catch {}
+  release(raw);
+  if (!r) return null;
+  return { provider: raw.provider, host: raw.host, api: r.api ?? raw.api, params: r.params, result: r.result, chunks: r.chunks, start: raw.start, first: raw.first, end: raw.end, error: raw.error ?? r.error, body: r.body };
 }
 
 // How many leading messages this call shares with the one before it in the same turn. Identity
@@ -49,7 +150,8 @@ function shared(before, now) {
 function problem(e) {
   if (e == null) return null;
   if (typeof e !== "object") return { message: String(e) };
-  return { name: e.name, message: String(e.message ?? e), status: e.status ?? e.statusCode };
+  const status = e.status ?? e.statusCode;
+  return { name: e.name, message: e.message != null ? String(e.message) : status ? `HTTP ${status}` : String(e), status };
 }
 
 const READ = {
@@ -104,6 +206,20 @@ const READ = {
       finish: r?.candidates?.[0]?.finishReason,
       requested: parts(output).filter((x) => x.functionCall).map(({ functionCall: f }) => ({ id: f.id ?? f.name, name: f.name, arguments: f.args })),
       results: parts(contents).filter((x) => x.functionResponse).map(({ functionResponse: f }) => ({ id: f.id ?? f.name, result: f.response })),
+    };
+  },
+  // Bedrock's Converse: content blocks of text, toolUse and toolResult, system beside the messages.
+  "bedrock.converse"(p, r) {
+    const blocks = (m) => (Array.isArray(m?.content) ? m.content : []);
+    const output = r?.output?.message ? [r.output.message] : [];
+    const u = r?.usage ?? {};
+    return {
+      model: p.model, settings: { ...p.inferenceConfig, ...p.additionalModelRequestFields },
+      messages: [...system(plain(p.system)), ...listOf(p.messages)], tools: p.toolConfig?.tools, output,
+      usage: { input: u.inputTokens, output: u.outputTokens, cached: u.cacheReadInputTokens, reasoning: undefined },
+      finish: r?.stopReason,
+      requested: output.flatMap(blocks).filter((b) => b.toolUse).map(({ toolUse: t }) => ({ id: t.toolUseId, name: t.name, arguments: t.input })),
+      results: listOf(p.messages).flatMap(blocks).filter((b) => b.toolResult).map(({ toolResult: t }) => ({ id: t.toolUseId, result: t.content, error: t.status === "error" ? t.content : null })),
     };
   },
   ai(p, r) {

@@ -51,6 +51,19 @@ A person's identifier leaves the application as the SHA-256 digest of `cortad:us
 
 Application conversation identifiers are stored by Cortad only as HMAC digests generated with the account's key.
 
+## The register line
+
+`import "cortad/register"` reads what passes through the app's process and changes none of it.
+
+- Outbound model calls, recognised by their path, over HTTP/1.1, HTTP/2 or gRPC: the request and response bodies, kept in memory up to 4 MiB a call and 64 MiB in all, and read on the background flush. Of their headers, only the response's content type and encoding are read, and gRPC's status; none is kept or sent, and the provider key in the request's headers is never read.
+- Realtime model sockets (OpenAI, Azure, Gemini Live): the events on them except audio, up to 2,000 a socket.
+- Other outbound requests made while a turn is open: the method, host, path without its query, status and timing. Never a body, a header or a query string.
+- Incoming requests: when the response closes, the ids the app's framework already parsed are read (route parameters, query, body fields named as a conversation or user id, the signed-in user), with the `x-user-id` header, the subject of a bearer token or session cookie (decoded, not verified, and never sent itself) and the page tag's visit. A JSON body, up to 256 KiB, is kept as the app reads it, for the conversation and person ids it names; the body itself is never sent.
+- Sockets the app serves (ws, Socket.IO): each text message, up to 256 KiB, for the ids it names; the upgrade request's ids as above, and a Socket.IO client's auth, for its user id or the subject of its token.
+- What the person received: the bytes the app writes after the turn's first model call, for text, JSON and event streams, or the messages it sends on the socket, up to 128 KiB, read back to text on the flush.
+- Before anything leaves the app, every string of words a turn carries is masked for keys, tokens, emails, phone numbers, card numbers (Luhn-checked), IBANs, social security numbers and IP addresses. Cortad's server masks again on receipt.
+- A conversation the app gives no id is joined by digests of the openings of its answers, never their text.
+
 ## OpenTelemetry
 
 The exporter uses a token derived from the API key, restricted to trace ingestion.

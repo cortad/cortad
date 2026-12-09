@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { add } from "./add.mjs";
 import { Stop, VERSION, apiOf, openSession, post, readSession, writePrivate } from "./api.mjs";
 import { KINDS, describe } from "./describe.mjs";
 import { previewHistory, sendHistory } from "./history.mjs";
+import { remove } from "./remove.mjs";
 import { send } from "./send.mjs";
 import { verify } from "./verify.mjs";
 
@@ -28,20 +30,22 @@ async function runDescribe(root, code) {
   printDescribe(found);
 }
 
-function printDescribe({ preview, models, masked, left }) {
+function printDescribe({ preview, models, masked, personal, left }) {
   const W = WORDS.describe;
   out(W.head);
   out();
   const rows = [];
   if (models.length) rows.push([W.models, list(models, 6)]);
+  if (preview.site) rows.push([W.site, preview.site]);
   for (const kind of KINDS) {
     const where = preview.entries.filter((e) => e.kinds.includes(kind)).map((e) => `${e.path}:${e.lines[0]}-${e.lines[1]}`);
-    if (where.length) rows.push([W.kinds[kind], list(where)]);
+    if (where.length) rows.push([W.kinds[kind], `${where.length}: ${list(where)}`]);
   }
   const { languages, frameworks, ai, tracing, replay } = preview.stack;
   const stack = [...new Set([...languages.map((l) => WORDS.languages[l] ?? l), ...frameworks, ...ai, ...tracing, ...replay])];
   if (stack.length) rows.push([W.stack, stack.join(", ")]);
   if (masked.length) rows.push([W.masked, say(masked.length === 1 ? W.maskedOne : W.maskedMany, { n: masked.length, where: `${masked[0].path}:${masked[0].line}` })]);
+  if (preview.entries.length) rows.push([W.personal, personalOf(personal)]);
   if (rows.length) table(rows);
   if (left) { out(); out(say(W.left, { n: left })); }
   out();
@@ -51,17 +55,63 @@ function printDescribe({ preview, models, masked, left }) {
   out(say(W.next));
 }
 
+// Each kind of personal detail in the preview: how many, and where the first is.
+function personalOf(found) {
+  if (!found.length) return WORDS.describe.personalNone;
+  const kinds = [...new Set(found.map((f) => f.name))];
+  return kinds.map((k) => {
+    const all = found.filter((f) => f.name === k);
+    const [one, many] = WORDS.describe.personalKinds[k];
+    return say(WORDS.describe.personalOne, { n: all.length, kind: all.length === 1 ? one : many, where: `${all[0].path}:${all[0].line}` });
+  }).join("; ");
+}
+
 async function runSend(root) {
   const { next } = await send(root);
   out(WORDS.send.head);
   if (next) { out(); out(say(WORDS.send.next, { next })); }
 }
 
+const MOST_SHOWN = 4;
+
+function runAdd(root, args) {
+  const W = WORDS.add;
+  const at = args.indexOf("--entry");
+  for (const d of add(root, { entry: at >= 0 ? args[at + 1] : undefined })) {
+    if (d.stop) { out(say(WORDS.errors[d.stop.key] ?? d.stop.key, d.stop.vars)); continue; }
+    if (d.installed) out(say(W.installed, { dir: d.dir, command: d.installed }));
+    if (d.installLater) out(say(W.installLater, d));
+    out(say(d.edited ? (d.created ? W.created : W.edited) : W.already, d));
+    if (d.added?.length) {
+      for (const line of d.added.slice(0, MOST_SHOWN)) out(`  + ${line}`);
+      if (d.added.length > MOST_SHOWN) out(`  ${say(W.moreLines, { n: d.added.length - MOST_SHOWN })}`);
+    }
+    if (d.next && d.major && d.major < 15) out(say(W.nextOld, d));
+    if (d.edge) out(say(W.edge, d));
+    if (d.env) out(say(W.env, d));
+  }
+  out();
+  out(say(W.next));
+}
+
+async function runRemove(root) {
+  const W = WORDS.remove;
+  const d = await remove(root);
+  if (d.edited.length) out(say(W.edited, { files: d.edited.join(", ") }));
+  if (d.uninstalled.length) out(say(W.uninstalled, { dirs: d.uninstalled.join(", ") }));
+  if (d.env.length) out(say(W.env, { files: d.env.join(", ") }));
+  if (d.kept.length) out(say(W.kept, { files: d.kept.join(", ") }));
+  out(say(d.deleted ? W.deleted : W.notDeleted));
+  out(W.done);
+}
+
 async function runVerify(root) {
   const W = WORDS.verify;
-  const { lines, unwrapped } = await verify(root);
+  const { lines, unwrapped, capture, typechecks } = await verify(root);
   out(W.found);
   for (const l of lines.slice(0, 8)) out(`  ${l.path}:${l.line}  ${l.what}`);
+  for (const c of capture) out(say(W.capture, { dir: c.dir, libraries: c.libraries.join(", "), delivered: c.delivered ? W.yes : W.no }));
+  for (const c of typechecks) out(say(c.passed ? W.typecheckPassed : c.slow ? W.typecheckSlow : W.typecheckElsewhere, c));
   if (unwrapped.length) {
     out();
     out(W.unwrapped);
@@ -115,6 +165,7 @@ function fail(e) {
   if (!(e instanceof Stop)) throw e;
   const E = WORDS.errors;
   process.stderr.write(`${say(E[e.key] ?? e.key, e.vars)}\n`);
+  if (e.key === "captureFailed") for (const f of e.vars.failed) process.stderr.write(`  ${f.dir}: ${f.what}${f.why ? ` (${f.why})` : ""}\n`);
   if (e.key === "secrets") {
     for (const h of e.vars.held) process.stderr.write(`  ${h.where}  (${h.name})\n`);
     process.stderr.write(`${say(E.secretsFix)}\n`);
@@ -124,7 +175,7 @@ function fail(e) {
 
 const [command, ...args] = process.argv.slice(2);
 const root = process.cwd();
-const commands = { describe: () => runDescribe(root, args[0]), send: () => runSend(root), verify: () => runVerify(root), replay: () => runReplay(root, args[0]), "send-history": () => runHistory(root, args) };
+const commands = { describe: () => runDescribe(root, args[0]), send: () => runSend(root), add: async () => runAdd(root, args), verify: () => runVerify(root), remove: () => runRemove(root), replay: () => runReplay(root, args[0]), "send-history": () => runHistory(root, args) };
 if (command === "--version" || command === "-v") out(VERSION);
 else if (commands[command]) await commands[command]().catch(fail);
 else { process.stderr.write(`${say(WORDS.errors.usage)}\n`); process.exitCode = command ? 2 : 0; }

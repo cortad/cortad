@@ -1,48 +1,40 @@
 """A finished turn in the format /v1/turns reads, as js/shapes.mjs writes it. This runs on the
-background thread, never in a request: streamed chunks are put back together, each provider's call is
-read into one shape, tool calls are taken from the model's own messages, and a message already sent
-earlier in the turn is counted, not sent again."""
+background thread, never in a request: each call is read into one shape (providers.py), a call seen on
+the network is read back from its bytes first, tool calls are taken from the model's own messages, a
+message already sent earlier in the turn is counted, not sent again, and a turn Cortad opened itself
+says which call answered the person."""
 
-import json
+from types import SimpleNamespace
 
+from . import infer
+from .capture.budget import release
+from .capture.read import read_http
+from .capture.realtime import read_realtime
 from .encode import encode, plain
+from .providers import READ, REDUCE
 
 
 def _ms(t):
     return None if t is None else round(t * 1000)
 
 
-def _json(text):
-    try:
-        return json.loads(text)
-    except (TypeError, ValueError):
-        return text
-
-
-def _omit(d, keys):
-    return {k: v for k, v in (d or {}).items() if k not in keys and not callable(v)}
-
-
-def _list(v):
-    return [] if v is None else v if isinstance(v, list) else [v]
-
-
-def _system(s):
-    return [] if s in (None, "") else [{"role": "system", "content": s}]
-
-
-def _sum(*n):
-    return sum(x or 0 for x in n) if any(isinstance(x, int) for x in n) else None
-
-
 def shape(turn):
-    calls, tools, previous = [], {}, []
-    for call in turn.calls:
-        try:
-            params = plain(call.params or {})
-            result = _REDUCE[call.api]([plain(c) for c in call.chunks]) if call.chunks is not None else plain(call.result)
-            read = _READ[call.api](params, result if isinstance(result, dict) else None)
-        except Exception:
+    calls, said, texts, tools = _calls(getattr(turn, "calls", None) or [])
+    out = {"id": turn.id, "start": _ms(turn.start), "end": _ms(getattr(turn, "finish", None)), "calls": calls, "tool_calls": list(tools.values())}
+    for k in ("conversation", "user", "input", "output", "properties", "release", "replay", "visit"):
+        out[k] = getattr(turn, k, None)
+    out["error"] = _problem(getattr(turn, "error", None))
+    return _inferred(out, turn, said, texts) if getattr(turn, "auto", False) else out
+
+
+def _calls(raws):
+    """Each call read into one shape; also what each was sent (said) and answered (texts), and the tool
+    calls of the turn."""
+    calls, said, texts, bodies, tools, previous = [], [], [], [], {}, []
+    for raw in raws:
+        call = _from_http(raw) if hasattr(raw, "http") else _from_realtime(raw) if hasattr(raw, "events") else raw
+        read = _read(call) if call is not None else None
+        if read is None:
             continue
         for r in read["results"]:
             t = tools.get(r["id"])
@@ -50,21 +42,151 @@ def shape(turn):
                 t.update(result=r["result"], error=r.get("error"), returned=_ms(call.start))
         for q in read["requested"]:
             tools[q["id"]] = {"id": q["id"], "name": q["name"], "arguments": q["arguments"], "result": None, "error": None, "requested": _ms(call.end), "returned": None}
+        # An SDK's retry of a call that failed is the same call, sent again.
+        body = getattr(call, "body", None)
+        retries = 0
+        if body is not None and bodies and bodies[-1] == body and calls and calls[-1]["error"]:
+            retries = calls[-1].get("retries", 0) + 1
+            for each in (calls, said, texts, bodies):
+                each.pop()
+            previous = said[-1] if said else []
         prior = _shared(previous, read["messages"])
         previous = read["messages"]
-        out = {"provider": call.provider, "host": call.host, "model": read["model"], "settings": read["settings"]}
-        if prior:
-            out["prior"] = prior
-        out.update(
-            messages=read["messages"][prior:], tools=read["tools"] or [], output=read["output"], usage=read["usage"],
-            start=_ms(call.start), first_token=_ms(call.first), end=_ms(call.end), finish=read["finish"], error=_problem(call.error),
-        )
-        calls.append(out)
-    return {
-        "id": turn.id, "conversation": turn.conversation, "user": turn.user, "start": _ms(turn.start), "end": _ms(turn.finish),
-        "input": turn.input, "output": turn.output, "error": _problem(turn.error), "properties": turn.properties,
-        "release": turn.release, "replay": turn.replay, "visit": turn.visit, "calls": calls, "tool_calls": list(tools.values()),
-    }
+        calls.append(_call(call, read, prior, retries))
+        said.append(read["messages"])
+        texts.append(infer.plain(read["output"]))
+        bodies.append(body)
+    return calls, said, texts, tools
+
+
+def _read(call):
+    try:
+        params = plain(call.params or {})
+        chunks = getattr(call, "chunks", None)
+        result = REDUCE[call.api]([c for c in map(plain, chunks) if isinstance(c, dict)]) if chunks is not None else plain(call.result)
+        return READ[call.api](params, result if isinstance(result, dict) else None)
+    except Exception:
+        return None
+
+
+def _call(call, read, prior, retries):
+    out = {"provider": call.provider, "host": call.host, "model": read["model"], "settings": read["settings"]}
+    if prior:
+        out["prior"] = prior
+    out.update(
+        messages=read["messages"][prior:], tools=read["tools"] or [], output=read["output"], usage=read["usage"],
+        start=_ms(call.start), first_token=_ms(call.first), end=_ms(call.end), finish=read["finish"], error=_problem(call.error),
+    )
+    if retries:
+        out["retries"] = retries
+    return out
+
+
+def _inferred(out, turn, said, texts):
+    """A turn Cortad opened itself: the call that answered the person, what they said and received, and
+    for a conversation the app did not name, the words that let Cortad join it to the turns around it."""
+    body = getattr(turn, "body", None)
+    if body and not (turn.conversation and turn.user):
+        # Ids the request's JSON body carried, where nothing earlier named them.
+        found = infer.from_body(body)
+        if not turn.conversation and found.get("conversation"):
+            turn.conversation, turn.conversation_source = found["conversation"], "request"
+        if not turn.user and found.get("user"):
+            turn.user, turn.user_source = found["user"], "body"
+        out["conversation"] = turn.conversation
+    given = getattr(turn, "delivered", None)
+    delivered = infer.delivered_text(given["type"], _joined(given["parts"])) if given else ""
+    primary = _primary(texts, delivered, said)
+    messages = said[primary] if 0 <= primary < len(said) else []
+    answer = texts[primary] if 0 <= primary < len(texts) else None
+    if out["input"] is None:
+        out["input"] = _person_said(messages)
+    if out["output"] is None:
+        out["output"] = delivered or answer or None
+    out.update(
+        primary=primary if out["calls"] else None,
+        delivered={"type": given["type"], "text": delivered} if delivered else None,
+        status=getattr(turn, "status", None), aborted=getattr(turn, "aborted", None),
+        spans=[_step(s) for s in turn.spans] if getattr(turn, "spans", None) else None,
+        user_source=turn.user_source if getattr(turn, "user", None) else None,
+        conversation_source=turn.conversation_source if out["conversation"] else "inferred",
+    )
+    if not out["conversation"]:
+        replies = [infer.gist(infer.plain(_said(m))) for m in messages if isinstance(m, dict) and m.get("role") in ("assistant", "model")]
+        out["gists"] = {"links": list(dict.fromkeys(r for r in replies if r))[-40:], "answers": list(dict.fromkeys(g for g in (infer.gist(answer), infer.gist(delivered)) if g))}
+    return out
+
+
+def _joined(parts):
+    return "".join(parts) if all(isinstance(p, str) for p in parts) else b"".join(parts).decode("utf-8", "replace")
+
+
+def _said(m):
+    return m["content"] if m.get("content") is not None else m.get("parts")
+
+
+def _step(s):
+    return {"kind": "http", "method": s.method, "host": s.host, "path": s.path, "start": _ms(s.start), "status": s.status, "end": _ms(s.end)}
+
+
+def _primary(texts, delivered, said):
+    """The call whose answer reached the person; failing that, the one that read the most of the
+    conversation. A router, title or moderation call never stands for the turn."""
+    d = infer.gist(delivered)
+    if d:
+        for i in range(len(texts) - 1, -1, -1):
+            g = infer.gist(texts[i])
+            if g and (d.startswith(g[:60]) or g.startswith(d[:60])):
+                return i
+    best = -1
+    for i, text in enumerate(texts):
+        if text and (best < 0 or len(said[i]) >= len(said[best])):
+            best = i
+    return len(texts) - 1 if best < 0 else best
+
+
+_TOOL_RESULT = ("tool_result", "function_call_output", "tool-result", "toolResult")
+
+
+def _person_said(messages):
+    """What the person said: the last message of theirs that is words, not a tool's result."""
+    for m in reversed(messages):
+        if not isinstance(m, dict) or m.get("role") != "user":
+            continue
+        content = _said(m)
+        if isinstance(content, list) and content and all(isinstance(b, dict) and (b.get("type") in _TOOL_RESULT or b.get("toolResult") or b.get("functionResponse")) for b in content):
+            continue
+        text = infer.plain(content)
+        if text:
+            return text
+    return None
+
+
+def _from_realtime(raw):
+    """A realtime answer, read from its socket's events."""
+    try:
+        r = read_realtime(raw)
+    except Exception:
+        r = None
+    if not r:
+        return None
+    return SimpleNamespace(provider=raw.provider, host=raw.host, api=r["api"], params=r["params"], result=r["result"], chunks=None, start=raw.start, first=None, end=raw.end, error=None)
+
+
+def _from_http(raw):
+    """A model call seen on the network, as the SDK hooks would have recorded it. Its bytes go back to
+    the budget whether or not it reads as a model call."""
+    try:
+        r = read_http(raw) if raw.http else None
+    except Exception:
+        r = None
+    release(raw)
+    if not r:
+        return None
+    return SimpleNamespace(
+        provider=raw.provider, host=raw.host, api=r.get("api") or raw.api, params=r["params"], result=r.get("result"), chunks=r.get("chunks"),
+        start=raw.start, first=raw.first, end=raw.end, error=raw.error if raw.error is not None else r.get("error"), body=r["body"],
+    )
 
 
 def _shared(before, now):
@@ -77,158 +199,8 @@ def _shared(before, now):
 def _problem(e):
     if e is None:
         return None
-    return {"name": type(e).__name__, "message": str(e), "status": getattr(e, "status_code", None) or getattr(e, "code", None)}
-
-
-def _openai_chat(p, r):
-    r = r or {}
-    output = [c.get("message") for c in r.get("choices") or []]
-    u = r.get("usage") or {}
-    messages = _list(p.get("messages"))
-    return {
-        "model": r.get("model") or p.get("model"), "settings": _omit(p, ("messages", "tools", "functions", "model", "stream", "stream_options")),
-        "messages": messages, "tools": p.get("tools") or p.get("functions"), "output": output,
-        "usage": {"input": u.get("prompt_tokens"), "output": u.get("completion_tokens"), "cached": (u.get("prompt_tokens_details") or {}).get("cached_tokens"), "reasoning": (u.get("completion_tokens_details") or {}).get("reasoning_tokens")},
-        "finish": ((r.get("choices") or [{}])[0]).get("finish_reason"),
-        "requested": [{"id": t.get("id"), "name": (t.get("function") or {}).get("name"), "arguments": _json((t.get("function") or {}).get("arguments"))} for m in output for t in (m or {}).get("tool_calls") or []],
-        "results": [{"id": m.get("tool_call_id"), "result": m.get("content")} for m in messages if isinstance(m, dict) and m.get("role") == "tool"],
-    }
-
-
-def _openai_responses(p, r):
-    r = r or {}
-    given = p.get("input")
-    items = [{"role": "user", "content": given}] if isinstance(given, str) else _list(given)
-    output = r.get("output") or []
-    u = r.get("usage") or {}
-    return {
-        "model": r.get("model") or p.get("model"), "settings": _omit(p, ("input", "instructions", "tools", "model", "stream")),
-        "messages": _system(p.get("instructions")) + items, "tools": p.get("tools"), "output": output,
-        "usage": {"input": u.get("input_tokens"), "output": u.get("output_tokens"), "cached": (u.get("input_tokens_details") or {}).get("cached_tokens"), "reasoning": (u.get("output_tokens_details") or {}).get("reasoning_tokens")},
-        "finish": (r.get("incomplete_details") or {}).get("reason") or r.get("status"),
-        "requested": [{"id": i.get("call_id"), "name": i.get("name"), "arguments": _json(i.get("arguments"))} for i in output if i.get("type") == "function_call"],
-        "results": [{"id": i.get("call_id"), "result": i.get("output")} for i in items if isinstance(i, dict) and i.get("type") == "function_call_output"],
-    }
-
-
-def _anthropic(p, r):
-    content = (r or {}).get("content") or []
-    u = (r or {}).get("usage") or {}
-    messages = _list(p.get("messages"))
-    blocks = [b for m in messages if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), list) for b in m["content"]]
-    usage = {"input": _sum(u.get("input_tokens"), u.get("cache_read_input_tokens"), u.get("cache_creation_input_tokens")), "output": u.get("output_tokens"), "cached": u.get("cache_read_input_tokens")}
-    return {
-        "model": (r or {}).get("model") or p.get("model"), "settings": _omit(p, ("messages", "system", "tools", "model", "stream")),
-        "messages": _system(p.get("system")) + messages, "tools": p.get("tools"), "output": [{"role": "assistant", "content": content}] if r else [],
-        "usage": {k: v for k, v in usage.items() if v is not None}, "finish": (r or {}).get("stop_reason"),
-        "requested": [{"id": b.get("id"), "name": b.get("name"), "arguments": b.get("input")} for b in content if b.get("type") == "tool_use"],
-        "results": [{"id": b.get("tool_use_id"), "result": b.get("content"), "error": b.get("content") if b.get("is_error") else None} for b in blocks if isinstance(b, dict) and b.get("type") == "tool_result"],
-    }
-
-
-def _google(p, r):
-    config = p.get("config") or {}
-    given = p.get("contents")
-    contents = [{"role": "user", "parts": [{"text": given}]}] if isinstance(given, str) else _list(given)
-    output = [c.get("content") for c in ((r or {}).get("candidates") or [])[:1]]
-    u = (r or {}).get("usageMetadata") or {}
-    parts = lambda xs: [x for c in xs if isinstance(c, dict) for x in c.get("parts") or []]
-    usage = {"input": u.get("promptTokenCount"), "output": u.get("candidatesTokenCount"), "cached": u.get("cachedContentTokenCount"), "reasoning": u.get("thoughtsTokenCount")}
-    return {
-        "model": (r or {}).get("modelVersion") or p.get("model"), "settings": _omit(config, ("tools", "systemInstruction", "system_instruction", "httpOptions", "http_options")),
-        "messages": _system(config.get("systemInstruction") or config.get("system_instruction")) + contents, "tools": config.get("tools"), "output": output,
-        "usage": {k: v for k, v in usage.items() if v is not None}, "finish": (((r or {}).get("candidates") or [{}])[0]).get("finishReason"),
-        "requested": [{"id": x["functionCall"].get("id") or x["functionCall"].get("name"), "name": x["functionCall"].get("name"), "arguments": x["functionCall"].get("args")} for x in parts(output) if x.get("functionCall")],
-        "results": [{"id": x["functionResponse"].get("id") or x["functionResponse"].get("name"), "result": x["functionResponse"].get("response")} for x in parts(contents) if x.get("functionResponse")],
-    }
-
-
-_READ = {"openai.chat": _openai_chat, "openai.responses": _openai_responses, "anthropic.messages": _anthropic, "google.generate": _google}
-
-
-def _chat_chunks(chunks):
-    message, calls, model, usage, finish = {"role": "assistant", "content": ""}, {}, None, None, None
-    for c in chunks:
-        model = model or c.get("model")
-        usage = c.get("usage") or usage
-        choice = next((x for x in c.get("choices") or [] if (x.get("index") or 0) == 0), None)
-        if not choice:
-            continue
-        d = choice.get("delta") or {}
-        if d.get("content"):
-            message["content"] += d["content"]
-        if d.get("refusal"):
-            message["refusal"] = message.get("refusal", "") + d["refusal"]
-        for t in d.get("tool_calls") or []:
-            slot = calls.setdefault(t.get("index") or 0, {"id": t.get("id"), "type": "function", "function": {"name": "", "arguments": ""}})
-            slot["id"] = t.get("id") or slot["id"]
-            f = t.get("function") or {}
-            slot["function"]["name"] += f.get("name") or ""
-            slot["function"]["arguments"] += f.get("arguments") or ""
-        finish = choice.get("finish_reason") or finish
-    if calls:
-        message["tool_calls"] = [calls[i] for i in sorted(calls)]
-    return {"model": model, "usage": usage, "choices": [{"message": message, "finish_reason": finish}]}
-
-
-def _responses_events(events):
-    done = [e for e in events if e.get("type") in ("response.completed", "response.incomplete", "response.failed")]
-    return done[-1].get("response") if done else None
-
-
-def _anthropic_events(events):
-    message = None
-    for e in events:
-        kind = e.get("type")
-        if kind == "message_start":
-            message = {**e["message"], "content": []}
-        if message is None:
-            continue
-        if kind == "content_block_start":
-            blocks = message["content"]
-            blocks.extend([None] * (e["index"] + 1 - len(blocks)))
-            blocks[e["index"]] = dict(e["content_block"])
-        elif kind == "content_block_delta":
-            _delta(message["content"][e["index"]] if e["index"] < len(message["content"]) else None, e.get("delta"))
-        elif kind == "message_delta":
-            message.update(e.get("delta") or {})
-            message["usage"] = {**(message.get("usage") or {}), **{k: v for k, v in (e.get("usage") or {}).items() if v is not None}}
-    for b in (message or {}).get("content") or []:
-        if b and "json" in b:
-            b["input"] = _json(b.pop("json"))
-    return message
-
-
-def _delta(block, d):
-    if not block or not d:
-        return
-    kind = d.get("type")
-    if kind == "text_delta":
-        block["text"] = block.get("text", "") + d.get("text", "")
-    elif kind == "input_json_delta":
-        block["json"] = block.get("json", "") + d.get("partial_json", "")
-    elif kind == "thinking_delta":
-        block["thinking"] = block.get("thinking", "") + d.get("thinking", "")
-    elif kind == "signature_delta":
-        block["signature"] = d.get("signature")
-    elif kind == "citations_delta":
-        block.setdefault("citations", []).append(d.get("citation"))
-
-
-def _google_chunks(chunks):
-    parts, model, usage, finish = [], None, None, None
-    for c in chunks:
-        model = model or c.get("modelVersion")
-        usage = c.get("usageMetadata") or usage
-        candidate = (c.get("candidates") or [None])[0] or {}
-        finish = candidate.get("finishReason") or finish
-        for part in (candidate.get("content") or {}).get("parts") or []:
-            last = parts[-1] if parts else None
-            if isinstance(part.get("text"), str) and last and isinstance(last.get("text"), str) and len(part) == len(last) and bool(part.get("thought")) == bool(last.get("thought")):
-                last["text"] += part["text"]
-            else:
-                parts.append(dict(part))
-    return {"modelVersion": model, "usageMetadata": usage, "candidates": [{"content": {"role": "model", "parts": parts}, "finishReason": finish}]}
-
-
-_REDUCE = {"openai.chat": _chat_chunks, "openai.responses": _responses_events, "anthropic.messages": _anthropic_events, "google.generate": _google_chunks}
+    if isinstance(e, dict):  # an answer's status, or a failure read from its body
+        status, message = e.get("status"), e.get("message")
+        return {"name": e.get("name"), "message": str(message) if message is not None else f"HTTP {status}" if status else str(e), "status": status}
+    statuses = (getattr(e, k, None) for k in ("status_code", "status", "code"))
+    return {"name": type(e).__name__, "message": str(e), "status": next((s for s in statuses if isinstance(s, int) and not isinstance(s, bool)), None)}

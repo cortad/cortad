@@ -1,5 +1,6 @@
 """JSON for anything an app hands a model, as js/encode.mjs writes it: long strings cut with a count,
-bytes as their size, cycles and very deep values marked, so one odd value never fails a batch."""
+bytes as their size, cycles and very deep values marked, so one odd value never fails a batch. clean,
+when given, rewrites each string of words on the way (the mask Deming applies before anything leaves)."""
 
 import dataclasses
 import datetime
@@ -9,17 +10,21 @@ import math
 _MOST_STRING = 64 * 1024
 _DEEPEST = 24
 
+# Ids, digests and names a mask must never touch; every other string a turn carries is words.
+_KEEP = frozenset(("id", "conversation", "user", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId"))
 
-def encode(value):
-    return json.dumps(plain(value), ensure_ascii=False, separators=(",", ":"))
+
+def encode(value, clean=None):
+    return json.dumps(plain(value, clean=clean), ensure_ascii=False, separators=(",", ":"))
 
 
-def plain(value, depth=0, stack=None):
+def plain(value, depth=0, stack=None, clean=None):
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, str):
         cut = len(value) - _MOST_STRING
-        return f"{value[:_MOST_STRING]}[cut {cut} characters]" if cut > 0 else value
+        value = f"{value[:_MOST_STRING]}[cut {cut} characters]" if cut > 0 else value
+        return clean(value) if clean else value
     if isinstance(value, int):
         return value if abs(value) < 2**53 else str(value)
     if isinstance(value, float):
@@ -36,15 +41,15 @@ def plain(value, depth=0, stack=None):
     stack.add(id(value))
     try:
         if isinstance(value, dict):
-            out = {str(k): plain(v, depth + 1, stack) for k, v in value.items() if not callable(v)}
+            out = {str(k): plain(v, depth + 1, stack, None if str(k) in _KEEP else clean) for k, v in value.items() if not callable(v)}
         elif isinstance(value, (list, tuple, set, frozenset)):
-            out = [plain(v, depth + 1, stack) for v in value]
+            out = [plain(v, depth + 1, stack, clean) for v in value]
         elif hasattr(value, "model_dump"):
-            out = plain(value.model_dump(mode="json", by_alias=True, exclude_unset=True), depth + 1, stack)
+            out = plain(value.model_dump(mode="json", by_alias=True, exclude_unset=True), depth + 1, stack, clean)
         elif dataclasses.is_dataclass(value) and not isinstance(value, type):
-            out = plain(dataclasses.asdict(value), depth + 1, stack)
+            out = plain(dataclasses.asdict(value), depth + 1, stack, clean)
         else:
-            out = str(value)
+            out = clean(str(value)) if clean else str(value)
     except Exception:
         out = "[unreadable]"
     stack.discard(id(value))

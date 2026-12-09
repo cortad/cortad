@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { createServer } from "node:http";
-import { gunzipSync } from "node:zlib";
+import { crc32, gunzipSync, gzipSync } from "node:zlib";
+import { protocols } from "./protocols.mjs";
 
 // One local server standing in for Cortad and for each provider's API, answering in the shape each
 // SDK parses. A request whose model is "boom" fails with a 500.
@@ -80,6 +81,19 @@ function google(url, res) {
   send(res, 200, chunk("Your claim is open.", true));
 }
 
+// The Bedrock stand-ins with each AWS event stream frame's checksums filled in, as botocore checks them.
+function checksummed(res) {
+  const write = res.write.bind(res);
+  res.write = (frame) => {
+    if (Buffer.isBuffer(frame) && frame.length >= 16) {
+      frame.writeUInt32BE(crc32(frame.subarray(0, 8)), 8);
+      frame.writeUInt32BE(crc32(frame.subarray(0, frame.length - 4)), frame.length - 4);
+    }
+    return write(frame);
+  };
+  return res;
+}
+
 export async function fake() {
   const batches = [];
   const state = { cortad: 202, verify: 200 };
@@ -120,6 +134,14 @@ export async function fake() {
         return send(res, state.verify, {});
       }
       if (body.model === "boom" || url.includes("boom")) return send(res, 500, { error: { message: "boom", type: "server_error" } });
+      // A provider that compresses its answers, as most do when asked.
+      if (req.headers["x-fake-gzip"]) {
+        const [writeHead, end] = [res.writeHead.bind(res), res.end.bind(res)];
+        res.writeHead = (status, headers) => writeHead(status, { ...headers, "content-encoding": "gzip" });
+        res.end = (chunk) => end(gzipSync(chunk ?? ""));
+      }
+      if (url.startsWith("/proto/")) return protocols(url.slice(6), body, res);
+      if (url.startsWith("/aws/")) return protocols(url.slice(4), body, checksummed(res));
       if (url.startsWith("/openai/") && url.includes("/chat/completions")) return openaiChat(body, res);
       if (url.startsWith("/openai/v1/responses")) return openaiResponses(body, res);
       if (url.startsWith("/anthropic/v1/messages")) return anthropic(body, res);

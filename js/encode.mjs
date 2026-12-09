@@ -1,16 +1,22 @@
 const MOST_STRING = 64 * 1024;
 const DEEPEST = 24;
 
+// Ids, digests and names a mask must never touch; every other string a turn carries is words.
+const KEEP = new Set(["id", "conversation", "user", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId"]);
+
 // JSON for anything an app hands a model: long strings cut with a count, bytes as their size,
-// cycles and very deep values marked, so one odd value can never fail a batch.
-export function encode(value) {
-  return json(value, new Set(), 0) ?? "null";
+// cycles and very deep values marked, so one odd value can never fail a batch. clean, when given,
+// rewrites each string of words on the way (the mask Deming applies before anything leaves).
+export function encode(value, clean) {
+  return json(value, new Set(), 0, clean) ?? "null";
 }
 
-function json(value, stack, depth) {
+function json(value, stack, depth, clean) {
   switch (typeof value) {
-    case "string":
-      return JSON.stringify(value.length > MOST_STRING ? `${value.slice(0, MOST_STRING)}[cut ${value.length - MOST_STRING} characters]` : value);
+    case "string": {
+      const cut = value.length > MOST_STRING ? `${value.slice(0, MOST_STRING)}[cut ${value.length - MOST_STRING} characters]` : value;
+      return JSON.stringify(clean ? clean(cut) : cut);
+    }
     case "number": return Number.isFinite(value) ? String(value) : "null";
     case "boolean": return value ? "true" : "false";
     case "bigint": return JSON.stringify(String(value));
@@ -26,14 +32,14 @@ function json(value, stack, depth) {
   stack.add(value);
   let out;
   try {
-    if (Array.isArray(value)) out = `[${value.map((v) => json(v, stack, depth + 1) ?? "null").join(",")}]`;
-    else if (value instanceof Map) out = json(Object.fromEntries(value), stack, depth + 1);
-    else if (value instanceof Set) out = json([...value], stack, depth + 1);
-    else if (typeof value.toJSON === "function") out = json(value.toJSON(), stack, depth + 1);
+    if (Array.isArray(value)) out = `[${value.map((v) => json(v, stack, depth + 1, clean) ?? "null").join(",")}]`;
+    else if (value instanceof Map) out = json(Object.fromEntries(value), stack, depth + 1, clean);
+    else if (value instanceof Set) out = json([...value], stack, depth + 1, clean);
+    else if (typeof value.toJSON === "function") out = json(value.toJSON(), stack, depth + 1, clean);
     else {
       const parts = [];
       for (const k of Object.keys(value)) {
-        const v = json(value[k], stack, depth + 1);
+        const v = json(value[k], stack, depth + 1, clean && !KEEP.has(k) ? clean : undefined);
         if (v !== undefined) parts.push(`${JSON.stringify(k)}:${v}`);
       }
       out = `{${parts.join(",")}}`;

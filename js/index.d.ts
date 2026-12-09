@@ -16,9 +16,28 @@ export interface BeginFields {
   visit?: string;
 }
 
+export interface TurnContext {
+  user?: string;
+  conversation?: string;
+  properties?: Record<string, unknown>;
+  /** Another replay tool's id for the person's session. */
+  replay?: string;
+  /** The Cortad page tag's visit; read from the x-cortad-visit header or cortad_visit cookie when not given. */
+  visit?: string;
+}
+
 export declare const deming: {
   begin(fields: BeginFields): Turn;
+  /** With import "cortad/register" every model call is already captured; wrap then returns the client as it is. */
   wrap<T>(client: T): T;
+  /** The person and conversation of the request being answered, where the request alone does not show them. */
+  context(fields: TurnContext): void;
+  /** A turn around work no incoming request starts, such as a queue job or a socket message. */
+  run<T>(fn: () => T, fields?: TurnContext): T;
+  /** A fetch-style handler (Cloudflare Workers, Bun.serve, Deno.serve, edge functions) with a turn around each request. */
+  handler<T>(handler: T): T;
+  /** An AWS Lambda handler with a turn around each invocation, sent before it returns. */
+  lambda<T>(handler: T): T;
   signal(turnId: string, name: string, options?: { comment?: string }): void;
   /** Traits of a person, laid on their later turns under the properties begin sets. */
   identify(user: string, traits?: Record<string, unknown>): void;

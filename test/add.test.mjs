@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { add } from "../js/add.mjs";
+import { writePrivate } from "../js/api.mjs";
+import { describe } from "../js/describe.mjs";
+import { remove } from "../js/remove.mjs";
+import { PY_VERSION, VERSION } from "../js/version.mjs";
+
+// add and remove on copies of the fixtures: one line in, in the file's own style, and out again.
+
+async function copyOf(name, edit) {
+  const root = mkdtempSync(join(tmpdir(), `cortad-${name}-`));
+  cpSync(new URL(`../fixtures/${name}/`, import.meta.url).pathname, root, { recursive: true });
+  edit?.(root);
+  await writePrivate(root, "deming.json", JSON.stringify((await describe(root)).preview));
+  return root;
+}
+
+test("an Express service gets the register line first in the file its start script runs, in that file's style", async () => {
+  const root = await copyOf("express-openai", (r) => {
+    const pkg = JSON.parse(readFileSync(join(r, "package.json"), "utf8"));
+    writeFileSync(join(r, "package.json"), JSON.stringify({ ...pkg, scripts: { start: "node src/server.js" }, dependencies: { ...pkg.dependencies, cortad: VERSION } }));
+    writeFileSync(join(r, ".env.example"), "OPENAI_API_KEY=\n");
+  });
+  const [done, ...rest] = add(root);
+  assert.equal(rest.length, 0);
+  assert.equal(done.entry, "src/server.js");
+  assert.equal(done.how, "the start script");
+  assert.equal(done.installed, undefined, "already pinned at this version, so nothing is installed");
+  const first = readFileSync(join(root, "src/server.js"), "utf8").split("\n")[0];
+  assert.match(first, /^(?:import ["']cortad\/register["']|require\(["']cortad\/register["']\));?$/);
+  assert.match(readFileSync(join(root, ".env.example"), "utf8"), /^CORTAD_API_KEY=$/m);
+  assert.deepEqual(add(root).map((d) => d.edited), [undefined], "running it again changes nothing");
+});
+
+test("a FastAPI service gets `import cortad.auto` in the module that builds the app, and remove takes it all out again", async () => {
+  const root = await copyOf("fastapi-anthropic", (r) => writeFileSync(join(r, "app/main.py"), '"""The booking API."""\nfrom __future__ import annotations\nfrom fastapi import FastAPI\napp = FastAPI()\n'));
+  const [done] = add(root);
+  assert.equal(done.entry, "app/main.py");
+  assert.equal(done.installLater, "requirements.txt");
+  assert.match(readFileSync(join(root, "requirements.txt"), "utf8"), new RegExp(`^cortad==${PY_VERSION.replace(/\./g, "\\.")}$`, "m"));
+  assert.deepEqual(readFileSync(join(root, "app/main.py"), "utf8").split("\n").slice(0, 3), ['"""The booking API."""', "from __future__ import annotations", "import cortad.auto  # noqa: F401"]);
+  const out = await remove(root);
+  assert.deepEqual(out.edited, ["app/main.py"]);
+  assert.doesNotMatch(readFileSync(join(root, "requirements.txt"), "utf8"), /cortad/);
+  assert.doesNotMatch(readFileSync(join(root, "app/main.py"), "utf8"), /cortad/);
+  assert.equal(existsSync(join(root, ".cortad")), false);
+});
+
+test("an AWS Lambda project gets each handler its SAM template names wrapped, sent before Lambda freezes", async () => {
+  const root = mkdtempSync(join(tmpdir(), "cortad-sam-"));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "claims", type: "module", dependencies: { "@aws-sdk/client-bedrock-runtime": "3.0.0", cortad: VERSION } }));
+  writeFileSync(join(root, "template.yaml"), "Resources:\n  ChatFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      CodeUri: src/\n      Handler: chat.handler\n      Runtime: nodejs22.x\n");
+  cpSync(new URL("../fixtures/express-openai/src", import.meta.url).pathname, join(root, "src"), { recursive: true });
+  writeFileSync(join(root, "src/chat.mjs"), 'import { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";\nexport const handler = async (event) => {\n  return { statusCode: 200, body: "ok" };\n};\n');
+  await writePrivate(root, "deming.json", JSON.stringify({ version: 1, entries: [{ id: "e1", kinds: ["model"], path: "src/chat.mjs", lines: [1, 1], text: "BedrockRuntimeClient" }], picked: {} }));
+  const [done] = add(root);
+  assert.equal(done.lambda, true);
+  assert.equal(done.entry, "src/chat.mjs");
+  const text = readFileSync(join(root, "src/chat.mjs"), "utf8");
+  assert.match(text, /^import "cortad\/register";\nimport \{ deming \} from "cortad";\n/);
+  assert.match(text, /export let handler = async/);
+  assert.match(text, /\nhandler = deming\.lambda\(handler\);\n$/);
+  assert.deepEqual(add(root).map((d) => d.edited), [undefined], "running it again changes nothing");
+});
+
+// A framework whose server is its own command: the line goes in the file that framework loads when its
+// server starts, written when the app has none, and remove leaves the app as it was.
+async function project(name, files) {
+  const root = mkdtempSync(join(tmpdir(), `cortad-${name}-`));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), typeof text === "string" ? text : JSON.stringify(text));
+  }
+  await writePrivate(root, "deming.json", JSON.stringify((await describe(root)).preview));
+  return root;
+}
+const CALL = 'import OpenAI from "openai";\nconst openai = new OpenAI();\nexport async function answer(message) {\n  return openai.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: message }] });\n}\n';
+const manifest = (deps) => ({ name: "app", private: true, type: "module", dependencies: { openai: "6.0.0", cortad: VERSION, ...deps } });
+
+test("SvelteKit, Nuxt, Astro and React Router each get the line where their server loads it, and lose it on remove", async (t) => {
+  // An npm that only succeeds, so remove's uninstall never reaches a registry.
+  const bin = mkdtempSync(join(tmpdir(), "cortad-bin-"));
+  writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  t.after(() => { process.env.PATH = path; });
+  const cases = [
+    ["sveltekit", { "package.json": manifest({ "@sveltejs/kit": "3.0.0" }), "src/routes/api/chat/+server.js": CALL }, "src/hooks.server.js", "SvelteKit's server hooks", 'import "cortad/register";\n'],
+    ["nuxt", { "package.json": manifest({ nuxt: "4.0.0" }), "tsconfig.json": "{}", "server/api/chat.post.ts": CALL }, "server/plugins/cortad.ts", "a Nuxt server plugin", 'import { watching } from "cortad/register";\n\n// Nitro leaves out an import nothing uses.\nexport default () => watching;\n'],
+    ["astro", { "package.json": manifest({ astro: "5.0.0" }), "src/pages/api/chat.js": CALL, "src/middleware.js": "export const onRequest = (context, next) => next();\n" }, "src/middleware.js", "Astro's middleware", 'import "cortad/register";\nexport const onRequest = (context, next) => next();\n'],
+    ["react-router", { "package.json": manifest({ "@react-router/dev": "7.0.0", "@react-router/node": "7.0.0", isbot: "5.0.0", "react-dom": "19.0.0" }), "app/routes/chat.js": CALL, "node_modules/@react-router/dev/dist/config/defaults/entry.server.node.jsx": 'import { ServerRouter } from "react-router";\n\nexport default function handleRequest() {}\n' }, "app/entry.server.jsx", "React Router's server entry", 'import "cortad/register";\nimport { ServerRouter } from "react-router";\n\nexport default function handleRequest() {}\n'],
+  ];
+  for (const [name, files, entry, how, text] of cases) {
+    const root = await project(name, files);
+    const before = existsSync(join(root, entry)) ? readFileSync(join(root, entry), "utf8") : null;
+    const [done] = add(root);
+    assert.equal(done.entry, entry, name);
+    assert.equal(done.how, how, name);
+    assert.equal(readFileSync(join(root, entry), "utf8"), text, name);
+    await remove(root);
+    assert.equal(existsSync(join(root, entry)) ? readFileSync(join(root, entry), "utf8") : null, before, `${name}: as it was before add`);
+  }
+});
+
+test("a React Router app that does not run on Node is never given Node's server entry", async () => {
+  const root = await project("react-router-edge", { "package.json": manifest({ "@react-router/dev": "7.0.0", "@react-router/cloudflare": "7.0.0" }), "app/routes/chat.js": CALL, "node_modules/@react-router/dev/dist/config/defaults/entry.server.node.jsx": "export default function handleRequest() {}\n" });
+  assert.throws(() => add(root), /noEntry/);
+  assert.equal(existsSync(join(root, "app/entry.server.jsx")), false);
+});

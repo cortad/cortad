@@ -1,4 +1,5 @@
 import { encode } from "./encode.mjs";
+import { scrub } from "./pii.mjs";
 import { shape } from "./shapes.mjs";
 
 // The way out of the app: bounded buffers of finished records, serialized, gzipped and posted by a
@@ -76,13 +77,21 @@ export class Wire {
     }
   }
 
+  // Each turn is read, masked and encoded on its own, with the app given the event loop between
+  // turns, so a batch of long conversations never holds up a request.
   async post(batch) {
     const dropped = this.dropped;
     let res;
     try {
       this.sign ??= signer(this.key);
-      const turns = await Promise.all(batch.turns.map(async (t) => ({ ...shape(t), user: await subject(t.user) })));
-      res = await deliver(this.endpoint, this.sign, { sdk: this.sdk, release: this.release, dropped, turns, signals: batch.signals });
+      // Encoded once: reading a call gives its bytes back, so a retried batch sends what it encoded.
+      const turns = [];
+      for (const t of batch.turns) {
+        t.encoded ??= await encoded(t);
+        turns.push(t.encoded);
+        await breath();
+      }
+      res = await deliver(this.endpoint, this.sign, { sdk: this.sdk, release: this.release, dropped, signals: batch.signals }, turns);
     } catch {
       return "retry";
     }
@@ -102,9 +111,10 @@ export class Wire {
 }
 
 // One request as the runtime makes it: gzipped, with the headers credentials gives for its bytes.
-// verify sends its sample through the same path.
-export async function deliver(endpoint, credentials, payload) {
-  const text = encode(payload);
+// verify sends its sample through the same path. turns, when given, are already encoded.
+export async function deliver(endpoint, credentials, payload, turns) {
+  const head = encode(payload, turns ? scrub : undefined);
+  const text = turns ? `${head.slice(0, -1)},"turns":[${turns.join(",")}]}` : head;
   const body = (await gzip(text)) ?? new TextEncoder().encode(text);
   return fetch(endpoint, {
     method: "POST",
@@ -139,6 +149,22 @@ export async function subject(user) {
 }
 
 export const bearer = (token) => async () => ({ authorization: `Bearer ${token}` });
+
+async function encoded(t) {
+  const s = shape(t);
+  s.user = await subject(t.user);
+  if (s.gists) {
+    s.links = await digests(s.gists.links);
+    s.answers = await digests(s.gists.answers);
+    delete s.gists;
+  }
+  return encode(s, scrub);
+}
+
+// Words that let Cortad join a turn to its conversation, sent as digests only.
+const digests = (texts) => Promise.all(texts.map(async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).slice(0, 32)));
+
+const breath = () => new Promise((resolve) => (typeof setImmediate === "function" ? setImmediate(resolve) : setTimeout(resolve, 0)));
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 

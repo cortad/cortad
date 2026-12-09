@@ -6,9 +6,12 @@ import re
 import sys
 from pathlib import Path
 
+from .add import add
 from .api import Stop, api_of, open_session, post, read_session, write_private
 from .describe import KINDS, describe
 from .history import preview_history, send_history
+from .project import node_cli, node_services_of
+from .remove import remove
 from .send import send
 from .verify import verify
 from .version import VERSION
@@ -98,15 +101,55 @@ def run_send(root):
         out(say(WORDS["send"]["next"], next=answer["next"]))
 
 
+def run_add(root, args):
+    """Node services are the npm package's; where npx is here it adds to every service, the Python ones too."""
+    if node_services_of(root):
+        code = node_cli(root, "add", args)
+        if code is not None:
+            return code
+    W = WORDS["add"]
+    at = args.index("--entry") if "--entry" in args else -1
+    for d in add(root, args[at + 1] if 0 <= at < len(args) - 1 else None):
+        if "stop" in d:
+            out(say(WORDS["errors"].get(d["stop"].key, d["stop"].key), **d["stop"].vars))
+            continue
+        if d.get("installed"):
+            out(say(W["installed"], dir=d["dir"], command=d["installed"]))
+        if d.get("installLater"):
+            out(say(W["installLater"], **d))
+        out(say(W["edited"] if d.get("edited") else W["already"], **d))
+        if d.get("env"):
+            out(say(W["env"], **d))
+    out()
+    out(say(W["next"]))
+
+
+def run_remove(root):
+    if node_services_of(root):
+        code = node_cli(root, "remove", [])
+        if code is not None:
+            return code
+    W = WORDS["remove"]
+    d = remove(root)
+    for key in ("edited", "uninstalled", "node", "env", "kept"):
+        if d[key]:
+            names = ", ".join(d[key])
+            out(say(W[key], files=names, dirs=names))
+    out(say(W["deleted"] if d["deleted"] else W["notDeleted"]))
+    out(W["done"])
+
+
 def run_verify(root):
     W = WORDS["verify"]
     found = verify(root)
     out(W["found"])
     for l in found["lines"][:8]:
         out(f"  {l['path']}:{l['line']}  {l['what']}")
+    for c in found["capture"]:
+        out(say(W["capture"], dir=c["dir"], libraries=", ".join(c["libraries"]), delivered=W["yes"] if c["delivered"] else W["no"]))
     if found["unwrapped"]:
         out()
-        out(W["unwrapped"])
+        out(say(W["unwrapped"]))
         for c in found["unwrapped"][:8]:
             out(f"  {c['path']}:{c['line']}  {c['what']}")
     out()
@@ -170,6 +213,9 @@ def run_replay(root, site):
 def fail(e):
     E = WORDS["errors"]
     sys.stderr.write(f"{say(E.get(e.key, e.key), **e.vars)}\n")
+    if e.key == "captureFailed":
+        for f in e.vars["failed"]:
+            sys.stderr.write(f"  {f['dir']}: {E.get(f['what'], f['what'])}{' (' + f['why'] + ')' if f.get('why') else ''}\n")
     if e.key == "secrets":
         for h in e.vars["held"]:
             sys.stderr.write(f"  {h['where']}  ({h['name']})\n")
@@ -181,7 +227,7 @@ def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     command, rest = (args[0], args[1:]) if args else (None, [])
     root = os.getcwd()
-    commands = {"describe": lambda: run_describe(root, rest[0] if rest else None), "send": lambda: run_send(root), "verify": lambda: run_verify(root), "replay": lambda: run_replay(root, rest[0] if rest else None), "send-history": lambda: run_history(root, rest)}
+    commands = {"describe": lambda: run_describe(root, rest[0] if rest else None), "send": lambda: run_send(root), "add": lambda: run_add(root, rest), "verify": lambda: run_verify(root), "remove": lambda: run_remove(root), "replay": lambda: run_replay(root, rest[0] if rest else None), "send-history": lambda: run_history(root, rest)}
     if command in ("--version", "-v"):
         out(VERSION)
         return 0
@@ -189,10 +235,9 @@ def main(argv=None):
         sys.stderr.write(f"{say(WORDS['errors']['usage'])}\n")
         return 2 if command else 0
     try:
-        commands[command]()
+        return commands[command]() or 0
     except Stop as e:
         return fail(e)
-    return 0
 
 
 if __name__ == "__main__":

@@ -1,0 +1,62 @@
+// Secrets and personal identifiers, masked in every word a turn carries before it leaves the app. The
+// same list Cortad's server applies again on receipt (src/ingest/redact.ts in the API), in the same
+// order; python/cortad/pii.py holds the Python copy and test/parity.test.mjs keeps the three in step.
+// Built into one pattern, so each text is read once.
+
+export const PII = [
+  ["key", "-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\\s\\S]{0,8192}?-----END [A-Z ]{0,40}PRIVATE KEY-----"],
+  ["jwt", "\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"],
+  ["aws", "\\b(?:AKIA|ASIA|AIDA|AROA|AGPA)[0-9A-Z]{16}\\b"],
+  ["github", "\\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\\b"],
+  ["slack", "\\bxox[abposr]-[A-Za-z0-9-]{10,}"],
+  ["gcp", "\\bAIza[0-9A-Za-z_-]{35}\\b"],
+  ["apikey", "\\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}"],
+  ["auth", "\\b[Bb][Ee][Aa][Rr][Ee][Rr]\\s+[A-Za-z0-9._~+/=-]{12,}"],
+  ["url-cred", "(?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}://[^\\s/@:]{1,256}:[^\\s/@]{1,256}@"],
+  ["email", "(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\\.[A-Za-z0-9-]{1,63})*\\.[A-Za-z]{2,24}\\b"],
+  ["ssn", "\\b\\d{3}-\\d{2}-\\d{4}\\b"],
+  ["card", "\\b\\d(?:[ -]?\\d){12,18}\\b"],
+  ["iban", "\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b"],
+  ["phone", "\\+\\d[\\d ()-]{6,}\\d|\\b\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4}\\b"],
+  ["ip", "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b"],
+  ["token", "[A-Za-z0-9_-]{32,}"],
+];
+
+// A card number is one only if its digits pass the Luhn check; an order number is left alone.
+const VALID = { card: (match) => luhn(match.replace(/[^0-9]/g, "")) };
+const ANY = new RegExp(PII.map(([, p]) => `(${p})`).join("|"), "g");
+
+export function scrub(text) {
+  if (typeof text !== "string" || text.length < 7) return text;
+  return text.replace(ANY, (match, ...groups) => {
+    const i = groups.findIndex((g) => g !== undefined);
+    const label = PII[i]?.[0];
+    if (!label || (VALID[label] && !VALID[label](match))) return match;
+    return `[redacted:${label}]`;
+  });
+}
+
+// Personal details in a text, by label and position: what describe reports and leaves in place, since an
+// app's own prompts may carry its support address or phone number on purpose.
+const PERSONAL = new Set(["email", "phone", "ssn", "card", "iban"]);
+export function personal(text) {
+  const found = [];
+  if (typeof text !== "string") return found;
+  for (const m of text.matchAll(ANY)) {
+    const label = PII[m.slice(1).findIndex((g) => g !== undefined)]?.[0];
+    if (PERSONAL.has(label) && (!VALID[label] || VALID[label](m[0]))) found.push({ label, index: m.index });
+  }
+  return found;
+}
+
+function luhn(digits) {
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let v = digits.charCodeAt(i) - 48;
+    if (double) { v *= 2; if (v > 9) v -= 9; }
+    sum += v;
+    double = !double;
+  }
+  return digits.length >= 13 && sum % 10 === 0;
+}

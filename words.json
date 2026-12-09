@@ -15,10 +15,36 @@
     "maskedMany": "{n} values shaped like keys or passwords, the first at {where}",
     "more": "and {n} more",
     "left": "Left out to stay under 2 MB: the {n} largest entries.",
-    "edit": "An algorithm picked these lines. Add or remove any based on what you and the person are comfortable sharing.",
+    "edit": "An algorithm picked these lines. Remove or add any based on what you and the person are comfortable sharing; personal details are left as the code has them.",
     "next": "next: {run} send",
     "empty": "describe found no model calls in this project's files. Add entries to .cortad/deming.json in this shape, then run {run} send:",
-    "example": "{ \"kinds\": [\"prompt\"], \"path\": \"src/ai/prompt.ts\", \"lines\": [1, 20], \"text\": \"You are ...\" }"
+    "example": "{ \"kinds\": [\"prompt\"], \"path\": \"src/ai/prompt.ts\", \"lines\": [1, 20], \"text\": \"You are ...\" }",
+    "site": "Site",
+    "personal": "Personal",
+    "personalNone": "none found",
+    "personalOne": "{n} {kind}, the first at {where}",
+    "personalKinds": {
+      "email": [
+        "email address",
+        "email addresses"
+      ],
+      "phone": [
+        "phone number",
+        "phone numbers"
+      ],
+      "ssn": [
+        "social security number",
+        "social security numbers"
+      ],
+      "card": [
+        "card number",
+        "card numbers"
+      ],
+      "iban": [
+        "IBAN",
+        "IBANs"
+      ]
+    }
   },
   "send": {
     "head": "Cortad has received the project context.\nFully encrypted with the account's own key. No one at Cortad can open or read it.",
@@ -26,9 +52,15 @@
   },
   "verify": {
     "found": "Deming in this project:",
-    "unwrapped": "Model clients not wrapped yet, so their calls are not captured. Wrap each where it is created:",
+    "unwrapped": "These model clients are not wrapped yet, and with no register line their calls are not captured. Run {run} add, or wrap each where it is created:",
     "verified": "Deming received the sample conversation.\nFully encrypted with the account's own key. No one at Cortad can open or read it.",
-    "finish": "Ask the person to copy their API key from Cortad into the server's environment as CORTAD_API_KEY, then deploy."
+    "finish": "Ask the person to copy their API key from Cortad into the server's environment as CORTAD_API_KEY, then deploy.",
+    "capture": "Captured in {dir}: {libraries}. Each person's answer is read back: {delivered}.",
+    "yes": "yes",
+    "no": "no; the turn keeps the model's own answer",
+    "typecheckPassed": "Typecheck in {dir}: passed ({command}, {seconds} s).",
+    "typecheckElsewhere": "Typecheck in {dir}: fails only in files add did not touch ({command}, {seconds} s).",
+    "typecheckSlow": "Typecheck in {dir}: still running after {seconds} s, so verify stopped it; run {command} to finish it."
   },
   "replay": {
     "add": "Add this tag once to the shared HTML of the app, so it runs on every page people use. Every input is masked."
@@ -52,7 +84,7 @@
     "skippedMany": "{n} lines were left out because they were not messages."
   },
   "errors": {
-    "usage": "usage: {run} describe <setup code> | send | verify | replay [the app's address] | send-history <setup code> [--preview]",
+    "usage": "usage: {run} describe <setup code> | send | add [--entry <file>] | verify | replay [the app's address] | send-history <setup code> [--preview] | remove",
     "code": "describe needs the setup code from the person's message: {run} describe <setup code>",
     "expired": "This setup code has expired. Ask the person to copy the prompt again in Cortad for a new one.",
     "session": "Run {run} describe <setup code> first.",
@@ -63,12 +95,19 @@
     "noPreview": "There is no .cortad/deming.json here. Run {run} describe <setup code> first.",
     "invalid": ".cortad/deming.json is not valid: {reason}",
     "tooBig": ".cortad/deming.json is over 2 MB. Remove the largest entries, then run {run} send again.",
-    "secrets": "Nothing was sent. These entries still hold values shaped like secrets:",
+    "secrets": "Nothing was sent. These entries still contain values shaped like secrets:",
     "secretsFix": "Remove the values from .cortad/deming.json, then run {run} send again.",
-    "noLines": "verify found no Deming lines in this project. Add them (step 2 of https://cortad.com/skill.md), then run verify again.",
+    "noLines": "verify found no Deming lines in this project. Run {run} add, then verify again.",
     "historyCode": "send-history needs the setup code from the person's message: <export> | {run} send-history <setup code>",
     "historyEmpty": "send-history read no messages. Each line is one message as JSON: {\"conversation\": \"c_123\", \"user\": \"u_42\", \"role\": \"user\", \"text\": \"My claim was denied.\", \"at\": \"2026-11-30T10:04:00Z\"}",
-    "historyOrder": "Conversation {id} comes back after other conversations. Export each conversation's lines together, in time order, and run it again."
+    "historyOrder": "Conversation {id} comes back after other conversations. Export each conversation's lines together, in time order, and run it again.",
+    "noService": "add found no package.json for the app here. Run it from the project's root.",
+    "noEntry": "add could not tell which file {dir}'s server starts from. Run {run} add --entry <that file>.",
+    "installFailed": "Installing cortad failed ({command}): {reason}",
+    "captureFailed": "Capture did not work everywhere; nothing was sent. Fix each, then run verify again:",
+    "needsNode": "{dir} is a Node.js service, and Node.js is not on this machine. Install Node.js, then run {run} add again.",
+    "noNode": "Node.js is not on this machine, so capture could not be tested here. Install Node.js, then run verify again.",
+    "typecheckFailed": "The typecheck in {dir} ({command}) fails in a file add changed:\n{lines}"
   },
   "languages": {
     "javascript": "JavaScript",
@@ -86,5 +125,27 @@
     "ruby": "Ruby",
     "php": "PHP",
     "elixir": "Elixir"
+  },
+  "add": {
+    "installed": "{dir}: installed with {command}",
+    "edited": "{dir}: {entry}, found from {how}, gained:",
+    "already": "{dir}: the register line is already in {entry}.",
+    "nextOld": "Next.js {major} runs instrumentation.ts only with experimental.instrumentationHook: true in next.config. Set it.",
+    "env": "Named CORTAD_API_KEY in {env}.",
+    "next": "Each request these services answer is now a turn, and the model calls made inside it are captured, whichever client makes them.\nnext: {run} verify",
+    "edge": "{dir} has routes on the edge runtime: their model calls are captured through fetch, each as a turn of its own. Where a route knows the person or the conversation, deming.context names them.",
+    "installLater": "{dir}: cortad is named in {installLater}; it installs with the service's next install.",
+    "created": "{dir}: wrote {entry}, found from {how}:",
+    "moreLines": "and {n} more lines: the framework's own default for this file"
+  },
+  "remove": {
+    "edited": "Took the register line out of {files}.",
+    "kept": "These files still use cortad themselves; remove those lines, then uninstall it: {files}",
+    "uninstalled": "Uninstalled cortad in {dirs}.",
+    "node": "Node.js is not on this machine, so uninstall the cortad npm package by hand in {dirs}.",
+    "env": "Removed CORTAD_API_KEY from {files}.",
+    "deleted": "Cortad deleted the project description.",
+    "notDeleted": "The project description in Cortad was not deleted: the setup session has ended. Ask the person to copy the prompt again in Cortad, run {run} describe <new code>, then {run} remove.",
+    "done": "Cortad Deming is removed from this project."
   }
 }

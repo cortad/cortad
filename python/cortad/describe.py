@@ -39,6 +39,7 @@ def describe(root):
     ai_languages, counts = set(), {}
     stack = {g: set() for g in GROUPS}
     about = {"description": "", "python": "", "readme": ""}
+    sites = {}
 
     def analysed(path):
         """Tests mock the AI rather than describe it, and the root's scripts and run reports are tooling
@@ -56,10 +57,12 @@ def describe(root):
                 if text is None:
                     continue
                 for rule in STACK:
-                    if rule["files_re"].search(path) and rule["re"].search(text):
+                    if rule["files_re"].search(path) and (not rule.get("source") or analysed(path)) and rule["re"].search(text):
                         stack[rule["group"]].add(rule["label"])
                 if "/" not in path:
                     _about_from(path, text, about)
+                if (analysed(path) and family(ext_of(path)).name != "data") or README.search(path) or path == "package.json":
+                    _votes_from(path, text, sites)
                 ext = ext_of(path)
                 fam = family(ext) if analysed(path) else None
                 if fam is None:
@@ -88,6 +91,7 @@ def describe(root):
         "version": 1,
         "rules": RULES["version"],
         "about": about_text,
+        **_site_of(sites),
         "stack": {"languages": sorted(languages), **{g: sorted(stack[g]) for g in GROUPS}},
         "entries": [{"id": f"e{n + 1}", "kinds": e["kinds"], "path": e["path"], "lines": e["lines"], "text": e["text"]} for n, e in enumerate(entries)],
         "picked": {},
@@ -144,6 +148,53 @@ def _fit(entries):
 
 def _trim(s):
     return s.strip(" \t\r\n")
+
+
+SITES = RULES["sites"]
+IGNORE = set(SITES["ignore"])
+SECOND = set(SITES["second"])
+NEAR = re.compile(SITES["near"], re.I)
+URLS = re.compile(r"https?://([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+
+
+def _domain_of(host):
+    labels = re.sub(r"^www\.", "", host.lower()).split(".")
+    keep = 3 if len(labels) > 2 and len(labels[-1]) == 2 and labels[-2] in SECOND else 2
+    domain = ".".join(labels[-keep:])
+    return None if domain in IGNORE or any(domain.endswith(e) for e in SITES["ignoreEndings"]) else domain
+
+
+def _votes_from(path, text, sites):
+    """The product's own site, for the company it belongs to: the domain the code and README name, counted
+    higher near CORS, origin and site-address settings and for each of its own hosts, leaving out
+    hosting, providers, registries, placeholders and data files. The homepage field counts for more."""
+    def vote(host, n):
+        d = _domain_of(host)
+        if not d:
+            return
+        s = sites.setdefault(d, {"votes": 0, "hosts": set()})
+        s["votes"] += n
+        s["hosts"].add(re.sub(r"^www\.", "", host.lower()))
+    near = 0
+    for line in text.split("\n"):
+        near = SITES["nearLines"] if NEAR.search(line) else max(0, near - 1)
+        for m in URLS.finditer(line):
+            vote(m.group(1), SITES["nearWeight"] if near else 1)
+    if path == "package.json":
+        try:
+            home = json.loads(text).get("homepage")
+        except (ValueError, AttributeError):
+            home = None
+        if isinstance(home, str):
+            for m in URLS.finditer(home):
+                vote(m.group(1), SITES["homepageWeight"])
+
+
+def _site_of(sites):
+    def score(item):
+        return item[1]["votes"] + SITES["hostWeight"] * (len(item[1]["hosts"]) - 1)
+    ranked = sorted(sites.items(), key=lambda kv: (-score(kv), kv[0]))
+    return {"site": ranked[0][0]} if ranked and score(ranked[0]) >= SITES["least"] else {}
 
 
 def _about_from(path, text, about):

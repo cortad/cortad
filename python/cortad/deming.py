@@ -2,47 +2,17 @@
 is a plain object filled by reference, and serializing and sending happen on the wire's own thread.
 With no CORTAD_API_KEY, or with CORTAD_DISABLED=1, every call does nothing."""
 
-import contextvars
 import hashlib
 import hmac
-import logging
-import os
 import threading
 import time
 import uuid
 
+from . import state
 from .hooks import hook
-from .origin import cortad_api
-from .version import VERSION
-from .wire import KEY_PREFIX, Wire
-
-_RELEASE = ("VERCEL_GIT_COMMIT_SHA", "RENDER_GIT_COMMIT", "RAILWAY_GIT_COMMIT_SHA", "SOURCE_VERSION", "GITHUB_SHA", "K_REVISION")
-_current = contextvars.ContextVar("cortad_turn", default=None)
-_lock = threading.Lock()
-_log = logging.getLogger("cortad")
-_wire = None
-_resolved = False
-
-
-def _on():
-    global _wire, _resolved
-    if _resolved:
-        return _wire
-    with _lock:
-        if not _resolved:
-            env = os.environ
-            key = env.get("CORTAD_API_KEY")
-            if key and env.get("CORTAD_DISABLED", "").lower() not in ("1", "true", "yes"):
-                api = cortad_api(env.get("CORTAD_URL"))
-                if not key.startswith(KEY_PREFIX):
-                    _log.warning("cortad: CORTAD_API_KEY is not a Cortad API key, so Deming is off. Copy the key from Cortad.")
-                elif api:
-                    release = next((env[k] for k in _RELEASE if env.get(k)), None)
-                    _wire = Wire(f"{api}/v1/turns", key, f"cortad-python/{VERSION}", release)
-                else:
-                    _log.warning("cortad: CORTAD_URL is not Cortad, so Deming is off.")
-            _resolved = True
-    return _wire
+from .scope import Scope, adopt, alone, current, enter, settled, within
+from .state import context, now, on
+from .wire import KEY_PREFIX
 
 
 # What identify said of each person, laid on their later turns under the properties begin sets, as
@@ -57,14 +27,14 @@ def _traits_of(user):
 
 
 class Turn:
-    def __init__(self, user=None, conversation=None, input=None, properties=None, replay=None, visit=None):
+    def __init__(self, wire, user=None, conversation=None, input=None, properties=None, replay=None, visit=None):
         self.id = str(uuid.uuid4())
         traits = _traits_of(user)
         if traits:
             properties = {**traits, **(properties or {})}
         self.user, self.conversation, self.input, self.properties, self.replay, self.visit = user, conversation, input, properties, replay, visit
-        self.release = _wire.release if _wire else None
-        self.start = time.time()
+        self.release = wire.release
+        self.start = now()
         self.finish = self.output = self.error = None
         self.calls = []
         self.ended = False
@@ -74,12 +44,14 @@ class Turn:
         if self.ended:
             return
         self.ended = True
-        self.finish = time.time()
+        self.finish = now()
         if isinstance(output, BaseException):
             self.error = output
         else:
             self.output = output
-        _wire.push("turns", self)
+        wire = on()
+        if wire is not None:
+            wire.push("turns", self)
 
 
 class _Idle:
@@ -93,27 +65,26 @@ class _Idle:
 class _Call:
     def __init__(self, provider, host, api, params):
         self.provider, self.host, self.api, self.params = provider, host, api, params
-        self.result = self.chunks = self.first = self.end = self.error = None
-        self.start = time.time()
-        turn = _current.get()
-        self.turn = turn if turn is not None and not turn.ended else None
-        if self.turn is not None:
-            self.turn.calls.append(self)
+        self.result = self.chunks = self.first = self.end = self.error = self.turn = None
+        self.start = now()
+        turn = current()
+        if turn is not None:
+            adopt(turn, self)
 
     def done(self, error=None):
         if self.end is not None:
             return
-        self.end = time.time()
+        self.end = now()
         if error is not None:
             self.error = error
         if self.turn is None:
-            alone = Turn()
-            alone.start, alone.finish, alone.calls, alone.ended = self.start, self.end, [self], True
-            _wire.push("turns", alone)
+            alone(self)
+        else:
+            settled(self)
 
 
 def _track(provider, host, api, params):
-    return _Call(provider, host, api, params) if _on() else None
+    return _Call(provider, host, api, params) if on() else None
 
 
 _CARRIED = ("gen_ai.conversation.id", "user.id", "cortad.visit")
@@ -150,22 +121,49 @@ class _Ids:
 
 class _Deming:
     def begin(self, user=None, conversation=None, input=None, properties=None, replay=None, visit=None):
-        if _on() is None:
+        wire = on()
+        if wire is None:
             return _Idle()
-        turn = Turn(user, conversation, input, properties, replay, visit)
-        _current.set(turn)
+        turn = Turn(wire, user, conversation, input, properties, replay, visit)
+        enter(turn)
         return turn
 
     def wrap(self, client):
-        return hook(client, _track) if _on() else client
+        """With import cortad.auto in place every model call is already seen on the network, so the
+        client comes back as it is."""
+        return client if state.capturing or on() is None else hook(client, _track)
+
+    def context(self, user=None, conversation=None, properties=None, replay=None, visit=None):
+        """The person and conversation of the turn Cortad opened around this request, where the request
+        alone does not show them."""
+        store = context.get()
+        scope = store if isinstance(store, Scope) else getattr(store, "parent", None)
+        if not isinstance(scope, Scope):
+            return
+        said = scope.said
+        if user is not None and user != "":
+            said["user"] = str(user)
+        if conversation is not None and conversation != "":
+            said["conversation"] = str(conversation)
+        if properties:
+            said["properties"] = {**(said.get("properties") or {}), **properties}
+        if replay:
+            said["replay"] = str(replay)
+        if visit:
+            said["visit"] = str(visit)
+
+    def run(self, fn, user=None, conversation=None, properties=None, replay=None, visit=None):
+        """A turn around work no incoming request starts: a queue job, a socket message. fn may be a
+        coroutine function; the turn then goes out once what it returns has been awaited."""
+        return within({"user": user, "conversation": conversation, "properties": properties, "replay": replay, "visit": visit}, fn)
 
     def signal(self, turn_id, name, comment=None):
-        wire = _on()
+        wire = on()
         if wire:
             wire.push("signals", {"turn": turn_id, "name": name, "comment": comment, "at": round(time.time() * 1000)})
 
     def identify(self, user, traits=None):
-        if _on() is None or user is None or user == "" or not traits:
+        if on() is None or user is None or user == "" or not traits:
             return
         key = str(user)
         with _traits_lock:
@@ -178,7 +176,7 @@ class _Deming:
         """Where the app's own OpenTelemetry exports to Cortad, as OTLPSpanExporter's arguments: the
         traces endpoint and a token derived from the API key that is worth traces alone, so the key
         never sits in an exporter's header. None while Deming is off."""
-        wire = _on()
+        wire = on()
         if wire is None:
             return None
         verifier = hashlib.sha256(wire.key.encode("utf-8")).hexdigest().encode("ascii")
@@ -190,7 +188,7 @@ class _Deming:
 
     def flush(self):
         """Sends everything waiting now; it never raises."""
-        wire = _on()
+        wire = on()
         if wire:
             wire.flush()
 
