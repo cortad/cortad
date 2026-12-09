@@ -150,3 +150,11 @@ test("a Go service gets the blank import in the main that serves, the module pin
     delete process.env.CORTAD_GO_LOCAL;
   }
 });
+
+test("Go clients the app builds itself are named too: go-openai's NewClient and a bare http.Client, and one already watched is not", async () => {
+  const { goClients } = await import("../js/golang.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "cortad-go-clients-"));
+  writeFileSync(join(dir, "go.mod"), "module example.com/bot\n\ngo 1.22\n");
+  writeFileSync(join(dir, "bot.go"), 'package main\n\nimport (\n\t"net/http"\n\n\topenai "github.com/sashabaranov/go-openai"\n)\n\nvar client = openai.NewClient("sk")\nvar hc = &http.Client{}\nvar watched = &http.Client{Transport: cortad.Transport(nil)}\n');
+  assert.deepEqual(goClients(dir).map((c) => [c.line, c.what, c.ok]), [[9, "openai.NewClient", false], [10, "&http.Client", false], [11, "&http.Client", true]]);
+});

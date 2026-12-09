@@ -18,7 +18,8 @@ const MOST_DEPTH = 5;
 const CLIENTS = [
   { from: /"github\.com\/openai\/openai-go(?:\/v\d+)?"/, call: /\bopenai\.NewClient\(/g, fix: "option.WithHTTPClient(cortad.Client())" },
   { from: /"github\.com\/anthropics\/anthropic-sdk-go"/, call: /\banthropic\.NewClient\(/g, fix: "option.WithHTTPClient(cortad.Client())" },
-  { from: /"github\.com\/sashabaranov\/go-openai"/, call: /\bopenai\.(?:NewClient|DefaultConfig|DefaultAzureConfig)\(/g, fix: "build it from openai.DefaultConfig(key) with config.HTTPClient = cortad.Client(), through openai.NewClientWithConfig" },
+  { from: /"github\.com\/sashabaranov\/go-openai"/, call: /\bopenai\.NewClient\(/g, fix: "build it from openai.DefaultConfig(key) with config.HTTPClient = cortad.Client(), through openai.NewClientWithConfig", never: true },
+  { from: /"github\.com\/sashabaranov\/go-openai"/, call: /\bopenai\.(?:DefaultConfig|DefaultAzureConfig)\(/g, fix: "config.HTTPClient = cortad.Client() on the config it returns", after: /\.HTTPClient\s*=\s*cortad\.Client\(/ },
   { from: /"google\.golang\.org\/genai"/, call: /\bgenai\.NewClient\(/g, fix: "HTTPClient: cortad.Client() in its ClientConfig" },
   { from: /"github\.com\/tmc\/langchaingo\/llms\/(?:openai|anthropic|googleai|ollama)"/, call: /\b(?:openai|anthropic|googleai|ollama)\.New\(/g, fix: "openai.WithHTTPClient(cortad.Client())" },
   // A client the app builds itself, as hand-written API wrappers do. Watching one that never calls a
@@ -79,13 +80,28 @@ export function goClients(dir) {
     for (const c of CLIENTS) {
       if (!c.from.test(text)) continue;
       for (const m of text.matchAll(c.call)) {
-        const around = text.slice(m.index, m.index + 800);
         const what = m[0].replace(/[({]$/, "");
-        found.push({ path, line: text.slice(0, m.index).split("\n").length, what, fix: c.fix, ok: /cortad\.(?:Client|Transport)\(/.test(what === "http.Client" || what === "&http.Client" ? around.slice(0, around.indexOf("}") + 1) : around) });
+        const inside = enclosed(text, m.index + m[0].length - 1);
+        const next = text.slice(m.index, m.index + 600).split("\n").slice(0, 6).join("\n");
+        const ok = !c.never && (c.after ? c.after.test(next) : /cortad\.(?:Client|Transport)\(/.test(inside));
+        found.push({ path, line: text.slice(0, m.index).split("\n").length, what, fix: c.fix, ok });
       }
     }
   }
   return found;
+}
+
+// The text between an opening bracket and the one that closes it, strings and runes skipped.
+function enclosed(text, open) {
+  const close = { "(": ")", "{": "}" }[text[open]];
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' || ch === "`" || ch === "'") { const end = text.indexOf(ch, i + 1); if (end < 0) break; i = end; continue; }
+    if (ch === text[open]) depth++;
+    else if (ch === close && --depth === 0) return text.slice(open, i + 1);
+  }
+  return text.slice(open, open + 800);
 }
 
 export function addToGo(root, dir) {
