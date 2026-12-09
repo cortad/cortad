@@ -1,3 +1,4 @@
+import { turnAround } from "./capture/runtimes.mjs";
 import { hook } from "./hooks.mjs";
 import { conversationOf, personOf } from "./infer.mjs";
 import { Scope, alone, current, enter, keepAlive, leave, within } from "./scope.mjs";
@@ -132,10 +133,10 @@ export const deming = {
   // around each request and the send kept alive past the response.
   handler(target) {
     const wrapFetch = (fetch) => function (request, env, ctx) {
-      const out = within(undefined, () => fetch.call(this, request, env, ctx), (res) => ({ status: res?.status }));
+      const { out, ended } = turnAround(fetch, this, [request, env, ctx]);
       const host = typeof ctx?.waitUntil === "function" ? ctx : typeof env?.waitUntil === "function" ? env : null;
-      const send = () => on()?.flush() ?? Promise.resolve();
-      Promise.resolve(out).finally(() => (host ? host.waitUntil(send()) : keepAlive(send))).catch(() => {});
+      const send = () => ended.then(() => on()?.flush());
+      if (host) host.waitUntil(send().catch(() => {})); else keepAlive(send);
       return out;
     };
     if (typeof target === "function") return wrapFetch(target);

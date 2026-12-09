@@ -84,9 +84,15 @@ export class Scope {
 
   // seen: what the request itself shows (status, delivered answer, ids found in it). The app's own
   // words from deming.context or run win over anything read from the request.
+  // Resolves once the turn has gone out (or was dropped): what keeps a Worker alive long enough.
+  whenEnded() {
+    return this.ended ? Promise.resolve() : (this.endedPromise ??= new Promise((resolve) => (this.resolveEnded = resolve)));
+  }
+
   end(seen = {}) {
     if (this.ended) return;
     this.ended = true;
+    this.resolveEnded?.();
     const wire = this.calls.length ? on() : null;
     if (!wire) return;
     const user = pick(this.said.user, seen.user);

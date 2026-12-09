@@ -49,3 +49,26 @@ test("a handler that throws still sends its turn, and the error reaches the call
   const [t] = server.batches.slice(before).flatMap((b) => b.body.turns ?? []);
   assert.equal(t.error.message, "downstream failed");
 });
+
+test("deming.handler: a Worker's request is a turn, with the person, the conversation and the answer it gave", async () => {
+  const { deming } = await import("../js/deming.mjs");
+  const waited = [];
+  const worker = deming.handler({
+    async fetch(request) {
+      const { message } = await request.json();
+      const r = await fetch(`${server.origin}/openai/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "gpt-test", messages: [{ role: "user", content: message }] }) });
+      const answer = (await r.json()).choices[0].message.content;
+      return new Response(JSON.stringify({ answer }), { headers: { "content-type": "application/json" } });
+    },
+  });
+  const sub = `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ sub: "u_worker" })).replace(/=+$/, "")}.sig`;
+  const request = new Request("https://app.example/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${sub}` }, body: JSON.stringify({ conversationId: "conv-worker-1", message: "Is my claim open?" }) });
+  await (await worker.fetch(request, {}, { waitUntil: (p) => waited.push(p) })).text();
+  await Promise.all(waited);
+  await new Promise((r) => setTimeout(r, 30));
+  await deming.flush();
+  const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === "conv-worker-1");
+  assert.equal(turn.user, createHash("sha256").update("cortad:user:u_worker").digest("hex"));
+  assert.equal(turn.delivered.text, "Your claim is open.");
+  assert.ok(waited.length > 0, "the send handed to waitUntil");
+});

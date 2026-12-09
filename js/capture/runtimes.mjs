@@ -1,5 +1,6 @@
 import { conversationOf, personOf } from "../infer.mjs";
-import { within } from "../scope.mjs";
+import { Scope } from "../scope.mjs";
+import { context } from "../state.mjs";
 
 // Bun's and Deno's own servers: a turn around each request, as Node's servers have. The ids come
 // from the request's URL and headers, and from a JSON body read from a clone, so the app's own
@@ -49,17 +50,42 @@ function bunOptions(options) {
 
 function scoped(handler) {
   if (handler[PATCHED]) return handler;
+  // One declared parameter, as the handler's own: Deno builds a full Request only for a handler that
+  // declares one.
   const wrapped = function (request, ...rest) {
-    if (!(request instanceof Request)) return handler.call(this, request, ...rest);
-    const req = nodeLike(request);
-    const body = bodyOf(request);
-    return within(undefined, () => handler.call(this, request, ...rest), (res) => {
-      const delivered = res instanceof Response ? deliveredOf(res) : undefined;
-      return { status: res?.status, user: personOf(req), conversation: conversationOf(req), body, delivered };
-    });
+    return request instanceof Request ? turnAround(handler, this, [request, ...rest]).out : handler.call(this, request, ...rest);
   };
   wrapped[PATCHED] = true;
   return wrapped;
+}
+
+// A fetch-style handler's call as a turn: who asked and in which conversation, read from the Request as
+// from a Node request, and what the Response carried back, read whole before the turn goes. out: what
+// the handler returned, untouched; ended: once the turn has gone, for a runtime that freezes after.
+// deming.handler uses it for Workers and edge functions.
+export function turnAround(handler, self, args) {
+  const request = args[0];
+  const req = request instanceof Request ? nodeLike(request) : null;
+  const body = req && bodyOf(request);
+  const scope = new Scope();
+  let out;
+  try {
+    out = context.run(scope, () => handler.apply(self, args));
+  } catch (e) {
+    scope.close({ error: e });
+    throw e;
+  }
+  // The response is cloned before the runtime takes it: at once when the handler answered at once, and
+  // otherwise first among those waiting on it.
+  const answered = (res) => {
+    let delivered;
+    try { delivered = res instanceof Response ? deliveredOf(res) : undefined; } catch {}
+    const close = () => scope.close({ status: res?.status, user: req && personOf(req), conversation: req && conversationOf(req), body, delivered });
+    if (delivered) delivered.read.then(close, close); else close();
+  };
+  if (typeof out?.then === "function") out.then((res) => { try { answered(res); } catch {} }, (e) => scope.close({ error: e }));
+  else { try { answered(out); } catch {} }
+  return { out, ended: scope.whenEnded() };
 }
 
 // What infer.mjs reads from a Node request, from a Web one.
@@ -77,6 +103,7 @@ function bodyOf(request) {
   return parts;
 }
 
+// What the Response carries, read from a clone; read: once it has all been read (or cut at the cap).
 function deliveredOf(res) {
   const type = res.headers.get("content-type") ?? "";
   if (!SENT.test(type) || !res.body) return undefined;
@@ -90,6 +117,5 @@ function deliveredOf(res) {
     parts.push(value);
     return pump();
   }, () => {});
-  pump();
-  return { type, parts };
+  return Object.defineProperty({ type, parts }, "read", { value: pump(), enumerable: false });
 }
