@@ -30,8 +30,14 @@ conversation, and what they received:
 http.ListenAndServe(addr, cortad.Handler(mux))
 ```
 
-Nothing is kept or sent until `CORTAD_API_KEY` is set. Where a request does not carry the person,
-`cortad.Name(ctx, userID, conversationID)` names them.
+Nothing is kept or sent until `CORTAD_API_KEY` is set. Where your app knows who signed in, one line
+after authentication names them, with plain traits Deming groups people by:
+
+```go
+cortad.Identify(r.Context(), user.ID, map[string]any{"plan": user.Plan})
+```
+
+`cortad.Conversation(ctx, id)` names the conversation where the request does not.
 
 ## What it does to your app
 

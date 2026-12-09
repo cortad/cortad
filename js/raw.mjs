@@ -23,7 +23,7 @@ export async function fromRaw(raw) {
   const s = shape({
     id: raw.id, conversation: raw.conversation ?? undefined, conversation_source: raw.conversation_source,
     user: raw.user ?? undefined, user_source: raw.user_source, start: raw.start, finish: raw.end ?? undefined,
-    status: raw.status, aborted: raw.aborted, error: raw.error ?? undefined, release: raw.release ?? undefined, visit: raw.visit ?? undefined,
+    status: raw.status, aborted: raw.aborted, error: raw.error ?? undefined, release: raw.release ?? undefined, visit: raw.visit ?? undefined, properties: raw.properties ?? undefined,
     delivered: raw.delivered?.text ? { type: raw.delivered.type ?? "", parts: [raw.delivered.text] } : undefined,
     spans: raw.steps, calls, auto: true,
   });

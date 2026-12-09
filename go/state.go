@@ -125,3 +125,31 @@ func ms(t time.Time) int64 {
 	}
 	return t.UnixMilli()
 }
+
+// What Identify said of each person, laid on their later turns.
+// ponytail: the people identified last, up to mostPeople; past that the table starts again.
+const mostPeople = 10_000
+
+var (
+	traitsMu sync.Mutex
+	traits   = map[string]map[string]any{}
+)
+
+func keepTraits(user string, t map[string]any) {
+	copied := make(map[string]any, len(t))
+	for k, v := range t {
+		copied[k] = v
+	}
+	traitsMu.Lock()
+	if len(traits) >= mostPeople {
+		traits = map[string]map[string]any{}
+	}
+	traits[user] = copied
+	traitsMu.Unlock()
+}
+
+func traitsFor(user string) map[string]any {
+	traitsMu.Lock()
+	defer traitsMu.Unlock()
+	return traits[user]
+}

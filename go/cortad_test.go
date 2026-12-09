@@ -637,3 +637,30 @@ func TestAModelCallOverHTTP2IsKeptWhole(t *testing.T) {
 		t.Errorf("call %+v", c)
 	}
 }
+
+func TestIdentifyNamesThePersonAndLaysTheirTraits(t *testing.T) {
+	s := start(t)
+	model := newModel(t)
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Identify(r.Context(), "member-42", map[string]any{"plan": "pro", "email": "ana@example.com"})
+		Conversation(r.Context(), "case-7")
+		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+	})))
+	defer app.Close()
+	req, _ := http.NewRequest(http.MethodGet, app.URL, nil)
+	req.Header.Set("X-User-Id", "someone-else")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	turn := s.wait(t, 1)[0]
+	sum := sha256.Sum256([]byte("cortad:user:member-42"))
+	props, _ := turn.Properties.(map[string]any)
+	if turn.User != hex.EncodeToString(sum[:]) || turn.UserSource != "app" || turn.Conversation != "case-7" || turn.ConversationSource != "app" {
+		t.Errorf("user %q (%s), conversation %q (%s)", turn.User, turn.UserSource, turn.Conversation, turn.ConversationSource)
+	}
+	if props["plan"] != "pro" || props["email"] != "[redacted:email]" {
+		t.Errorf("properties %v", turn.Properties)
+	}
+}

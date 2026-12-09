@@ -61,8 +61,9 @@ test("a failed call keeps the provider's message; what is not a model call is le
 
 test("the person stays a digest, the conversation and what they received carry through, and words are masked again", async () => {
   const user = "a".repeat(64);
-  const t = await fromRaw(turn([call("/v1/chat/completions", "api.openai.com", { model: "m", messages: [{ role: "user", content: "write to ana@example.com" }] }, { choices: [{ message: { role: "assistant", content: "Done." } }] })], { user, user_source: "header", conversation: "conv-9", conversation_source: "request", status: 200, delivered: { type: "text/plain", text: "Done." }, steps: [{ kind: "http", method: "GET", host: "search.local", path: "/q", status: 200, start: 1010, end: 1050 }] }));
+  const t = await fromRaw(turn([call("/v1/chat/completions", "api.openai.com", { model: "m", messages: [{ role: "user", content: "write to ana@example.com" }] }, { choices: [{ message: { role: "assistant", content: "Done." } }] })], { user, user_source: "header", properties: { plan: "pro" }, conversation: "conv-9", conversation_source: "request", status: 200, delivered: { type: "text/plain", text: "Done." }, steps: [{ kind: "http", method: "GET", host: "search.local", path: "/q", status: 200, start: 1010, end: 1050 }] }));
   assert.equal(t.user, user);
+  assert.deepEqual(t.properties, { plan: "pro" });
   assert.equal(t.conversation, "conv-9");
   assert.equal(t.delivered.text, "Done.");
   assert.equal(t.spans[0].host, "search.local");

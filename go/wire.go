@@ -284,6 +284,7 @@ type rawTurn struct {
 	Error              *problem   `json:"error,omitempty"`
 	Visit              string     `json:"visit,omitempty"`
 	Release            string     `json:"release,omitempty"`
+	Properties         any        `json:"properties,omitempty"`
 	Delivered          *delivered `json:"delivered,omitempty"`
 	Calls              []rawCall  `json:"calls"`
 	Steps              []step     `json:"steps,omitempty"`
@@ -304,6 +305,9 @@ func encodeTurn(t *turn) rawTurn {
 	if t.user != "" {
 		sum := sha256.Sum256([]byte("cortad:user:" + t.user))
 		out.User = hex.EncodeToString(sum[:])
+		if p := traitsFor(t.user); p != nil {
+			out.Properties = masked(copyAny(p), "")
+		}
 	} else {
 		out.UserSource = ""
 	}
@@ -363,5 +367,13 @@ func decoded(b []byte, encoding string) []byte {
 		return nil
 	}
 	out, _ := io.ReadAll(io.LimitReader(r, mostInflated))
+	return out
+}
+
+func copyAny(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
 	return out
 }

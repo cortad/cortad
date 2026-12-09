@@ -40,20 +40,29 @@ func Transport(base http.RoundTripper) http.RoundTripper {
 	return &transport{base: base}
 }
 
-// Name says who is talking and in which conversation, for a turn whose request does not carry them
-// where Cortad looks. Either may be empty. ctx is the request's context, or one made from it.
-func Name(ctx context.Context, user, conversation string) {
-	t := turnIn(ctx)
-	if t == nil {
+// Identify names the person the current turn answers, where the request does not carry them as
+// Cortad reads it, and lays traits (plain values such as plan, role or country) on that person's
+// turns from here on. ctx is the request's context, or one made from it.
+func Identify(ctx context.Context, user string, traits map[string]any) {
+	if user == "" {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if user != "" {
-		t.user, t.userSource = user, "app"
+	if len(traits) > 0 {
+		keepTraits(user, traits)
 	}
-	if conversation != "" {
-		t.conversation, t.conversationSource = conversation, "app"
+	if t := turnIn(ctx); t != nil {
+		t.mu.Lock()
+		t.user, t.userSource = user, "app"
+		t.mu.Unlock()
+	}
+}
+
+// Conversation names the conversation the current turn belongs to, where the request does not.
+func Conversation(ctx context.Context, id string) {
+	if t := turnIn(ctx); t != nil && id != "" {
+		t.mu.Lock()
+		t.conversation, t.conversationSource = id, "app"
+		t.mu.Unlock()
 	}
 }
 
