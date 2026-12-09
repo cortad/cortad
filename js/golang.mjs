@@ -18,9 +18,12 @@ const MOST_DEPTH = 5;
 const CLIENTS = [
   { from: /"github\.com\/openai\/openai-go(?:\/v\d+)?"/, call: /\bopenai\.NewClient\(/g, fix: "option.WithHTTPClient(cortad.Client())" },
   { from: /"github\.com\/anthropics\/anthropic-sdk-go"/, call: /\banthropic\.NewClient\(/g, fix: "option.WithHTTPClient(cortad.Client())" },
-  { from: /"github\.com\/sashabaranov\/go-openai"/, call: /\bopenai\.(?:DefaultConfig|DefaultAzureConfig)\(/g, fix: "config.HTTPClient = cortad.Client()" },
+  { from: /"github\.com\/sashabaranov\/go-openai"/, call: /\bopenai\.(?:NewClient|DefaultConfig|DefaultAzureConfig)\(/g, fix: "build it from openai.DefaultConfig(key) with config.HTTPClient = cortad.Client(), through openai.NewClientWithConfig" },
   { from: /"google\.golang\.org\/genai"/, call: /\bgenai\.NewClient\(/g, fix: "HTTPClient: cortad.Client() in its ClientConfig" },
   { from: /"github\.com\/tmc\/langchaingo\/llms\/(?:openai|anthropic|googleai|ollama)"/, call: /\b(?:openai|anthropic|googleai|ollama)\.New\(/g, fix: "openai.WithHTTPClient(cortad.Client())" },
+  // A client the app builds itself, as hand-written API wrappers do. Watching one that never calls a
+  // model costs nothing: outside a turn nothing is kept.
+  { from: /"net\/http"/, call: /&?http\.Client\{/g, fix: "cortad.Client(), or Transport: cortad.Transport(its transport)" },
 ];
 
 function goFiles(dir, depth = 0, at = "") {
@@ -77,7 +80,8 @@ export function goClients(dir) {
       if (!c.from.test(text)) continue;
       for (const m of text.matchAll(c.call)) {
         const around = text.slice(m.index, m.index + 800);
-        found.push({ path, line: text.slice(0, m.index).split("\n").length, what: m[0].slice(0, -1), fix: c.fix, ok: /cortad\.(?:Client|Transport)\(/.test(around) });
+        const what = m[0].replace(/[({]$/, "");
+        found.push({ path, line: text.slice(0, m.index).split("\n").length, what, fix: c.fix, ok: /cortad\.(?:Client|Transport)\(/.test(what === "http.Client" || what === "&http.Client" ? around.slice(0, around.indexOf("}") + 1) : around) });
       }
     }
   }
