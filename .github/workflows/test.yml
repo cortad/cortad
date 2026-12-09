@@ -142,13 +142,15 @@ jobs:
           coverage: none
       - name: php-fpm, which the process tests speak FastCGI to, comes with setup-php's build
         run: /usr/sbin/php-fpm${{ matrix.php }} -v
-      - name: The locked dependencies, or on the oldest PHP the newest that support it
+      - name: The locked dependencies, or on PHP 8.1, which no supported Laravel runs on, the newest without Laravel
         run: |
-          if [ "${{ matrix.php }}" = "8.1" ]; then composer update --no-interaction --no-progress --prefer-dist
+          if [ "${{ matrix.php }}" = "8.1" ]; then
+            composer remove --dev --no-update laravel/framework openai-php/laravel
+            composer update --no-interaction --no-progress --prefer-dist
           else composer install --no-interaction --no-progress --prefer-dist; fi
         working-directory: php
-      - name: Unit, process and real SDK tests, Laravel included
-        run: composer test
+      - name: Unit, process and real SDK tests, Laravel included where it runs
+        run: vendor/bin/phpunit --testsuite unit,process,sdk ${{ matrix.php == '8.1' && '--exclude-group laravel' || '' }}
         working-directory: php
       - name: Overhead against its budgets
         run: composer bench

@@ -10,9 +10,11 @@ use Cortad\Tests\Support\LaravelApp;
 use Cortad\Tests\Support\ReadsTurns;
 use Cortad\Tests\Support\SlowCortad;
 use Cortad\Tests\Support\Sink;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 
+#[Group('laravel')]
 #[TestDox('Laravel, with nothing in the app but the package installed')]
 final class LaravelTest extends TestCase
 {
