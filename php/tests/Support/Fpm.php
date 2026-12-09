@@ -172,14 +172,10 @@ final class Fpm
 
     private static function binary(): string
     {
+        // Only the php-fpm of the PHP running the tests: another version would test a different PHP.
         $beside = dirname(PHP_BINARY, 2) . '/sbin/php-fpm';
-        if (is_executable($beside)) {
-            return $beside;
-        }
-        foreach (glob('/usr/sbin/php-fpm*') ?: [] as $found) {
-            return $found;
-        }
+        $packaged = '/usr/sbin/php-fpm' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
 
-        return $beside;
+        return is_executable($beside) || !is_executable($packaged) ? $beside : $packaged;
     }
 }

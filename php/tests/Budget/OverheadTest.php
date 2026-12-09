@@ -16,11 +16,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Holds what Cortad adds to the app's path to its budget, measured against the same work done bare,
- * so a slower machine moves both sides. Run with `composer bench`.
+ * Holds what Cortad adds to the app's path to its budget, measured against the same work done bare.
+ * The budgets are set on an Apple M4 Pro; a slower machine, such as a CI runner, scales them by how much
+ * slower it does the same bare call, as the other runtimes do. Run with `composer bench`.
  */
 final class OverheadTest extends TestCase
 {
+    private const REFERENCE_BARE_NS = 1_230;
+    private static ?float $scale = null;
     private const MODEL = 'https://api.openai.com/v1/chat/completions';
     private const ANSWER = '{"id":"c1","model":"gpt-test","choices":[{"index":0,"message":{"role":"assistant","content":"Your claim is open."},"finish_reason":"stop"}]}';
     private const QUESTION = '{"model":"gpt-test","messages":[{"role":"system","content":"You answer claims."},{"role":"user","content":"Is my claim open?"}]}';
@@ -80,8 +83,26 @@ final class OverheadTest extends TestCase
         };
         [$withNs, $bareNs] = Bench::pair($with, $bare, $times);
         $added = $withNs - $bareNs;
+        $budget = $budgetNs * self::scale();
         fwrite(STDERR, sprintf("\n%-42s %7.0f ns added (%.0f with, %.0f bare)", $path, $added, $withNs, $bareNs));
-        $this->assertLessThan($budgetNs, $added, "{$path} adds {$added} ns, over its {$budgetNs} ns budget");
+        $this->assertLessThan($budget, $added, "{$path} adds {$added} ns, over its {$budget} ns budget");
+    }
+
+    private static function scale(): float
+    {
+        if (self::$scale === null) {
+            $bare = self::canned('{}');
+            $request = new Request('GET', 'https://search.local/q');
+            $ns = Bench::nanos(static function (int $times) use ($bare, $request): void {
+                for ($i = 0; $i < $times; $i++) {
+                    $bare($request, [])->wait();
+                }
+            }, 20_000);
+            self::$scale = max(1.0, $ns / self::REFERENCE_BARE_NS);
+            fwrite(STDERR, sprintf("\nBudgets scaled by %.2f on this machine.", self::$scale));
+        }
+
+        return self::$scale;
     }
 
     /** @return array{\Closure, \Closure, int} */

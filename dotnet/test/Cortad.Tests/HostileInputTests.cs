@@ -50,16 +50,26 @@ public class HostileMaskingTests
         Assert.Contains("[redacted:email]", Mask.Body(Encoding.UTF8.GetBytes(deep), "application/json"));
     }
 
+    /// <summary>Four times the text takes about four times as long; a scan that restarts at every header takes sixteen.</summary>
     [Fact]
     public void TextThatIsMostlyKeyHeadersIsScannedInLinearTime()
     {
-        var text = string.Concat(Enumerable.Repeat("-----BEGIN PRIVATE KEY-----", 150_000));
+        ScrubHeaders(1_000);
+        var small = ScrubHeaders(37_500);
+        var large = ScrubHeaders(150_000);
+
+        Assert.True(large < small * 8, $"{small:F0} ms for 37,500 headers, {large:F0} ms for 150,000");
+    }
+
+    static double ScrubHeaders(int count)
+    {
+        var text = string.Concat(Enumerable.Repeat("-----BEGIN PRIVATE KEY-----", count));
         var clock = Stopwatch.StartNew();
-
         var masked = Pii.Scrub(text);
+        var ms = clock.Elapsed.TotalMilliseconds;
 
-        Assert.True(clock.ElapsedMilliseconds < 500, $"took {clock.ElapsedMilliseconds} ms");
         Assert.NotEqual("[redacted:unscanned]", masked);
+        return ms;
     }
 
     [Theory]
