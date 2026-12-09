@@ -16,9 +16,9 @@ The agent will follow the setup instructions for this project.
 
 ### Describe
 
-`npx -y cortad describe <setup code>`
+`npx -y cortad@latest describe <setup code>`
 
-For Python projects, use `uvx cortad describe <setup code>`.
+For Python projects, use `uvx cortad@latest describe <setup code>`.
 
 An algorithm selects the lines in the project's Git-tracked files that describe how its AI works, including model calls and their settings, prompts, tool definitions, evals and rules.
 
@@ -26,13 +26,13 @@ The command writes a local preview to `.cortad/deming.json` and masks values tha
 
 ### Send
 
-`npx -y cortad send`
+`npx -y cortad@latest send [--site <domain>]`
 
-Scans the preview for secrets again and submits it to Cortad.
+Scans the preview for secrets again and submits it to Cortad. `--site` corrects the product's own website where describe read another.
 
 ### Add
 
-`npx -y cortad add [--entry <file>]`
+`npx -y cortad@latest add [--entry <file>]`
 
 Installs `cortad`, pinned, with the project's own package manager, in each server that calls a model, and puts one line first in the file that server starts from: `import "cortad/register";`, or `require("cortad/register");` in CommonJS. Where a framework runs the server itself, the line goes in the file it loads at startup:
 
@@ -51,35 +51,35 @@ A file the project does not have is written. Names `CORTAD_API_KEY` in the proje
 
 ### Verify
 
-`npx -y cortad verify`
+`npx -y cortad@latest verify`
 
 Lists the Deming lines in the project. Where the register line is in, it tests capture inside the project with its own installed client libraries, against a local stand-in for a model and for Cortad. Then it sends one sample conversation.
 
 ### Remove
 
-`npx -y cortad remove`
+`npx -y cortad@latest remove`
 
 Takes the register line out, uninstalls `cortad` where nothing else uses it, removes `CORTAD_API_KEY` from the example env file, deletes the project description stored in Cortad, and removes `.cortad`.
 
 ### Session replay
 
-`npx -y cortad replay [the app's address]`
+`npx -y cortad@latest replay [the app's address]`
 
 Prints the session replay tag. Add it once to the app's shared HTML. The tag records what people see and do on screen, masks every input and links recordings to conversations.
 
 ### Past conversations
 
-`<export> | npx -y cortad send-history --preview`
+`<export> | npx -y cortad@latest send-history --preview`
 
 Preview the app's past conversations locally without transmitting them.
 
-`<export> | npx -y cortad send-history <setup code>`
+`<export> | npx -y cortad@latest send-history <setup code>`
 
 Import the conversations into Cortad. Export instructions are available at https://cortad.com/skills/history.md.
 
 ## JavaScript
 
-`npx -y cortad add` is the whole integration. It adds this line first in the file the server starts from:
+`npx -y cortad@latest add` is the whole integration. It adds this line first in the file the server starts from:
 
 `import "cortad/register"`
 
@@ -125,15 +125,23 @@ For the OpenAI Agents SDK, use `setDefaultOpenAIClient(deming.wrap(new OpenAI())
 
 ## Python
 
-Install with `pip install cortad`.
+`uvx cortad@latest add` is the whole integration for a Python app, as `npx -y cortad@latest add` is for Node. It installs `cortad` with the project's own manager (uv, Poetry, Pipenv or pip) and puts this line first in the module the server starts from:
 
-Import Deming:
+`import cortad.auto  # noqa: F401  # isort: skip`
+
+Django gets it in `wsgi.py` and `asgi.py`; FastAPI, Starlette, Flask and the others in the module that builds the app. An example app inside a library's repository takes the package in its own dependency group.
+
+| What | Covered |
+|---|---|
+| Clients | httpx, requests, urllib3, urllib, http.client, aiohttp, botocore (Bedrock, its event streams included), grpcio (Gemini and Vertex), websockets, websocket-client; every model API the Node package reads |
+| Servers | uvicorn, Hypercorn, Daphne, gunicorn, waitress, werkzeug, wsgiref; Starlette and FastAPI, Django, Flask, Quart, Litestar, Sanic, Tornado, aiohttp.web; chat over WebSockets under ASGI and over Socket.IO (python-socketio): each message a turn |
+| Python | 3.9 to 3.14 |
+
+For what a request does not show, import Deming:
 
 `from cortad import deming`
 
-The Python package exposes the same methods, using keyword arguments.
-
-`deming.wrap(client)` supports OpenAI, AsyncOpenAI, AzureOpenAI, Anthropic, AsyncAnthropic and `genai.Client()`.
+The Python package exposes the same methods as the Node one, using keyword arguments. Without the line, `deming.wrap(client)` supports OpenAI, AsyncOpenAI, AzureOpenAI, Anthropic, AsyncAnthropic and `genai.Client()`.
 
 ## Environment variables
 
