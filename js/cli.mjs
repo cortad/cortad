@@ -80,7 +80,8 @@ const MOST_SHOWN = 4;
 function runAdd(root, args) {
   const W = WORDS.add;
   const at = args.indexOf("--entry");
-  for (const d of add(root, { entry: at >= 0 ? args[at + 1] : undefined })) {
+  const done = add(root, { entry: at >= 0 ? args[at + 1] : undefined });
+  for (const d of done) {
     if (d.stop) { out(say(WORDS.errors[d.stop.key] ?? d.stop.key, d.stop.vars)); continue; }
     if (d.installed) out(say(W.installed, { dir: d.dir, command: d.installed }));
     if (d.installLater) out(say(W.installLater, d));
@@ -96,7 +97,7 @@ function runAdd(root, args) {
     if (d.clients?.length) { out(W.goClients); for (const c of d.clients.slice(0, 8)) out(`  ${join(d.dir, c.path).replace(/^\.\//, "")}:${c.line}  ${c.what}: ${c.fix}`); }
   }
   out();
-  out(say(W.next));
+  out(say(done.some((d) => d.clients?.length) ? W.nextClients : W.next));
 }
 
 async function runRemove(root) {

@@ -143,7 +143,8 @@
     "created": "{dir}: wrote {entry}, found from {how}:",
     "moreLines": "and {n} more lines: the framework's own default for this file",
     "goClients": "These Go clients make their own HTTP client, so each takes cortad.Client():",
-    "goRaised": "go get moved go.mod's go line in {dir} from {from} to {to}: a build on an older Go image, such as a Dockerfile's golang base, needs {to} or newer."
+    "goRaised": "go get moved go.mod's go line in {dir} from {from} to {to}: a build on an older Go image, such as a Dockerfile's golang base, needs {to} or newer.",
+    "nextClients": "Each request these services answer is now a turn. Give each client named above the line it takes, so its model calls are in the turn too.\nnext: {run} verify"
   },
   "remove": {
     "edited": "Took the register line out of {files}.",
