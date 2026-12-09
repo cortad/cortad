@@ -144,7 +144,10 @@ func complete(got []byte, typ string) bool {
 	if strings.Contains(typ, "json") && !strings.Contains(typ, "ndjson") && json.Valid(got) {
 		return true
 	}
-	tail := got[max(0, len(got)-2048):]
+	tail := got
+	if len(tail) > 2048 {
+		tail = tail[len(tail)-2048:]
+	}
 	for _, e := range ends {
 		if bytes.Contains(tail, e) {
 			return true

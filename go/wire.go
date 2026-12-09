@@ -87,7 +87,11 @@ func (w *wire) run() {
 	backoff := time.Duration(0)
 	failures := 0
 	for range w.wake {
-		time.Sleep(max(idle, backoff))
+		wait := idle
+		if backoff > wait {
+			wait = backoff
+		}
+		time.Sleep(wait)
 		for {
 			batch := w.next()
 			if batch == nil {
@@ -102,7 +106,10 @@ func (w *wire) run() {
 					w.mu.Lock()
 					w.queue = append(batch, w.queue...)
 					w.mu.Unlock()
-					backoff = min(mostBackoff, time.Duration(1<<failures)*time.Second)
+					backoff = time.Duration(1<<failures) * time.Second
+					if backoff > mostBackoff {
+						backoff = mostBackoff
+					}
 					w.signal()
 					goto wait
 				}
@@ -135,7 +142,10 @@ func (w *wire) signal() {
 func (w *wire) next() []*turn {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	n := min(batchTurns, len(w.queue))
+	n := len(w.queue)
+	if n > batchTurns {
+		n = batchTurns
+	}
 	if n == 0 {
 		return nil
 	}

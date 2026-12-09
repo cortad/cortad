@@ -28,7 +28,9 @@ func reset() {
 	refused.Store(false)
 	lookAt.Store(0)
 	warned.Range(func(k, _ any) bool { warned.Delete(k); return true })
-	byRequest.Range(func(k, _ any) bool { byRequest.Delete(k); return true })
+	byRequestMu.Lock()
+	byRequest = map[<-chan struct{}]*turn{}
+	byRequestMu.Unlock()
 	outboundOff.Store(false)
 	serverOff.Store(false)
 }

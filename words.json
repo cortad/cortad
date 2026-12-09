@@ -142,7 +142,8 @@
     "installLater": "{dir}: cortad is named in {installLater}; it installs with the service's next install.",
     "created": "{dir}: wrote {entry}, found from {how}:",
     "moreLines": "and {n} more lines: the framework's own default for this file",
-    "goClients": "These Go clients make their own HTTP client, so each takes cortad.Client():"
+    "goClients": "These Go clients make their own HTTP client, so each takes cortad.Client():",
+    "goRaised": "go get moved go.mod's go line in {dir} from {from} to {to}: a build on an older Go image, such as a Dockerfile's golang base, needs {to} or newer."
   },
   "remove": {
     "edited": "Took the register line out of {files}.",

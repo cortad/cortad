@@ -58,5 +58,5 @@ same work done without Cortad:
 | An outbound request kept as a step of a turn | 66 ns |
 | A model call, keeping its request and response | 0.8 us |
 
-Tested on Go 1.22 and the current release under the race detector, with openai-go, go-openai, the
+Tested on Go 1.19 and the current release under the race detector, with openai-go, go-openai, the
 Anthropic SDK, genai and langchaingo, whole and streamed, over HTTP/1.1 and HTTP/2.

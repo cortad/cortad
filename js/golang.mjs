@@ -108,10 +108,14 @@ export function addToGo(root, dir) {
   const main = goMainOf(dir);
   if (!main) throw new Stop("noEntry", { dir: shown(root, dir) });
   const done = { dir: shown(root, dir), entry: join(shown(root, dir), main.path).replace(/^\.\//, ""), how: "the main that starts the server", go: true };
+  const goLine = () => /^go\s+(\S+)/m.exec(readFileSync(join(dir, "go.mod"), "utf8"))?.[1];
+  const before = goLine();
   done.installed = install(dir);
-  const after = withGoLine(main.text);
-  if (after !== null) {
-    writeFileSync(join(dir, main.path), after);
+  const after = goLine();
+  if (before && after && before !== after) done.goRaised = { dir: done.dir, from: before, to: after };
+  const edited = withGoLine(main.text);
+  if (edited !== null) {
+    writeFileSync(join(dir, main.path), edited);
     spawnSync("gofmt", ["-w", main.path], { cwd: dir, timeout: 30_000 });
     Object.assign(done, { edited: true, added: [GO_IMPORT] });
   }

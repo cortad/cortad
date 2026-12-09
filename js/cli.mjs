@@ -92,6 +92,7 @@ function runAdd(root, args) {
     if (d.next && d.major && d.major < 15) out(say(W.nextOld, d));
     if (d.edge) out(say(W.edge, d));
     if (d.env) out(say(W.env, d));
+    if (d.goRaised) out(say(W.goRaised, d.goRaised));
     if (d.clients?.length) { out(W.goClients); for (const c of d.clients.slice(0, 8)) out(`  ${join(d.dir, c.path).replace(/^\.\//, "")}:${c.line}  ${c.what}: ${c.fix}`); }
   }
   out();

@@ -270,7 +270,12 @@ func (t *turn) release() {
 
 type turnKey struct{}
 
-var byRequest sync.Map // a request's Done channel -> the turn opened for it without Handler
+// The turn opened for each server request a model call came from without Handler, by the request's
+// Done channel; a goroutine waits on that channel and closes the request's last turn when it ends.
+var (
+	byRequestMu sync.Mutex
+	byRequest   = map[<-chan struct{}]*turn{}
+)
 
 // turnIn is the turn a context belongs to: the one Handler opened, else one opened for the server
 // request the context came from. A model call outside any request is a turn of its own.
@@ -292,30 +297,28 @@ func turnIn(ctx context.Context) *turn {
 	if done == nil {
 		return nil
 	}
-	for {
-		v, ok := byRequest.Load(done)
-		if !ok {
-			t := newTurn()
-			if _, loaded := byRequest.LoadOrStore(done, t); loaded {
-				continue
-			}
-			context.AfterFunc(req, func() {
-				if v, ok := byRequest.LoadAndDelete(done); ok {
-					v.(*turn).close()
-				}
-			})
-			return t
-		}
-		t := v.(*turn)
-		if t.live() != nil {
-			return t
-		}
-		next := newTurn()
-		if byRequest.CompareAndSwap(done, t, next) {
-			t.close()
-			return next
-		}
+	byRequestMu.Lock()
+	t, seen := byRequest[done]
+	if seen && t.live() != nil {
+		byRequestMu.Unlock()
+		return t
 	}
+	next := newTurn()
+	byRequest[done] = next
+	byRequestMu.Unlock()
+	if seen {
+		t.close()
+	} else {
+		go func() {
+			<-done
+			byRequestMu.Lock()
+			last := byRequest[done]
+			delete(byRequest, done)
+			byRequestMu.Unlock()
+			last.close()
+		}()
+	}
+	return next
 }
 
 func turnFor(ctx context.Context, model bool) *turn {

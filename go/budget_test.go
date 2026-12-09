@@ -32,11 +32,14 @@ func TestOverheadBudgets(t *testing.T) {
 	best := func(f func(*testing.B)) float64 {
 		return float64(testing.Benchmark(f).NsPerOp())
 	}
-	scale := max(1, best(BenchmarkOutboundBare)/referenceBareNs)
+	scale := best(BenchmarkOutboundBare) / referenceBareNs
+	if scale < 1 {
+		scale = 1
+	}
 	for _, c := range cases {
 		with, bare := best(c.with), best(c.bare)
 		for i := 0; i < 2; i++ {
-			with, bare = min(with, best(c.with)), min(bare, best(c.bare))
+			with, bare = lower(with, best(c.with)), lower(bare, best(c.bare))
 		}
 		added, budget := with-bare, c.budgetNs*scale
 		t.Logf("%s: %.0f ns added (%.0f with, %.0f bare), budget %.0f ns on this machine", c.name, added, with, bare, budget)
@@ -44,4 +47,11 @@ func TestOverheadBudgets(t *testing.T) {
 			t.Errorf("%s adds %.0f ns, over its %.0f ns budget", c.name, added, budget)
 		}
 	}
+}
+
+func lower(a, b float64) float64 {
+	if b < a {
+		return b
+	}
+	return a
 }
