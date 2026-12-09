@@ -15,8 +15,9 @@ public sealed class BudgetFactAttribute : FactAttribute
 }
 
 /// <summary>
-/// Holds Cortad's cost on the app's path to its budget, measured against the same work done bare, so
-/// a slower machine moves both sides. Twice: Cortad's own work with nothing else in the way, and the
+/// Holds Cortad's cost on the app's path to its budget, measured against the same work done bare. The
+/// budgets are set on the machine the README measures (an Apple M4 Pro); a slower one, such as a CI
+/// runner, scales them by how much slower it does the same bare work, as the Go and npm benchmarks do. Twice: Cortad's own work with nothing else in the way, and the
 /// whole round trip through a real server and a real connection, which has the framework's cost of
 /// writing events and the noise of loopback.
 /// </summary>
@@ -27,6 +28,10 @@ public class Budgets(ITestOutputHelper output) : RuntimeTest
     {
         var inline = new Inline();
         var step = new Turn();
+        // The bare outbound request and the bare round trip on the machine the budgets were set on.
+        const double ReferenceBareNs = 458, ReferenceTripNs = 38626;
+        var scale = Math.Max(1, Inline.Cost(inline.OutsideATurn()).Bare / ReferenceBareNs);
+        output.WriteLine($"Budgets scaled by {scale:F2} on this machine.");
         var own = new (string Name, (Action With, Action Bare) Path, double BudgetNs)[]
         {
             ("incoming request without a model call", inline.Incoming(), 3000),
@@ -36,12 +41,12 @@ public class Budgets(ITestOutputHelper output) : RuntimeTest
         };
         var over = new List<string>();
         output.WriteLine("Cortad's own work:");
-        foreach (var (name, path, budget) in own) Measure(name, path, budget, over);
+        foreach (var (name, path, budget) in own) Measure(name, path, budget * scale, over);
 
         // Off, so the turn it ends is given back and no thread sends it.
         Environment.SetEnvironmentVariable("CORTAD_API_KEY", null);
         Runtime.Reset();
-        Measure("end of a request that called a model", inline.EndOfARequestThatCalledAModel(), 5000, over);
+        Measure("end of a request that called a model", inline.EndOfARequestThatCalledAModel(), 5000 * scale, over);
         Environment.SetEnvironmentVariable("CORTAD_API_KEY", Sink.Key);
         Runtime.Reset();
 
@@ -54,12 +59,13 @@ public class Budgets(ITestOutputHelper output) : RuntimeTest
             ("outbound request kept as a step", () => rig.OutboundAsAStep(wholeStep), 6000),
             ("model call on the app's path", rig.ModelCall, 12000),
         };
-        output.WriteLine("Round trip through a real server and connection:");
+        var tripScale = Math.Max(1, Rig.Cost(rig.Incoming).Bare / ReferenceTripNs);
+        output.WriteLine($"Round trip through a real server and connection, budgets scaled by {tripScale:F2}:");
         foreach (var (name, path, budget) in whole)
         {
             var (added, with, bare) = Rig.Cost(path);
             output.WriteLine($"  {name}: {added:F0} ns added ({with:F0} with, {bare:F0} bare)");
-            if (added > budget) over.Add($"round trip, {name} adds {added:F0} ns, over its {budget:F0} ns budget");
+            if (added > budget * tripScale) over.Add($"round trip, {name} adds {added:F0} ns, over its {budget * tripScale:F0} ns budget");
         }
         Assert.Empty(over);
     }

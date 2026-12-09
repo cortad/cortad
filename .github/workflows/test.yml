@@ -122,7 +122,8 @@ jobs:
         working-directory: go/sdktest
 
   php:
-    runs-on: ubuntu-latest
+    # 26.04 has no php-fpm package for 8.6 yet; 24.04 has it from the same source setup-php uses.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
