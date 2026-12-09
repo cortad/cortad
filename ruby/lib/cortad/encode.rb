@@ -1,0 +1,108 @@
+require "digest"
+require "json"
+require "zlib"
+require_relative "mask"
+require_relative "text"
+require_relative "traits"
+
+module Cortad
+  # A finished turn as it crosses the wire: bodies decoded and masked, the person as the digest every
+  # Cortad runtime makes of them.
+  module Encode
+    MOST_INFLATED = 16 << 20
+    MOST_HOST = 255
+    MOST_PATH = 1024
+
+    module_function
+
+    # The turn is finished: nothing writes to it but a call that is still open, which locks its own bytes.
+    def raw(turn)
+      out = { id: turn.id }
+      person(turn, out)
+      conversation(turn, out)
+      out[:start] = turn.start
+      out[:end] = turn.end if turn.end.positive?
+      out[:status] = turn.status if turn.status.positive?
+      out[:aborted] = true if turn.aborted
+      out[:error] = problem(turn.failure) if turn.failure
+      out[:visit] = turn.visit if turn.visit
+      release = Cortad.wire&.release
+      out[:release] = Text.utf8(release) if release
+      delivered(turn, out)
+      turn.take_body
+      out[:calls] = turn.calls.map { call(_1) }
+      out[:steps] = turn.steps.map { step(_1) } unless turn.steps.empty?
+      out
+    end
+
+    def delivered(turn, out)
+      text = turn.take_delivered
+      return if text.empty?
+
+      type = turn.delivered_type.to_s
+      out[:delivered] = { type: Text.utf8(type), text: Mask.body(text, type) }
+    end
+
+    def person(turn, out)
+      return unless turn.user
+
+      out[:user] = Digest::SHA256.hexdigest("cortad:user:#{turn.user}")
+      out[:user_source] = turn.user_source
+      traits = Traits.for(turn.user)
+      out[:properties] = traits.transform_values { Mask.masked(_1, "") } if traits
+    end
+
+    def conversation(turn, out)
+      return unless turn.conversation
+
+      out[:conversation] = Text.utf8(turn.conversation)
+      out[:conversation_source] = turn.conversation_source
+    end
+
+    def call(call)
+      sent, got = call.take
+      out = { host: Mask.bounded(call.host, MOST_HOST), path: Mask.bounded(call.path, MOST_PATH), status: call.status }
+      out[:type] = Text.utf8(call.type) unless call.type.empty?
+      out[:sent] = Mask.body(sent, "application/json")
+      out[:got] = Mask.body(decoded(got, call.encoding), call.type)
+      out[:start] = call.start
+      out[:first] = call.first if call.first.positive?
+      out[:end] = call.end if call.end.positive?
+      out[:error] = problem(call.failure) if call.failure
+      out
+    end
+
+    def step(step)
+      step.merge(host: Mask.bounded(step[:host], MOST_HOST), path: Mask.bounded(step[:path], MOST_PATH))
+    end
+
+    def problem(failure)
+      { name: Text.utf8(failure[:name].to_s), message: Mask.scrub(failure[:message].to_s) }
+    end
+
+    # A body the app received compressed, decompressed within the limit; one in an encoding the standard
+    # library cannot read goes as nothing.
+    def decoded(bytes, encoding)
+      case encoding.strip.downcase
+      when "", "identity" then bytes
+      when "gzip", "x-gzip" then inflate(bytes, Zlib::MAX_WBITS + 16) || ""
+      when "deflate" then inflate(bytes, Zlib::MAX_WBITS) || inflate(bytes, -Zlib::MAX_WBITS) || ""
+      else ""
+      end
+    end
+
+    def inflate(bytes, window)
+      out = String.new(encoding: Encoding::BINARY)
+      stream = Zlib::Inflate.new(window)
+      stream.inflate(bytes) do |chunk|
+        out << chunk
+        break if out.bytesize >= MOST_INFLATED
+      end
+      out
+    rescue Zlib::Error
+      out.empty? ? nil : out
+    ensure
+      stream&.close
+    end
+  end
+end

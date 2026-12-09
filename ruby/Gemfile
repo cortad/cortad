@@ -1,0 +1,34 @@
+source "https://rubygems.org"
+
+gemspec
+
+group :test do
+  gem "minitest"
+  gem "rack"
+  gem "rackup"
+  gem "rake"
+  gem "webrick"
+end
+
+# The official OpenAI gem and the gems under RubyLLM need Ruby 3.3, so the SDK tests run there and above.
+if RUBY_VERSION >= "3.3"
+  group :sinatra do
+    gem "sinatra"
+  end
+
+  group :ruby_openai do
+    gem "ruby-openai"
+  end
+
+  group :openai do
+    gem "openai"
+  end
+
+  group :anthropic do
+    gem "anthropic"
+  end
+
+  group :ruby_llm do
+    gem "ruby_llm"
+  end
+end

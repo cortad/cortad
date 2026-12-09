@@ -1,0 +1,5 @@
+vendor/
+.bundle/
+*.gem
+Gemfile.lock
+test/rails/.bundle/

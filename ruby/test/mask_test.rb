@@ -1,0 +1,111 @@
+require "open3"
+require_relative "test_helper"
+
+class MaskTest < Minitest::Test
+  CASES = {
+    "mail ana@example.com now" => "mail [redacted:email] now",
+    "card 4111 1111 1111 1111 ok" => "card [redacted:card] ok",
+    "order 1234 5678 9012 3456 ok" => "order 1234 5678 9012 3456 ok",
+    "key sk-proj-abcdefghijklmnop1234" => "key [redacted:apikey]",
+    "Authorization: Bearer abc.def.ghijk" => "Authorization: [redacted:auth]",
+    "ssn 123-45-6789" => "ssn [redacted:ssn]",
+    "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after" => "[redacted:key] after",
+    "postgres://admin:hunter22@db.local/app" => "[redacted:url-cred]db.local/app",
+    "caféAKIAIOSFODNN7EXAMPLE" => "café[redacted:aws]"
+  }.freeze
+
+  def test_words_are_masked
+    CASES.each { |input, want| assert_equal want, Cortad::Mask.scrub(input), input }
+  end
+
+  def test_json_is_masked_value_by_value_and_its_names_are_kept
+    body = Cortad::Mask.body('{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,' \
+                             '"messages":[{"role":"user","content":"ana@example.com"}]}', "application/json")
+    [%("id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"), %("seed":4111111111111111), %("content":"[redacted:email]"),
+     %("role":"user")].each { |want| assert_includes body, want }
+  end
+
+  def test_an_event_stream_is_masked_line_by_line
+    stream = Cortad::Mask.body("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n", "text/event-stream")
+    assert_equal "event: delta\ndata: {\"text\":\"[redacted:email]\"}\n\ndata: [DONE]\n\n", stream
+  end
+
+  def test_ndjson_is_masked_line_by_line
+    lines = Cortad::Mask.body(%({"a":"ana@example.com"}\n{"b":"ssn 123-45-6789"}\n), "application/x-ndjson")
+    assert_equal %({"a":"[redacted:email]"}\n{"b":"ssn [redacted:ssn]"}\n), lines
+  end
+
+  def test_bytes_that_are_not_text_still_leave_as_text
+    assert_equal "caf� [redacted:email]", Cortad::Mask.scrub("caf\xE9 ana@example.com".b)
+  end
+
+  # The patterns are the ones js/pii.mjs holds, in its order, as written there.
+  def test_the_patterns_are_the_npm_packages_own
+    script = "import { PII } from '#{File.expand_path('../../js/pii.mjs', __dir__)}'; console.log(JSON.stringify(PII))"
+    out, status = Open3.capture2("node", "--input-type=module", "-e", script)
+    assert_predicate status, :success?
+    assert_equal JSON.parse(out), Cortad::Mask::PII
+  end
+
+  def test_a_number_leaves_as_it_was_written_and_one_json_cannot_hold_does_not_drop_the_body
+    json = '{"logprob":1e999,"a":1.50,"b":1E3,"big":12345678901234567890123,"text":"ana@example.com"}'
+    assert_equal '{"logprob":1e999,"a":1.50,"b":1E3,"big":12345678901234567890123,"text":"[redacted:email]"}',
+                 Cortad::Mask.body(json, "application/json")
+  end
+
+  def test_a_private_key_block_is_masked_only_when_it_closes_within_its_window
+    block = ->(size) { "-----BEGIN PRIVATE KEY-----#{'A' * size}-----END PRIVATE KEY-----" }
+    assert_equal "[redacted:key]", Cortad::Mask.scrub(block.call(8192))
+    refute_includes Cortad::Mask.scrub(block.call(8193)), "[redacted:key]"
+    assert_equal "a [redacted:key] b [redacted:key] c", Cortad::Mask.scrub("a #{block.call(5)} b #{block.call(7)} c")
+    late = "-----BEGIN PRIVATE KEY-----#{' ' * 9000}-----BEGIN RSA PRIVATE KEY-----ab-----END RSA PRIVATE KEY-----"
+    assert_equal "-----BEGIN PRIVATE KEY-----#{' ' * 9000}[redacted:key]", Cortad::Mask.scrub(late)
+  end
+
+  def test_text_made_of_key_markers_costs_no_more_than_other_text
+    plain = "lorem ipsum dolor " * 14_000
+    markers = "-----BEGIN PRIVATE KEY-----" * 9_300
+    time = lambda do |text|
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      Cortad::Mask.scrub(text)
+      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    end
+    time.call(plain)
+    assert_operator time.call(markers), :<=, time.call(plain) * 4 + 0.05
+  end
+
+  SPACE_CODES = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, *0x2000..0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff].freeze
+
+  # The npm package's own scrub, run on the same strings.
+  def scrubbed_by_js(strings)
+    script = "import { scrub } from '#{File.expand_path('../../js/pii.mjs', __dir__)}';" \
+             "const all = JSON.parse(await new Response(process.stdin).text()); console.log(JSON.stringify(all.map(scrub)))"
+    out, status = Open3.capture2("node", "--input-type=module", "-e", script, stdin_data: JSON.generate(strings))
+    assert_predicate status, :success?
+    JSON.parse(out)
+  end
+
+  def test_masking_agrees_with_the_npm_package_on_every_kind_of_space
+    cases = SPACE_CODES.map { [_1].pack("U") }.flat_map do |space|
+      ["Bearer#{space}abcdefghijklmnop", "bearer#{space}#{space}abcdefghijklmnop.x", "http://u:p#{space}w@h/x", "http://user#{space}x:pw@h/x",
+       "http://u#{space}:pw@h/x", "https://a:b@h/ and Bearer#{space}tok-0123456789abcdef", "call#{space}415#{space}555#{space}0100"]
+    end
+    js = scrubbed_by_js(cases)
+    cases.each_with_index { |text, i| assert_equal js[i], Cortad::Mask.scrub(text), text.inspect }
+  end
+
+  # A key block is found first, so where one overlaps a longer match (a token run running into its marker)
+  # the block is masked whole and the npm package's output keeps a fragment of it: two sets of parts.
+  RANDOM_PARTS = [
+    ["Bearer ", "\u00a0", " ", "\u2003", "\n", "ana@example.com", "4111 1111 1111 1111", "123-45-6789", "http://u:p@h/",
+     "sk-abcdefghijklmnopqrstuv", "10.0.0.1", "x", "a" * 40, "eyJhbGciOiJI.eyJzdWIiOiIx.abcdefgh12"],
+    ["-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY----- ", "-----BEGIN RSA PRIVATE KEY-----", " ", "ab", "\n", "ana@example.com ", "\u00a0"]
+  ].freeze
+
+  def test_masking_agrees_with_the_npm_package_on_random_text
+    random = Random.new(11)
+    cases = RANDOM_PARTS.flat_map { |parts| Array.new(1500) { Array.new(random.rand(1..9)) { parts[random.rand(parts.size)] }.join } }
+    js = scrubbed_by_js(cases)
+    cases.each_with_index { |text, i| assert_equal js[i], Cortad::Mask.scrub(text), text.inspect }
+  end
+end

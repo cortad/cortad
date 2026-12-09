@@ -173,3 +173,62 @@ jobs:
       - name: OpenAI, Microsoft.Extensions.AI and Anthropic, read as the API reads them
         run: dotnet test test/Cortad.SdkTests -c Release
         working-directory: dotnet
+
+  ruby:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.2", "3.3", "4.0"]
+    defaults:
+      run:
+        working-directory: ruby
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: false
+      - name: Gems the tests run against
+        run: |
+          bundle config set --local path vendor/bundle
+          bundle install
+      - name: Capture, masking, hostile input and overhead against its budget (CI is set, so the budget test runs)
+        run: bundle exec rake test
+      - name: The real SDKs and Rails, against the stand-in the API's reader stands behind; the official gems need 3.3
+        if: matrix.ruby != '3.2'
+        run: |
+          BUNDLE_PATH="$PWD/vendor/bundle" BUNDLE_GEMFILE="$PWD/test/rails/Gemfile" bundle install
+          bundle exec rake sdk
+
+  java:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["17", "26"]
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Capture, masking, hostile input and the classpath of a plain Spring app
+        run: mvn --batch-mode --no-transfer-progress -pl cortad test
+      - name: Overhead against its budgets
+        run: mvn --batch-mode --no-transfer-progress -pl cortad test -Dtest=BudgetTest -Dcortad.budgets=1
+      - name: Spring Boot 4, Spring AI 2, LangChain4j and openai-java, read as the API reads them
+        run: mvn --batch-mode --no-transfer-progress -pl sdktest -am test -Dtest='*SdkTest' -Dsurefire.failIfNoSpecifiedTests=false
+      - name: Spring Boot 3, Spring AI 1, LangChain4j and openai-java, read as the API reads them
+        run: mvn --batch-mode --no-transfer-progress -pl sdktest -am test -Pboot3 -Dtest='*SdkTest' -Dsurefire.failIfNoSpecifiedTests=false

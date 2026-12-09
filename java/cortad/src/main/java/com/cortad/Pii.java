@@ -1,0 +1,81 @@
+package com.cortad;
+
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Secrets and personal identifiers: the list js/pii.mjs holds, in its order, in one pattern so each
+ * text is read once. Java's regular expressions have the lookbehind two of them use, so they are
+ * ported as written. The one difference is the word edge: JDK 17 to 18 treat accented letters as
+ * word characters in a boundary and JavaScript never does, so the edge is spelled out in ASCII.
+ */
+final class Pii {
+    record Kind(String label, String pattern) {}
+
+    private static final String WORD_EDGE = "(?:(?<=\\w)(?!\\w)|(?<!\\w)(?=\\w))";
+    /** JavaScript's {@code \s}, which Java's is not: Unicode spaces count, as in js/pii.mjs. */
+    private static final String SPACE =
+            "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
+
+    static final List<Kind> KINDS = List.of(
+            new Kind("key", "-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\\s\\S]{0,8192}?-----END [A-Z ]{0,40}PRIVATE KEY-----"),
+            new Kind("jwt", "\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"),
+            new Kind("aws", "\\b(?:AKIA|ASIA|AIDA|AROA|AGPA)[0-9A-Z]{16}\\b"),
+            new Kind("github", "\\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\\b"),
+            new Kind("slack", "\\bxox[abposr]-[A-Za-z0-9-]{10,}"),
+            new Kind("gcp", "\\bAIza[0-9A-Za-z_-]{35}\\b"),
+            new Kind("apikey", "\\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}"),
+            new Kind("auth", "\\b[Bb][Ee][Aa][Rr][Ee][Rr][" + SPACE + "]+[A-Za-z0-9._~+/=-]{12,}"),
+            new Kind("url-cred", "(?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}://[^" + SPACE + "/@:]{1,256}:[^" + SPACE + "/@]{1,256}@"),
+            new Kind("email", "(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\\.[A-Za-z0-9-]{1,63})*\\.[A-Za-z]{2,24}\\b"),
+            new Kind("ssn", "\\b\\d{3}-\\d{2}-\\d{4}\\b"),
+            new Kind("card", "\\b\\d(?:[ -]?\\d){12,18}\\b"),
+            new Kind("iban", "\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b"),
+            new Kind("phone", "\\+\\d[\\d ()-]{6,}\\d|\\b\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4}\\b"),
+            new Kind("ip", "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b"),
+            new Kind("token", "[A-Za-z0-9_-]{32,}"));
+
+    private static final Pattern ANY = Pattern.compile(String.join("|",
+            KINDS.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
+
+    private Pii() {}
+
+    static Matcher matcher(CharSequence text) {
+        return ANY.matcher(text);
+    }
+
+    /** The label of the pattern that matched, or null. */
+    static String label(Matcher m) {
+        for (int i = 0; i < KINDS.size(); i++) {
+            if (m.start(i + 1) >= 0) {
+                return KINDS.get(i).label();
+            }
+        }
+        return null;
+    }
+
+    /** A card number is one only if its digits pass the Luhn check; an order number is left alone. */
+    static boolean luhn(String digits) {
+        int sum = 0;
+        boolean doubled = false;
+        int count = 0;
+        for (int i = digits.length() - 1; i >= 0; i--) {
+            char c = digits.charAt(i);
+            if (c < '0' || c > '9') {
+                continue;
+            }
+            int v = c - '0';
+            if (doubled) {
+                v *= 2;
+                if (v > 9) {
+                    v -= 9;
+                }
+            }
+            sum += v;
+            doubled = !doubled;
+            count++;
+        }
+        return count >= 13 && sum % 10 == 0;
+    }
+}

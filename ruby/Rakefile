@@ -1,0 +1,28 @@
+require "rake/testtask"
+require "rbconfig"
+
+Rake::TestTask.new(:test) do |task|
+  task.libs << "test"
+  task.test_files = FileList["test/*_test.rb"]
+end
+
+SDK_TESTS = FileList["test/sdk/*_test.rb"] + ["test/rails/rails_test.rb"]
+
+# Each SDK runs alone, set up with only its own gems: the two OpenAI gems share a require name.
+desc "Each SDK, served through Rack, Sinatra and Rails, read as the API reads them"
+task :sdk do
+  env = { "BUNDLE_PATH" => File.expand_path("vendor/bundle", __dir__) }
+  Bundler.with_unbundled_env { SDK_TESTS.each { |file| sh(env, RbConfig.ruby, file) } }
+end
+
+desc "What Cortad adds to each path of an app"
+task :bench do
+  ruby "bench/bench.rb"
+end
+
+desc "What Cortad adds to each path of an app, against its budget"
+task :budget do
+  sh({ "CORTAD_BUDGETS" => "1" }, RbConfig.ruby, "test/budget_test.rb")
+end
+
+task default: %i[test sdk]

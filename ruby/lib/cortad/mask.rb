@@ -1,0 +1,166 @@
+require "json"
+require_relative "text"
+
+module Cortad
+  # Secrets and personal identifiers, masked in every word a turn carries before it leaves the app:
+  # the list js/pii.mjs holds, in its order, each pattern as written there.
+  module Mask
+    PII = [
+      ["key", '-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]{0,8192}?-----END [A-Z ]{0,40}PRIVATE KEY-----'],
+      ["jwt", '\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}'],
+      ["aws", '\b(?:AKIA|ASIA|AIDA|AROA|AGPA)[0-9A-Z]{16}\b'],
+      ["github", '\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\b'],
+      ["slack", '\bxox[abposr]-[A-Za-z0-9-]{10,}'],
+      ["gcp", '\bAIza[0-9A-Za-z_-]{35}\b'],
+      ["apikey", '\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}'],
+      ["auth", '\b[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{12,}'],
+      ["url-cred", '(?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}://[^\s/@:]{1,256}:[^\s/@]{1,256}@'],
+      ["email", '(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}\b'],
+      ["ssn", '\b\d{3}-\d{2}-\d{4}\b'],
+      ["card", '\b\d(?:[ -]?\d){12,18}\b'],
+      ["iban", '\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b'],
+      ["phone", '\+\d[\d ()-]{6,}\d|\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b'],
+      ["ip", '\b\d{1,3}(?:\.\d{1,3}){3}\b'],
+      ["token", "[A-Za-z0-9_-]{32,}"]
+    ].freeze
+
+    LABELS = PII.map(&:first).freeze
+
+    # JavaScript's \s also matches these; Ruby's, under (?a), is ASCII only.
+    SPACES = '\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+
+    # Private key blocks are found by a linear scan (private_keys): the expression for them tries the whole
+    # of its 8 KiB window from every marker, and text made of markers costs fifteen times as much as any other.
+    # Their place in the alternation stays, matching nothing, so each group keeps its label's index.
+    HEAD = /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----/
+    TAIL = /-----END [A-Z ]{0,40}PRIVATE KEY-----/
+    MOST_KEY = 8192
+    MOST_ADDRESS = 4096
+
+    # (?a) gives \b the boundaries JavaScript and Go give it: ASCII word characters only.
+    def self.alternative(label, pattern)
+      return "(?!)" if label == "key"
+
+      pattern.gsub('\s+', "[\\s#{SPACES}]+").gsub('[^\s', "[^\\s#{SPACES}")
+    end
+
+    ANY = Regexp.new("(?a)#{PII.map { |label, pattern| "(#{alternative(label, pattern)})" }.join("|")}")
+
+    # Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs).
+    KEEP = %w[id conversation user model provider host role type finish method kind name tool_call_id
+              tool_use_id call_id toolUseId object finish_reason stop_reason finishReason event index item_id
+              response_id previous_response_id responseId modelVersion status system_fingerprint].to_h { [_1, true] }.freeze
+
+    module_function
+
+    # One string of words, masked.
+    def scrub(text)
+      text = Text.utf8(text)
+      return text if text.length < 7
+
+      private_keys(text).gsub(ANY) do |match|
+        groups = Regexp.last_match
+        label = LABELS[(1..LABELS.length).find { |i| groups[i] } - 1]
+        label == "card" && !luhn?(match) ? match : "[redacted:#{label}]"
+      end
+    end
+
+    # Every private key block of up to MOST_KEY characters, masked.
+    def private_keys(text)
+      return text unless text.include?("-----BEGIN ")
+
+      out = +""
+      from = 0
+      stop = nil
+      while (head = HEAD.match(text, from))
+        stop = TAIL.match(text, head.end(0)) unless stop && stop.begin(0) >= head.end(0)
+        break unless stop
+
+        if stop.begin(0) - head.end(0) <= MOST_KEY
+          out << text[from...head.begin(0)] << "[redacted:key]"
+          from = stop.end(0)
+        else
+          out << text[from...head.end(0)]
+          from = head.end(0)
+        end
+      end
+      out << text[from..]
+    end
+
+    def luhn?(digits)
+      sum = 0
+      double = false
+      digits.each_char.reverse_each do |char|
+        next unless char.between?("0", "9")
+
+        value = char.to_i
+        if double
+          value *= 2
+          value -= 9 if value > 9
+        end
+        sum += value
+        double = !double
+      end
+      (sum % 10).zero?
+    end
+
+    # A body as it crossed the network: JSON value by value, each event of a stream or line of NDJSON
+    # the same way, anything else as words.
+    def body(bytes, type)
+      return "" if bytes.empty?
+
+      text = Text.utf8(bytes)
+      trimmed = text.strip
+      json = (json(trimmed) if trimmed.start_with?("{", "["))
+      return json if json
+
+      lines = trimmed.start_with?("data:", "event:", "{") || type.include?("event-stream") || type.include?("ndjson")
+      lines ? text.split("\n", -1).map { line(_1) }.join("\n") : scrub(text)
+    end
+
+    def line(line)
+      payload = line
+      prefix = ""
+      if line.start_with?("data:")
+        prefix = "data:"
+        payload = line[5..]
+        if payload.start_with?(" ")
+          prefix = "data: "
+          payload = payload[1..]
+        end
+      elsif line.empty? || line.start_with?("event:", "id:", ":")
+        return line
+      end
+      trimmed = payload.chomp("\r")
+      json = json(trimmed)
+      json ? "#{prefix}#{json}#{payload[trimmed.length..]}" : prefix + scrub(payload)
+    end
+
+    # A decimal number as it was written, so it leaves as it came: 1.50 stays 1.50 and 1e999 is not infinity.
+    Number = Struct.new(:text) do
+      def to_json(*) = text
+    end
+
+    # JSON masked value by value, or nil when the text is not JSON.
+    def json(text)
+      JSON.generate(masked(JSON.parse(text, decimal_class: Number), ""))
+    rescue JSON::ParserError, JSON::NestingError, JSON::GeneratorError
+      nil
+    end
+
+    # A short text a turn carries (a host, a path): masked, then cut to most characters. A secret is masked
+    # before the cut so that no half of one is left, and at most MOST_ADDRESS characters are ever read.
+    def bounded(text, most)
+      scrub(Text.utf8(text)[0, MOST_ADDRESS])[0, most]
+    end
+
+    def masked(value, key)
+      case value
+      when String then KEEP[key] ? Text.utf8(value) : scrub(value)
+      when Hash then value.to_h { |k, v| [k, masked(v, k)] }
+      when Array then value.map { masked(_1, "") }
+      else value
+      end
+    end
+  end
+end
