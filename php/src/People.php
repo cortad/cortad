@@ -5,34 +5,38 @@ declare(strict_types=1);
 namespace Cortad;
 
 /**
- * What Identify said of each person, laid on their later turns.
- * ponytail: the people identified last, up to Limits::PEOPLE; past that the table starts again.
+ * What Identify said of each person, laid on their later turns, each call's traits over the ones before.
+ * ponytail: at least the Limits::PEOPLE people identified last, in two generations, as the npm package
+ * keeps them: a person identified joins the young one, and when it fills the old one is dropped whole.
  *
  * @internal
  */
 final class People
 {
     /** @var array<string, array<string, mixed>> */
-    private static array $traits = [];
+    private static array $young = [];
+    /** @var array<string, array<string, mixed>> */
+    private static array $old = [];
 
     /** @param array<string, mixed> $traits */
     public static function keep(string $user, array $traits): void
     {
-        if (count(self::$traits) >= Limits::PEOPLE) {
-            self::$traits = [];
+        self::$young[$user] = self::plain($traits) + (self::traitsOf($user) ?? []);
+        if (count(self::$young) >= Limits::PEOPLE) {
+            [self::$old, self::$young] = [self::$young, []];
         }
-        self::$traits[$user] = self::plain($traits);
     }
 
     /** @return array<string, mixed>|null */
     public static function traitsOf(string $user): ?array
     {
-        return self::$traits[$user] ?? null;
+        return self::$young[$user] ?? self::$old[$user] ?? null;
     }
 
     public static function reset(): void
     {
-        self::$traits = [];
+        self::$young = [];
+        self::$old = [];
     }
 
     /**

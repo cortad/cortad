@@ -7,13 +7,24 @@ public class TraitsTests
     public TraitsTests() => Traits.Reset();
 
     [Fact]
-    public void ANewPersonPastTheLimitPushesOutOnlyTheOldest()
+    public void TheTenThousandPeopleIdentifiedLastAreKeptHoweverManyCame()
     {
-        for (var i = 0; i < 10_001; i++) Traits.Keep("user-" + i, Plan("pro"));
+        Traits.Keep("first", Plan("old"));
+        for (var i = 0; i < 25_000; i++) Traits.Keep("user-" + i, Plan("pro"));
 
-        Assert.Null(Traits.For("user-0"));
-        Assert.NotNull(Traits.For("user-1"));
-        Assert.NotNull(Traits.For("user-10000"));
+        Assert.NotNull(Traits.For("user-24999"));
+        Assert.NotNull(Traits.For("user-15000"));
+        Assert.Null(Traits.For("first"));
+    }
+
+    [Fact]
+    public void EachCallsTraitsAreLaidOverTheOnesBefore()
+    {
+        Traits.Keep("ana", Plan("pro"));
+        Traits.Keep("ana", new Dictionary<string, object?> { ["region"] = "eu" });
+
+        Assert.Equal("pro", Traits.For("ana")!["plan"]);
+        Assert.Equal("eu", Traits.For("ana")!["region"]);
     }
 
     [Fact]

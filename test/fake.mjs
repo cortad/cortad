@@ -34,7 +34,7 @@ function openaiChat(body, res) {
   const message = wantsTool
     ? { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "lookup_policy", arguments: '{"id":"P-7"}' } }] }
     : { role: "assistant", content: "Your claim is open." };
-  const usage = { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17, prompt_tokens_details: { cached_tokens: 4 }, completion_tokens_details: { reasoning_tokens: 0 } };
+  const usage = { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17, prompt_tokens_details: { cached_tokens: 4, audio_tokens: 0 }, completion_tokens_details: { reasoning_tokens: 0, audio_tokens: 0, accepted_prediction_tokens: 0, rejected_prediction_tokens: 0 } };
   const finish = wantsTool ? "tool_calls" : "stop";
   if (!body.stream) return send(res, 200, { id: "c1", object: "chat.completion", created: 1, model: "gpt-test", choices: [{ index: 0, message, finish_reason: finish }], usage });
   const base = { id: "c1", object: "chat.completion.chunk", created: 1, model: "gpt-test" };

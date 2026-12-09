@@ -27,11 +27,19 @@ final class Delivery
             return;
         }
         self::$turn = $turn;
-        $default = ob_list_handlers() === ['default output handler'];
+        $default = ob_list_handlers() === ['default output handler'] && self::iniBuffers();
         $chunk = $default ? (int) (ob_get_status()['chunk_size'] ?? 0) : 1;
         $written = $default ? (string) ob_get_clean() : '';
         ob_start([self::class, 'tap'], $chunk);
         echo $written;
+    }
+
+    /** Whether php.ini's output_buffering opened the request's first buffer; a buffer anyone else opened stays theirs. */
+    private static function iniBuffers(): bool
+    {
+        $setting = strtolower((string) ini_get('output_buffering'));
+
+        return $setting === 'on' || (int) $setting > 0;
     }
 
     /** Forgets the turn being copied, between tests; the output buffers are the caller's to close. */

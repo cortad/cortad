@@ -7,7 +7,8 @@ namespace Cortad\Tests\Support;
 /** What Cortad's API reads from a turn, checked as go/sdktest does: both calls, the model, the question and the answer. */
 trait ReadsTurns
 {
-    public const ASKED = 'Is my claim open?';
+    // A static property where a constant would do: traits hold constants only from PHP 8.2.
+    private static string $asked = 'Is my claim open?';
 
     /** @param list<array<string, mixed>> $turns as the API read them */
     private function assertRead(array $turns, string $model, string $conversation, string $user): void
@@ -20,7 +21,7 @@ trait ReadsTurns
             $this->assertStringContainsString('Your claim', json_encode($call['output']), "call {$i}");
             $this->assertNull($call['error'] ?? null, "call {$i}");
         }
-        $this->assertSame(self::ASKED, $turn['input']);
+        $this->assertSame(self::$asked, $turn['input']);
         $this->assertSame('Your claim is open.', $turn['output']);
         $this->assertSame($conversation, $turn['conversation']);
         $this->assertSame(hash('sha256', "cortad:user:{$user}"), $turn['user']);

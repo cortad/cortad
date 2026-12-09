@@ -19,7 +19,7 @@ final class ProvidersTest extends TestCase
     /** @return iterable<string, array{string, string, string, array<string, mixed>, array<string, mixed>}> */
     public static function providers(): iterable
     {
-        $ask = self::ASKED;
+        $ask = self::$asked;
         yield 'OpenAI Chat Completions' => ['/openai/v1/chat/completions', '/openai/v1/chat/completions', 'gpt-test', ['model' => 'gpt-test', 'messages' => [['role' => 'user', 'content' => $ask]]], ['stream' => true]];
         yield 'OpenAI Responses' => ['/openai/v1/responses', '/openai/v1/responses', 'gpt-test', ['model' => 'gpt-test', 'input' => $ask], ['stream' => true]];
         yield 'Anthropic Messages' => ['/anthropic/v1/messages', '/anthropic/v1/messages', 'claude-test', ['model' => 'claude-test', 'max_tokens' => 100, 'messages' => [['role' => 'user', 'content' => $ask]]], ['stream' => true]];

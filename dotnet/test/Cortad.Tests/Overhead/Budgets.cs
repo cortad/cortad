@@ -29,7 +29,7 @@ public class Budgets(ITestOutputHelper output) : RuntimeTest
         var inline = new Inline();
         var step = new Turn();
         // The bare outbound request and the bare round trip on the machine the budgets were set on.
-        const double ReferenceBareNs = 458, ReferenceTripNs = 38626;
+        const double ReferenceBareNs = 285, ReferenceTripNs = 31400;
         var scale = Math.Max(1, Inline.Cost(inline.OutsideATurn()).Bare / ReferenceBareNs);
         output.WriteLine($"Budgets scaled by {scale:F2} on this machine.");
         var own = new (string Name, (Action With, Action Bare) Path, double BudgetNs)[]
