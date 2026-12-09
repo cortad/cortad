@@ -1,0 +1,7 @@
+bin/
+obj/
+*.nupkg
+*.snupkg
+TestResults/
+.vs/
+.nuget/

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Cortad</RootNamespace>
+    <AssemblyName>Cortad</AssemblyName>
+    <PackageId>Cortad</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Cortad</Authors>
+    <Description>Sends each turn of an app's AI to Cortad Deming.</Description>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Compiled against only: an app that has no ASP.NET Core never loads the types used from it, and the package asks for no framework. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" PrivateAssets="all" />
+    <InternalsVisibleTo Include="Cortad.Tests" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

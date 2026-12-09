@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Cortad\Tests\Unit;
+
+use Cortad\Mask;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class MaskTest extends TestCase
+{
+    /** @return iterable<string, array{string, string}> */
+    public static function words(): iterable
+    {
+        yield 'email' => ['mail ana@example.com now', 'mail [redacted:email] now'];
+        yield 'a card that passes Luhn' => ['card 4111 1111 1111 1111 ok', 'card [redacted:card] ok'];
+        yield 'an order number that does not' => ['order 1234 5678 9012 3456 ok', 'order 1234 5678 9012 3456 ok'];
+        yield 'an api key' => ['key sk-proj-abcdefghijklmnop1234', 'key [redacted:apikey]'];
+        yield 'a bearer token' => ['Authorization: Bearer abc.def.ghijk', 'Authorization: [redacted:auth]'];
+        yield 'a social security number' => ['ssn 123-45-6789', 'ssn [redacted:ssn]'];
+        yield 'a private key' => ["-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after", '[redacted:key] after'];
+        yield 'a token in a url' => ['postgres://user:hunter2@db.local/app', '[redacted:url-cred]db.local/app'];
+        yield 'a json web token' => ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop', '[redacted:jwt]'];
+        yield 'an aws key' => ['AKIAIOSFODNN7EXAMPLE', '[redacted:aws]'];
+        yield 'a github token' => ['ghp_abcdefghijklmnopqrstuvwxyz0123', '[redacted:github]'];
+        yield 'an ip address' => ['from 192.168.10.4 today', 'from [redacted:ip] today'];
+        yield 'a phone number' => ['call +44 20 7946 0958 please', 'call [redacted:phone] please'];
+        yield 'an iban' => ['pay GB82WEST12345698765432 now', 'pay [redacted:iban] now'];
+        yield 'words that carry nothing' => ['Is my claim open?', 'Is my claim open?'];
+        yield 'a bearer token after a no-break space' => ["Bearer\u{A0}abcdefghijklmnop", '[redacted:auth]'];
+        yield 'a bearer token after an em space' => ["Bearer\u{2003}abcdefghijklmnop", '[redacted:auth]'];
+        yield 'a bearer token after a byte order mark' => ["Bearer\u{FEFF}abcdefghijklmnop", '[redacted:auth]'];
+        yield 'a word that only looks like a space to the eye' => ["Bearer\u{200B}abcdefghijklmnop", "Bearer\u{200B}abcdefghijklmnop"];
+        yield 'a url whose user holds a no-break space is not one credential' => ["postgres://us\u{A0}er:hunter2@db.local/app", "postgres://us\u{A0}er:[redacted:email]/app"];
+        yield 'bytes that are not utf-8' => ["caf\xE9 ana@example.com", "caf\xE9 [redacted:email]"];
+    }
+
+    #[DataProvider('words')]
+    public function testScrub(string $in, string $out): void
+    {
+        $this->assertSame($out, Mask::scrub($in));
+    }
+
+    public function testJsonIsMaskedValueByValueAndKeepsItsIds(): void
+    {
+        $body = Mask::body('{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"empty":{},"messages":[{"role":"user","content":"ana@example.com"}]}', 'application/json');
+        foreach (['"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"', '"seed":4111111111111111', '"empty":{}', '"content":"[redacted:email]"', '"role":"user"'] as $want) {
+            $this->assertStringContainsString($want, $body);
+        }
+    }
+
+    public function testAnEventStreamIsMaskedEventByEvent(): void
+    {
+        $stream = Mask::body("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n", 'text/event-stream');
+        $this->assertSame("event: delta\ndata: {\"text\":\"[redacted:email]\"}\n\ndata: [DONE]\n\n", $stream);
+    }
+
+    public function testNdjsonIsMaskedLineByLine(): void
+    {
+        $lines = Mask::body("{\"a\":\"ana@example.com\"}\n{\"b\":1}", 'application/x-ndjson');
+        $this->assertSame("{\"a\":\"[redacted:email]\"}\n{\"b\":1}", $lines);
+    }
+
+    public function testAnythingElseIsMaskedAsText(): void
+    {
+        $this->assertSame('write to [redacted:email]', Mask::body('write to ana@example.com', 'text/plain'));
+    }
+
+    public function testATextTooHardToReadIsMaskedWhole(): void
+    {
+        ini_set('pcre.backtrack_limit', '10');
+        ini_set('pcre.jit', '0');
+        try {
+            $this->assertSame('[redacted:unreadable]', Mask::scrub(str_repeat('abcdefgh ', 50) . 'ana@example.com'));
+        } finally {
+            ini_restore('pcre.backtrack_limit');
+            ini_restore('pcre.jit');
+        }
+    }
+
+    public function testABodyTooHeavyToDecodeInTheMemoryLeftIsMaskedWholeAndNothingIsExhausted(): void
+    {
+        $limit = ini_get('memory_limit');
+        $heavy = '[' . implode(',', array_fill(0, 1_300_000, '{}')) . ']';
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (80 << 20)));
+        try {
+            $this->assertSame('"[redacted:unreadable]"', Mask::body($heavy, 'application/json'));
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
+
+    public function testALargeBodyThatFitsIsStillMaskedValueByValue(): void
+    {
+        $large = '[' . implode(',', array_fill(0, 200_000, '"ab"')) . ',"ana@example.com"]';
+        $limit = ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (80 << 20)));
+        try {
+            $masked = Mask::body($large, 'application/json');
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+        $this->assertStringEndsWith(',"[redacted:email]"]', $masked);
+    }
+}

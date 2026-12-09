@@ -1,0 +1,7 @@
+/vendor/
+/composer.lock
+/.phpunit.cache/
+/.phpunit.result.cache
+/tests/Apps/Laravel/vendor/
+/tests/Apps/Laravel/bootstrap/cache/
+/tests/Apps/Laravel/storage/

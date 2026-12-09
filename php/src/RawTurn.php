@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Cortad;
+
+/**
+ * Reads a finished turn into what crosses the wire: bodies decoded and masked, the person as the
+ * digest every Cortad runtime makes of them.
+ *
+ * @internal
+ */
+final class RawTurn
+{
+    private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION;
+
+    public static function encode(Turn $turn, string $release): ?string
+    {
+        $raw = ['id' => $turn->id(), 'start' => $turn->start];
+        if ($turn->conversation !== '') {
+            $raw += ['conversation' => $turn->conversation, 'conversation_source' => $turn->conversationSource];
+        }
+        if ($turn->user !== '') {
+            $raw += ['user' => hash('sha256', 'cortad:user:' . $turn->user), 'user_source' => $turn->userSource];
+            if (($traits = People::traitsOf($turn->user)) !== null && $traits !== []) {
+                $raw['properties'] = (object) Mask::value($traits);
+            }
+        }
+        $raw += array_filter([
+            'end' => $turn->end,
+            'status' => $turn->status,
+            'aborted' => $turn->aborted,
+            'error' => $turn->failure === null ? null : ['name' => $turn->failure['name'], 'message' => Mask::scrub($turn->failure['message'])],
+            'visit' => $turn->visit,
+            'release' => $release,
+        ]);
+        if (($text = $turn->delivered->take()) !== '') {
+            $raw['delivered'] = ['type' => $turn->deliveredType, 'text' => Mask::body($text, $turn->deliveredType)];
+        }
+        $raw['calls'] = array_map(self::call(...), $turn->calls);
+        if ($turn->steps !== []) {
+            $raw['steps'] = $turn->steps;
+        }
+        $json = json_encode($raw, self::JSON);
+
+        return $json === false ? null : $json;
+    }
+
+    /** @return array<string, mixed> */
+    private static function call(Call $call): array
+    {
+        $sent = $call->sent->take();
+        $got = self::decoded($call->got->take(), $call->encoding);
+        $out = [
+            'host' => $call->host,
+            'path' => $call->path,
+            'status' => $call->status,
+            'sent' => Mask::body($sent, 'application/json'),
+            'got' => Mask::body($got, $call->type),
+            'start' => $call->start,
+        ];
+        $out += array_filter(['type' => $call->type, 'first' => $call->first, 'end' => $call->end]);
+        if ($call->failure !== null) {
+            $out['error'] = ['name' => $call->failure['name'], 'message' => Mask::scrub($call->failure['message'])];
+        }
+
+        return $out;
+    }
+
+    /** A body the app received compressed, decompressed within the limit; one in an encoding PHP cannot read goes as nothing. */
+    private static function decoded(string $bytes, string $encoding): string
+    {
+        $out = match (strtolower(trim($encoding))) {
+            '', 'identity' => $bytes,
+            'gzip', 'x-gzip' => @gzdecode($bytes, Limits::INFLATED),
+            'deflate' => @gzuncompress($bytes, Limits::INFLATED) ?: @gzinflate($bytes, Limits::INFLATED),
+            default => '',
+        };
+
+        return is_string($out) ? $out : '';
+    }
+}

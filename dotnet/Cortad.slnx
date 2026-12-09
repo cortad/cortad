@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Cortad/Cortad.csproj" />
+  <Project Path="test/Cortad.Console/Cortad.Console.csproj" />
+  <Project Path="test/Cortad.Tests/Cortad.Tests.csproj" />
+  <Project Path="test/Cortad.SdkTests/Cortad.SdkTests.csproj" />
+</Solution>
