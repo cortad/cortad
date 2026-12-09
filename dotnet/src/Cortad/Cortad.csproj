@@ -7,6 +7,13 @@
     <Version>1.0.0</Version>
     <Authors>Cortad</Authors>
     <Description>Sends each turn of an app's AI to Cortad Deming.</Description>
+    <PackageProjectUrl>https://cortad.com</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/cortad/cortad</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <DebugType>embedded</DebugType>
+    <PackageTags>cortad;deming;ai;llm;observability</PackageTags>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -14,6 +21,8 @@
   <ItemGroup>
     <!-- Compiled against only: an app that has no ASP.NET Core never loads the types used from it, and the package asks for no framework. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" PrivateAssets="all" />
+    <!-- Build-time only: PrivateAssets keeps it out of the package's dependencies. -->
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
     <InternalsVisibleTo Include="Cortad.Tests" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../../LICENSE" Pack="true" PackagePath="/" />
