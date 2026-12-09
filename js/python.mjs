@@ -4,7 +4,8 @@ import { dirname, join, relative } from "node:path";
 // The Python side of add, verify and remove: each Python service that calls a model, how it installs
 // packages, the files its server starts from, and the one line that turns Deming on there.
 
-export const PY_LINE = "import cortad.auto  # noqa: F401";
+// isort: skip keeps it first through isort and Ruff, which would sort it among the app's imports.
+export const PY_LINE = "import cortad.auto  # noqa: F401  # isort: skip";
 export const PY_REGISTER = /^\s*import\s+cortad\.auto\b/m;
 const MANIFESTS = ["pyproject.toml", "requirements.txt", "setup.py", "Pipfile"];
 const APPS = /^\s*\w+\s*(?::\s*\w+\s*)?=\s*(?:fastapi\.)?(?:FastAPI|Starlette|Flask|Quart|Litestar|Sanic)\s*\(/m;

@@ -99,7 +99,7 @@ class Cli(unittest.TestCase):
         self.assertIn("app/main.py", out)
         self.assertIn("cortad is named in requirements.txt", out)
         self.assertIn(f"cortad=={VERSION}\n", (root / "requirements.txt").read_text())
-        self.assertEqual((root / "app/main.py").read_text().split("\n")[:3], ['"""The booking API."""', "from __future__ import annotations", "import cortad.auto  # noqa: F401"])
+        self.assertEqual((root / "app/main.py").read_text().split("\n")[:3], ['"""The booking API."""', "from __future__ import annotations", "import cortad.auto  # noqa: F401  # isort: skip"])
         again = self.cortad(root, "add")
         self.assertIn("already in app/main.py", again[1])
         self.assertEqual((root / "requirements.txt").read_text().count("cortad"), 1)
@@ -132,7 +132,7 @@ class Cli(unittest.TestCase):
         self.assertNotIn("cortad/register", (root / "src/server.js").read_text())
 
     def test_python_line_goes_after_the_docstring_and_future_imports(self):
-        line = "import cortad.auto  # noqa: F401"
+        line = "import cortad.auto  # noqa: F401  # isort: skip"
         cases = [
             ("import os\n", f"{line}\nimport os\n"),
             ("#!/usr/bin/env python\n# -*- coding: utf-8 -*-\nimport os\n", f"#!/usr/bin/env python\n# -*- coding: utf-8 -*-\n{line}\nimport os\n"),

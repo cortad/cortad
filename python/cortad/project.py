@@ -11,7 +11,8 @@ import subprocess
 from .api import Stop
 from .version import JS_VERSION
 
-PY_LINE = "import cortad.auto  # noqa: F401"
+# isort: skip keeps it first through isort and Ruff, which would sort it among the app's imports.
+PY_LINE = "import cortad.auto  # noqa: F401  # isort: skip"
 PY_REGISTER = re.compile(r"^\s*import\s+cortad\.auto\b", re.M)
 EXAMPLES = [".env.example", ".env.local.example", ".env.sample", ".env.template", "example.env", ".env.dist"]
 MANIFESTS = ["pyproject.toml", "requirements.txt", "setup.py", "Pipfile"]

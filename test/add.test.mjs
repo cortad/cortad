@@ -42,7 +42,7 @@ test("a FastAPI service gets `import cortad.auto` in the module that builds the 
   assert.equal(done.entry, "app/main.py");
   assert.equal(done.installLater, "requirements.txt");
   assert.match(readFileSync(join(root, "requirements.txt"), "utf8"), new RegExp(`^cortad==${PY_VERSION.replace(/\./g, "\\.")}$`, "m"));
-  assert.deepEqual(readFileSync(join(root, "app/main.py"), "utf8").split("\n").slice(0, 3), ['"""The booking API."""', "from __future__ import annotations", "import cortad.auto  # noqa: F401"]);
+  assert.deepEqual(readFileSync(join(root, "app/main.py"), "utf8").split("\n").slice(0, 3), ['"""The booking API."""', "from __future__ import annotations", "import cortad.auto  # noqa: F401  # isort: skip"]);
   const out = await remove(root);
   assert.deepEqual(out.edited, ["app/main.py"]);
   assert.doesNotMatch(readFileSync(join(root, "requirements.txt"), "utf8"), /cortad/);
