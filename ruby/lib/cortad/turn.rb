@@ -1,4 +1,5 @@
 require "securerandom"
+require "weakref"
 require_relative "buffer"
 require_relative "call"
 require_relative "clock"
@@ -127,6 +128,9 @@ module Cortad
         send_late
       end
     end
+
+    # What fiber storage holds in place of the turn, so a thread that outlives the request cannot keep it.
+    def weak = @weak ||= WeakRef.new(self)
 
     # Whether a model call can still join this turn: not sent, not full, not gone quiet. Read without the
     # lock: a call that races the turn's end is let in or out by begin_call, which does hold it.

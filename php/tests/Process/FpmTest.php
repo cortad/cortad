@@ -103,10 +103,11 @@ final class FpmTest extends TestCase
         $this->assertStringContainsString('the app broke for [redacted:email]', $turns[0]['error']['message']);
     }
 
+    /** Output buffering is pinned off: a php.ini that buffers holds the first words with or without Cortad, which OutputBufferTest covers. */
     public function testStreamingToThePersonIsAsImmediateAsBefore(): void
     {
         $before = count(Sink::raw());
-        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
+        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()], 8, ['output_buffering' => '0']);
         $fpm->start();
         try {
             $response = $fpm->request(__DIR__ . '/../Apps/stream.php');

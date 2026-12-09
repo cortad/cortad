@@ -9,6 +9,8 @@ require_relative "canned"
 MODE = ARGV.fetch(0)
 ROUNDS = 7
 ITERATIONS = 20_000
+# A whole request that calls a model costs a hundred times the other paths, so it needs fewer runs to settle.
+TURN_ITERATIONS = 5_000
 
 if MODE == "with"
   $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
@@ -27,14 +29,14 @@ def in_turn
   Cortad::Store.within(Cortad::Turn.new) { yield }
 end
 
-# Median of ROUNDS timings of ITERATIONS runs of the block, in nanoseconds per run.
-def measure
-  ITERATIONS.times { yield } # warm up
+# Median of ROUNDS timings of iterations runs of the block, in nanoseconds per run.
+def measure(iterations = ITERATIONS)
+  iterations.times { yield } # warm up
   rounds = Array.new(ROUNDS) do
     GC.start
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)
-    ITERATIONS.times { yield }
-    (Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond) - started).fdiv(ITERATIONS)
+    iterations.times { yield }
+    (Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond) - started).fdiv(iterations)
   end
   rounds.sort[ROUNDS / 2]
 end
@@ -54,7 +56,7 @@ results["outbound"] = measure { Canned.get(http) }
 
 # The turn a request opens is the middleware's work, measured on its own path; here it is already open.
 step_turn = Cortad::Turn.new if with?
-Fiber[:cortad_turn] = step_turn
+Fiber[:cortad_turn] = step_turn&.weak
 results["step"] = measure do
   step_turn.steps.clear if step_turn && step_turn.steps.size >= Cortad::Turn::MOST_STEPS - 1
   Canned.get(http)
@@ -63,7 +65,7 @@ Fiber[:cortad_turn] = nil
 
 results["model"] = measure do
   turn = Cortad::Turn.new if with?
-  Fiber[:cortad_turn] = turn
+  Fiber[:cortad_turn] = turn&.weak
   Canned.post(http)
   turn&.release
 end
@@ -77,7 +79,7 @@ asking = lambda do |_env|
   [200, { "content-type" => "text/plain" }, ["Your claim is open."]]
 end
 asked = with? ? Cortad::Middleware.new(asking) : asking
-results["turn"] = measure do
+results["turn"] = measure(TURN_ITERATIONS) do
   _, _, body = asked.call(env.dup)
   body.each { _1 }
   body.close if body.respond_to?(:close)
