@@ -8,7 +8,7 @@ import importlib.abc
 import logging
 import sys
 
-from . import clients, frameworks, grpcio, httpclient, servers, socket_clients, threads
+from . import clients, frameworks, grpcio, httpclient, servers, socket_clients, socketio, threads
 
 _MARK = "__cortad__"
 _log = logging.getLogger("cortad")
@@ -42,6 +42,8 @@ _PATCHES = {
     "concurrent.futures.thread": (threads.executor,),
     "grpc": (grpcio.channels,),
     "grpc.aio": (grpcio.aio_channels,),
+    "socketio.async_server": (socketio.async_server,),
+    "socketio.server": (socketio.server,),
     # Inbound: the servers, then the frameworks no watched server calls.
     "uvicorn.protocols.http.h11_impl": (servers.uvicorn_protocol,),
     "uvicorn.protocols.http.httptools_impl": (servers.uvicorn_protocol,),

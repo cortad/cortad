@@ -15,6 +15,7 @@ hypercorn==0.18.0
 litestar==2.25.0
 openai==3.65.0
 opentelemetry-sdk==1.46.1
+python-socketio==5.15.0
 quart==0.22.0
 requests==2.34.2
 sanic==25.12.1

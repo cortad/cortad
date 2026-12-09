@@ -84,7 +84,7 @@
     "skippedMany": "{n} lines were left out because they were not messages."
   },
   "errors": {
-    "usage": "usage: {run} describe <setup code> | send | add [--entry <file>] | verify | replay [the app's address] | send-history <setup code> [--preview] | remove",
+    "usage": "usage: {run} describe <setup code> | send [--site <domain>] | add [--entry <file>] | verify | replay [the app's address] | send-history <setup code> [--preview] | remove",
     "code": "describe needs the setup code from the person's message: {run} describe <setup code>",
     "expired": "This setup code has expired. Ask the person to copy the prompt again in Cortad for a new one.",
     "session": "Run {run} describe <setup code> first.",
@@ -107,7 +107,8 @@
     "captureFailed": "Capture did not work everywhere; nothing was sent. Fix each, then run verify again:",
     "needsNode": "{dir} is a Node.js service, and Node.js is not on this machine. Install Node.js, then run {run} add again.",
     "noNode": "Node.js is not on this machine, so capture could not be tested here. Install Node.js, then run verify again.",
-    "typecheckFailed": "The typecheck in {dir} ({command}) fails in a file add changed:\n{lines}"
+    "typecheckFailed": "The typecheck in {dir} ({command}) fails in a file add changed:\n{lines}",
+    "site": "--site takes the product's own domain, such as app.example.com; {site} is not one."
   },
   "languages": {
     "javascript": "JavaScript",

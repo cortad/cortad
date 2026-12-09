@@ -141,3 +141,11 @@ test("an expired code and a host that is not Cortad stop with one plain line", a
   assert.match(elsewhere, /it is not Cortad/);
 });
 }
+
+nodeTest("send --site reads the product's own domain however it is typed, and refuses what is not one", async () => {
+  const { siteOf } = await import("../js/send.mjs");
+  assert.equal(siteOf("https://www.Chat.Vercel.ai/app?x=1"), "chat.vercel.ai");
+  assert.equal(siteOf("claims.example.co.uk"), "claims.example.co.uk");
+  assert.throws(() => siteOf("localhost"), /site/);
+  assert.throws(() => siteOf("not a site"), /site/);
+});

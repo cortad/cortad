@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { DIR, Stop, post, readSession } from "./api.mjs";
+import { DIR, Stop, post, readSession, writePrivate } from "./api.mjs";
 import { KINDS } from "./describe.mjs";
 import { mask } from "./masking.mjs";
 import { LIMITS } from "./rules.mjs";
@@ -46,9 +46,22 @@ export function secretsIn(preview) {
   return held;
 }
 
-export async function send(root) {
+// The product's own domain, as a person would type it: a scheme, a path or a "www." does not count.
+const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+export function siteOf(given) {
+  const host = String(given).trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#:]/)[0].replace(/^www\./, "");
+  if (!DOMAIN.test(host)) throw new Stop("site", { site: given });
+  return host;
+}
+
+// site: the product's own domain where describe read another; it goes with the preview and stays in it.
+export async function send(root, { site } = {}) {
   const session = await readSession(root);
   const preview = await readPreview(root);
+  if (site !== undefined) {
+    preview.site = siteOf(site);
+    await writePrivate(root, "deming.json", `${JSON.stringify(preview, null, 2)}\n`);
+  }
   const held = secretsIn(preview);
   if (held.length) throw new Stop("secrets", { held });
   return post(session.api, "/v1/setup/describe", preview, session.session);

@@ -61,9 +61,19 @@ def _session_of(cookie):
 _TOKEN_KEYS = ("token", "accessToken", "access_token", "jwt", "authorization")
 
 
-def socket_person_of(headers, query):
-    """Who opened a socket, as js/infer.mjs's socketPersonOf: its upgrade request's headers, else a token
-    in its query, where browsers put one. query: the parsed query string, by name."""
+def socket_person_of(headers, query, auth=None):
+    """Who opened a socket, as js/infer.mjs's socketPersonOf: what a Socket.IO client sent when it
+    connected (its auth), else the upgrade request's headers, else a token in its query, where browsers
+    put one. query: the parsed query string, by name."""
+    if isinstance(auth, dict):
+        user = next((auth[k] for k in ("userId", "user_id") if _id(auth.get(k))), None)
+        if user is not None:
+            return {"value": _text(user), "source": "body"}
+        for key in _TOKEN_KEYS:
+            value = auth.get(key)
+            sub = _token_subject(value if _BEARER.match(value) else f"Bearer {value}") if isinstance(value, str) else None
+            if _id(sub):
+                return {"value": _text(sub), "source": "token"}
     found = person_of(headers)
     if found is not None:
         return found

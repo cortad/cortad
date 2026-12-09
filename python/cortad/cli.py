@@ -94,8 +94,9 @@ def print_describe(found):
     out(say(W["next"]))
 
 
-def run_send(root):
-    answer = send(root)
+def run_send(root, args):
+    site = args[args.index("--site") + 1] if "--site" in args and args.index("--site") + 1 < len(args) else "" if "--site" in args else None
+    answer = send(root, site)
     out(WORDS["send"]["head"])
     if answer.get("next"):
         out()
@@ -228,7 +229,7 @@ def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     command, rest = (args[0], args[1:]) if args else (None, [])
     root = os.getcwd()
-    commands = {"describe": lambda: run_describe(root, rest[0] if rest else None), "send": lambda: run_send(root), "add": lambda: run_add(root, rest), "verify": lambda: run_verify(root), "remove": lambda: run_remove(root), "replay": lambda: run_replay(root, rest[0] if rest else None), "send-history": lambda: run_history(root, rest)}
+    commands = {"describe": lambda: run_describe(root, rest[0] if rest else None), "send": lambda: run_send(root, rest), "add": lambda: run_add(root, rest), "verify": lambda: run_verify(root), "remove": lambda: run_remove(root), "replay": lambda: run_replay(root, rest[0] if rest else None), "send-history": lambda: run_history(root, rest)}
     if command in ("--version", "-v"):
         out(VERSION)
         return 0

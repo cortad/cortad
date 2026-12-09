@@ -3,8 +3,9 @@ js/send.mjs."""
 
 import json
 import os
+import re
 
-from .api import DIR, Stop, post, read_session
+from .api import DIR, Stop, post, read_session, write_private
 from .describe import KINDS
 from .masking import mask
 from .rules import LIMITS
@@ -63,9 +64,25 @@ def secrets_in(preview):
     return held
 
 
-def send(root):
+_DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
+
+
+def site_of(given):
+    """The product's own domain, as a person would type it: a scheme, a path or a "www." does not count."""
+    host = re.split(r"[/?#:]", re.sub(r"^[a-z]+://", "", str(given).strip().lower()))[0]
+    host = host[4:] if host.startswith("www.") else host
+    if not _DOMAIN.match(host):
+        raise Stop("site", site=given)
+    return host
+
+
+def send(root, site=None):
+    """site: the product's own domain where describe read another; it goes with the preview and stays in it."""
     session = read_session(root)
     preview = read_preview(root)
+    if site is not None:
+        preview["site"] = site_of(site)
+        write_private(root, "deming.json", json.dumps(preview, indent=2) + "\n")
     held = secrets_in(preview)
     if held:
         raise Stop("secrets", held=held)

@@ -67,8 +67,9 @@ function personalOf(found) {
   }).join("; ");
 }
 
-async function runSend(root) {
-  const { next } = await send(root);
+async function runSend(root, args) {
+  const at = args.indexOf("--site");
+  const { next } = await send(root, { site: at >= 0 ? args[at + 1] ?? "" : undefined });
   out(WORDS.send.head);
   if (next) { out(); out(say(WORDS.send.next, { next })); }
 }
@@ -176,7 +177,7 @@ function fail(e) {
 
 const [command, ...args] = process.argv.slice(2);
 const root = process.cwd();
-const commands = { describe: () => runDescribe(root, args[0]), send: () => runSend(root), add: async () => runAdd(root, args), verify: () => runVerify(root), remove: () => runRemove(root), replay: () => runReplay(root, args[0]), "send-history": () => runHistory(root, args) };
+const commands = { describe: () => runDescribe(root, args[0]), send: () => runSend(root, args), add: async () => runAdd(root, args), verify: () => runVerify(root), remove: () => runRemove(root), replay: () => runReplay(root, args[0]), "send-history": () => runHistory(root, args) };
 if (command === "--version" || command === "-v") out(VERSION);
 else if (commands[command]) await commands[command]().catch(fail);
 else { process.stderr.write(`${say(WORDS.errors.usage)}\n`); process.exitCode = command ? 2 : 0; }
