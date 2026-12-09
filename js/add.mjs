@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Stop } from "./api.mjs";
 import { lambdaHandlers, withLambda } from "./lambda.mjs";
+import { addToGo, goServicesOf } from "./golang.mjs";
 import { entryOf, installCommand, managerOf, servicesOf, shown, withLine } from "./project.mjs";
 import { exampleGroup, pythonEntriesOf, pythonInstall, pythonManagerOf, pythonServicesOf, venvPython, withPythonLine } from "./python.mjs";
 import { PY_VERSION, VERSION } from "./version.mjs";
@@ -17,11 +18,12 @@ const ENV_LINES = "\n# Cortad Deming: copy the key from Cortad. Unset, nothing i
 export function add(root, { entry } = {}) {
   const node = servicesOf(root);
   const python = pythonServicesOf(root);
-  if (!node.length && !python.length) throw new Stop("noService");
+  const go = goServicesOf(root);
+  if (!node.length && !python.length && !go.length) throw new Stop("noService");
   const one = node.length + python.length === 1 ? entry : undefined;
   // One service whose server cannot be found does not stop the others; it is reported with its fix.
   const attempt = (dir, run) => { try { return run(); } catch (e) { if (e instanceof Stop) return { dir: shown(root, dir), stop: e }; throw e; } };
-  const done = [...node.map((dir) => attempt(dir, () => addTo(root, dir, one))), ...python.map((dir) => attempt(dir, () => addToPython(root, dir, one)))];
+  const done = [...node.map((dir) => attempt(dir, () => addTo(root, dir, one))), ...python.map((dir) => attempt(dir, () => addToPython(root, dir, one))), ...go.map((dir) => attempt(dir, () => addToGo(root, dir)))];
   if (done.every((d) => d.stop)) throw done[0].stop;
   return done;
 }

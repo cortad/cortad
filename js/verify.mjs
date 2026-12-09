@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { Stop, readSession } from "./api.mjs";
+import { goBuild, goClients, goServicesOf } from "./golang.mjs";
 import { managerOf } from "./project.mjs";
 import { nearest, venvPython } from "./python.mjs";
 import { allowed, extOf, listFiles, readText } from "./files.mjs";
@@ -13,7 +14,7 @@ import { bearer, deliver } from "./wire.mjs";
 // with the project's own client libraries; else the model clients still created without deming.wrap;
 // and one sample turn sent through the runtime's own transport, so Cortad marks the app's step done.
 
-const LINES = /\bdeming\.(begin|wrap|otlp|signal|identify|flush|context|run|handler|lambda)\s*\(|cortad\.com\/api\/v1\/(traces|turns)\b|(["']cortad\/register["']|import\s+cortad\.auto)/g;
+const LINES = /\bdeming\.(begin|wrap|otlp|signal|identify|flush|context|run|handler|lambda)\s*\(|cortad\.com\/api\/v1\/(traces|turns)\b|(["']cortad\/register["']|import\s+cortad\.auto|"github\.com\/cortad\/cortad\/go\/auto")|\bcortad\.(Client|Transport|Handler|Identify|Conversation)\s*\(/g;
 const SELFTEST_MS = 60_000;
 const TYPECHECK_MS = 120_000;
 const TYPECHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "types", "tsc"];
@@ -29,6 +30,12 @@ export async function verify(root) {
   const typechecks = tests.filter((x) => !x.python).map((x) => typecheck(root, x.at, registered.map((l) => l.path))).filter(Boolean);
   const broken = typechecks.find((c) => c.ours);
   if (broken) throw new Stop("typecheckFailed", broken);
+  // Go: the module builds with the line in it, and every model client that makes its own HTTP client has cortad.Client().
+  const goModules = goServicesOf(root);
+  const builds = goModules.map((dir) => goBuild(root, dir, registered.map((l) => l.path)));
+  const goBroken = builds.find((b) => !b.passed && b.ours);
+  if (goBroken) throw new Stop("goBuildFailed", goBroken);
+  const goUnwired = goModules.flatMap((dir) => goClients(dir).filter((c) => !c.ok).map((c) => ({ ...c, path: join(relative(root, dir) || ".", c.path).replace(/^\.\//, "") })));
   const t = Date.now();
   const capture = tests.map((x) => ({ dir: x.dir, libraries: x.libraries.map((l) => l.name), delivered: x.delivered }));
   const turn = { id: crypto.randomUUID(), conversation: "cortad-verify", user: "cortad-verify", start: t, end: t, input: "Sample turn from cortad verify.", output: "Received.", properties: capture.length ? { capture } : undefined, calls: [], tool_calls: [] };
@@ -43,7 +50,7 @@ export async function verify(root) {
     const data = await res.json().catch(() => ({}));
     throw new Stop("refused", { status: res.status, reason: typeof data.error === "string" ? data.error : res.statusText });
   }
-  return { lines, unwrapped: registered.length ? [] : unwrapped, capture, typechecks };
+  return { lines, unwrapped: registered.length ? [] : unwrapped, capture, typechecks, builds, goUnwired };
 }
 
 // The service's own typecheck, where it has one: its typecheck script, or tsc on its tsconfig. It fails
@@ -141,7 +148,7 @@ async function deming(root) {
     if (!allowed(path) || !fam || fam.name === "text" || fam.name === "data") continue;
     const text = await readText(root, path).catch(() => null);
     if (!text) continue;
-    for (const m of text.matchAll(LINES)) lines.push({ path, line: lineAt(text, m.index), what: m[1] ? `deming.${m[1]}` : m[2] ? `/v1/${m[2]}` : "register" });
+    for (const m of text.matchAll(LINES)) lines.push({ path, line: lineAt(text, m.index), what: m[1] ? `deming.${m[1]}` : m[2] ? `/v1/${m[2]}` : m[4] ? `cortad.${m[4]}` : "register" });
     // Tests and the root's tooling make clients the app never answers with.
     if ((TESTS.test(path) || TOOLING.test(path)) && !EVALS.test(path)) continue;
     for (const m of text.matchAll(CLIENTS)) {

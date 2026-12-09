@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { add } from "./add.mjs";
 import { Stop, VERSION, apiOf, openSession, post, readSession, writePrivate } from "./api.mjs";
 import { KINDS, describe } from "./describe.mjs";
@@ -91,6 +92,7 @@ function runAdd(root, args) {
     if (d.next && d.major && d.major < 15) out(say(W.nextOld, d));
     if (d.edge) out(say(W.edge, d));
     if (d.env) out(say(W.env, d));
+    if (d.clients?.length) { out(W.goClients); for (const c of d.clients.slice(0, 8)) out(`  ${join(d.dir, c.path).replace(/^\.\//, "")}:${c.line}  ${c.what}: ${c.fix}`); }
   }
   out();
   out(say(W.next));
@@ -109,11 +111,17 @@ async function runRemove(root) {
 
 async function runVerify(root) {
   const W = WORDS.verify;
-  const { lines, unwrapped, capture, typechecks } = await verify(root);
+  const { lines, unwrapped, capture, typechecks, builds = [], goUnwired = [] } = await verify(root);
   out(W.found);
   for (const l of lines.slice(0, 8)) out(`  ${l.path}:${l.line}  ${l.what}`);
   for (const c of capture) out(say(W.capture, { dir: c.dir, libraries: c.libraries.join(", "), delivered: c.delivered ? W.yes : W.no }));
   for (const c of typechecks) out(say(c.passed ? W.typecheckPassed : c.slow ? W.typecheckSlow : W.typecheckElsewhere, c));
+  for (const b of builds.filter((x) => x.passed)) out(say(W.goBuilt, b));
+  if (goUnwired.length) {
+    out();
+    out(W.goUnwired);
+    for (const c of goUnwired.slice(0, 8)) out(`  ${c.path}:${c.line}  ${c.what}: ${c.fix}`);
+  }
   if (unwrapped.length) {
     out();
     out(W.unwrapped);
@@ -122,6 +130,23 @@ async function runVerify(root) {
   out();
   out(W.verified);
   out(W.finish);
+  out();
+  out(say(W.recommend, { identify: identifyLine(root), run: RUN }));
+}
+
+// The line that names a signed-in person, in the language of the files that call the model.
+const IDENTIFY = {
+  js: '   import { deming } from "cortad";\n   deming.identify(user.id, { plan: user.plan });',
+  py: '   from cortad import deming\n   deming.identify(user.id, {"plan": user.plan})',
+  go: '   cortad.Identify(r.Context(), user.ID, map[string]any{"plan": user.Plan})',
+};
+function identifyLine(root) {
+  let entries = [];
+  try { entries = JSON.parse(readFileSync(join(root, ".cortad", "deming.json"), "utf8")).entries ?? []; } catch {}
+  const count = { js: 0, py: 0, go: 0 };
+  for (const e of entries) if (e.kinds?.includes("model")) count[/\.py$/.test(e.path) ? "py" : /\.go$/.test(e.path) ? "go" : "js"]++;
+  const lang = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+  return IDENTIFY[lang && lang[1] > 0 ? lang[0] : "js"];
 }
 
 const day = (iso) => iso.slice(0, 10);

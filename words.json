@@ -60,10 +60,13 @@
     "no": "no; the turn keeps the model's own answer",
     "typecheckPassed": "Typecheck in {dir}: passed ({command}, {seconds} s).",
     "typecheckElsewhere": "Typecheck in {dir}: fails only in files add did not touch ({command}, {seconds} s).",
-    "typecheckSlow": "Typecheck in {dir}: still running after {seconds} s, so verify stopped it; run {command} to finish it."
+    "typecheckSlow": "Typecheck in {dir}: still running after {seconds} s, so verify stopped it; run {command} to finish it.",
+    "recommend": "Then recommend two more things to the person, identifying people first, each in a sentence or two of your own about their business:\n1. Identify users: one line where the app knows who signed in.\n{identify}\n   For example: I recommend adding user identification as well. It is one more line, and it lets Deming learn how each person uses your AI over time: what they come to do, whether they get it done, whether they come back, and where your AI could serve them better.\n2. Session replay: {run} replay prints a tag for the app's shared HTML.\n   For example: I also recommend session replay, so you can see what each person did in your app beside their conversation with your AI.",
+    "goBuilt": "Go build in {dir}: passed ({command}).",
+    "goUnwired": "These Go model clients do not have cortad.Client() yet; give each the line named, then run verify again:"
   },
   "replay": {
-    "add": "Add this tag once to the shared HTML of the app, so it runs on every page people use. Every input is masked."
+    "add": "Add this tag once to the shared HTML of the app, so it runs on every page people use."
   },
   "history": {
     "preview": "{messages} across {conversations}, from {from} to {to}. Nothing has been sent.",
@@ -108,7 +111,8 @@
     "needsNode": "{dir} is a Node.js service, and Node.js is not on this machine. Install Node.js, then run {run} add again.",
     "noNode": "Node.js is not on this machine, so capture could not be tested here. Install Node.js, then run verify again.",
     "typecheckFailed": "The typecheck in {dir} ({command}) fails in a file add changed:\n{lines}",
-    "site": "--site takes the product's own domain, such as app.example.com; {site} is not one."
+    "site": "--site takes the product's own domain, such as app.example.com; {site} is not one.",
+    "goBuildFailed": "go build fails in {dir} with the line in it:\n{output}"
   },
   "languages": {
     "javascript": "JavaScript",
@@ -137,7 +141,8 @@
     "edge": "{dir} has routes on the edge runtime: their model calls are captured through fetch, each as a turn of its own. Where a route knows the person or the conversation, deming.context names them.",
     "installLater": "{dir}: cortad is named in {installLater}; it installs with the service's next install.",
     "created": "{dir}: wrote {entry}, found from {how}:",
-    "moreLines": "and {n} more lines: the framework's own default for this file"
+    "moreLines": "and {n} more lines: the framework's own default for this file",
+    "goClients": "These Go clients make their own HTTP client, so each takes cortad.Client():"
   },
   "remove": {
     "edited": "Took the register line out of {files}.",

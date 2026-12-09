@@ -157,6 +157,8 @@ def run_verify(root):
     out()
     out(W["verified"])
     out(W["finish"])
+    out()
+    out(W["recommend"].replace("{identify}", '   from cortad import deming\n   deming.identify(user.id, {"plan": user.plan})').replace("{run}", RUN))
 
 
 def _one_line(text, most=100):

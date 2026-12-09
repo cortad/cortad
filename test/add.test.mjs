@@ -133,3 +133,20 @@ test("a library's example app gets the package in the example's own group, and r
   await remove(root);
   assert.match(readFileSync(said, "utf8"), /^remove --group example cortad$/m);
 });
+
+test("a Go service gets the blank import in the main that serves, the module pinned, and each client that makes its own HTTP client named", async () => {
+  const root = await copyOf("go-server");
+  process.env.CORTAD_GO_LOCAL = new URL("../go", import.meta.url).pathname;
+  try {
+    const [done, ...rest] = add(root);
+    assert.equal(rest.length, 0);
+    assert.equal(done.entry, "main.go", "the main that calls ListenAndServe, not cmd/tool");
+    assert.match(readFileSync(join(root, "main.go"), "utf8"), /^\t_ "github\.com\/cortad\/cortad\/go\/auto"$/m);
+    assert.doesNotMatch(readFileSync(join(root, "cmd/tool/main.go"), "utf8"), /cortad/);
+    assert.match(readFileSync(join(root, "go.mod"), "utf8"), /replace github\.com\/cortad\/cortad\/go => /);
+    assert.deepEqual(done.clients.map((c) => [c.path, c.what, c.fix]), [["llm.go", "openai.NewClient", "option.WithHTTPClient(cortad.Client())"]]);
+    assert.deepEqual(add(root).map((d) => d.edited), [undefined], "running it again changes nothing");
+  } finally {
+    delete process.env.CORTAD_GO_LOCAL;
+  }
+});
