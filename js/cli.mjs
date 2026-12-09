@@ -59,9 +59,14 @@ async function runSend(root) {
 
 async function runVerify(root) {
   const W = WORDS.verify;
-  const { lines } = await verify(root);
+  const { lines, unwrapped } = await verify(root);
   out(W.found);
   for (const l of lines.slice(0, 8)) out(`  ${l.path}:${l.line}  ${l.what}`);
+  if (unwrapped.length) {
+    out();
+    out(W.unwrapped);
+    for (const c of unwrapped.slice(0, 8)) out(`  ${c.path}:${c.line}  ${c.what}`);
+  }
   out();
   out(W.verified);
   out(W.finish);

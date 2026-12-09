@@ -27,6 +27,9 @@ LIMITS = RULES["limits"]
 SKIP_DIRS = set(RULES["skip"]["dirs"])
 SKIP_NAMES = compile_(RULES["skip"]["names"])
 TESTS = compile_(RULES["skip"]["tests"])
+# The project's own tooling and run output at its root: one-off scripts and reports, not the app's AI.
+TOOLING = compile_(RULES["skip"]["tooling"])
+CLIENTS = compile_(RULES["clients"])
 MODELS = compile_(RULES["models"])
 EVALS = compile_(RULES["evals"])
 PROMPTS = {

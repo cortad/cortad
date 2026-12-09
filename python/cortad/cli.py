@@ -100,10 +100,15 @@ def run_send(root):
 
 def run_verify(root):
     W = WORDS["verify"]
-    lines = verify(root)["lines"]
+    found = verify(root)
     out(W["found"])
-    for l in lines[:8]:
+    for l in found["lines"][:8]:
         out(f"  {l['path']}:{l['line']}  {l['what']}")
+    if found["unwrapped"]:
+        out()
+        out(W["unwrapped"])
+        for c in found["unwrapped"][:8]:
+            out(f"  {c['path']}:{c['line']}  {c['what']}")
     out()
     out(W["verified"])
     out(W["finish"])

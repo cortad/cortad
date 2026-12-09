@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .files import allowed, ext_of, list_files, read_text
 from .masking import mask
-from .rules import EVALS, LIMITS, RULES, STACK, TESTS, family
+from .rules import EVALS, LIMITS, RULES, STACK, TESTS, TOOLING, family
 from .spans import analyse
 
 KINDS = ["model", "prompt", "tool", "rule", "eval"]
@@ -41,8 +41,9 @@ def describe(root):
     about = {"description": "", "python": "", "readme": ""}
 
     def analysed(path):
-        """Tests mock the AI rather than describe it; an eval is the exception."""
-        return family(ext_of(path)) is not None and not (TESTS.search(path) and not EVALS.search(path))
+        """Tests mock the AI rather than describe it, and the root's scripts and run reports are tooling
+        around it; an eval is the exception."""
+        return family(ext_of(path)) is not None and not ((TESTS.search(path) or TOOLING.search(path)) and not EVALS.search(path))
 
     def wanted(path):
         return analysed(path) or any(s["files_re"].search(path) for s in STACK) or README.search(path)

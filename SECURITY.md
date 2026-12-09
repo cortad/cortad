@@ -1,5 +1,12 @@
 # Security
 
+## Privacy
+
+- Every conversation is fully encrypted with the account's own key, in transit and at rest.
+- No one at Cortad can open or read a conversation. Only Deming evaluates it.
+- Zero data retention is built in: with it on, each conversation is deleted once Deming has judged it.
+- Data is never sold. Helping improve Cortad is optional.
+
 ## Package integrity
 
 Every npm release is built and published from this repository by GitHub Actions with build provenance.

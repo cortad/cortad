@@ -28,7 +28,8 @@
       "DerivedData"
     ],
     "names": "^(?:package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|bun\\.lockb?|poetry\\.lock|uv\\.lock|Pipfile\\.lock|Cargo\\.lock|go\\.sum|composer\\.lock|Gemfile\\.lock|mix\\.lock|pubspec\\.lock|packages\\.lock\\.json|id_rsa.*|id_ed25519.*|id_ecdsa.*|credentials\\.json|service-account.*\\.json)$|\\.(?:min\\.js|min\\.css|map|lock|pem|key|p12|pfx|jks|keystore|crt|cer|der|gpg|asc)$",
-    "tests": "(?:^|/)(?:__tests__|__mocks__|tests?|spec|specs|e2e|fixtures?|mocks?|testdata|test-data)/|\\.(?:test|spec)\\.[A-Za-z]+$|_(?:test|spec)\\.(?:py|go|rb|exs?)$|(?:^|/)test_[^/]*\\.py$|(?:^|/)conftest\\.py$"
+    "tests": "(?:^|/)(?:__tests__|__mocks__|tests?|spec|specs|e2e|fixtures?|mocks?|testdata|test-data)/|\\.(?:test|spec)\\.[A-Za-z]+$|_(?:test|spec)\\.(?:py|go|rb|exs?)$|(?:^|/)test_[^/]*\\.py$|(?:^|/)conftest\\.py$",
+    "tooling": "^(?:scripts|runs|logs|reports|artifacts|outputs)/"
   },
   "families": {
     "js": {
@@ -1231,5 +1232,6 @@
       "files": "package\\.json$",
       "pattern": "\"@microsoft/clarity\"[ \\t]*:"
     }
-  ]
+  ],
+  "clients": "(?:\\bnew\\s+|[=(,:]\\s*)(?:[\\w$]+\\.)?(OpenAI|AsyncOpenAI|AzureOpenAI|AsyncAzureOpenAI|Anthropic|AsyncAnthropic|Groq|AsyncGroq|GoogleGenAI|Mistral)\\s*\\(|[=(,:]\\s*genai\\.(Client)\\s*\\("
 }

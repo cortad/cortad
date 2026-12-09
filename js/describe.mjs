@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { allowed, extOf, listFiles, readText } from "./files.mjs";
-import { EVALS, LIMITS, RULES, STACK, TESTS, family } from "./rules.mjs";
+import { EVALS, LIMITS, RULES, STACK, TESTS, TOOLING, family } from "./rules.mjs";
 import { mask } from "./masking.mjs";
 import { analyse } from "./spans.mjs";
 
@@ -24,8 +24,9 @@ export async function describe(root) {
   const counts = new Map();
   const stack = Object.fromEntries(GROUPS.map((g) => [g, new Set()]));
   const about = { description: "", python: "", readme: "" };
-  // Tests mock the AI rather than describe it; an eval is the exception.
-  const analysed = (path) => family(extOf(path)) && !(TESTS.test(path) && !EVALS.test(path));
+  // Tests mock the AI rather than describe it, and the root's scripts and run reports are tooling
+  // around it; an eval is the exception.
+  const analysed = (path) => family(extOf(path)) && !((TESTS.test(path) || TOOLING.test(path)) && !EVALS.test(path));
   const wanted = (path) => analysed(path) || STACK.some((s) => s.files.test(path)) || README.test(path);
 
   for (let i = 0; i < paths.length; i += BATCH) {

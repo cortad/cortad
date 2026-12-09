@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test as nodeTest } from "node:test";
@@ -28,6 +28,11 @@ const test = (title, fn) => nodeTest(`${name}: ${title}`, fn);
 nodeTest(`${name}: a fresh copy of a fixture project`, async () => {
   root = await mkdtemp(join(tmpdir(), `cortad-cli-${name}-`));
   await cp(new URL("../fixtures/express-openai", import.meta.url).pathname, root, { recursive: true });
+  // Tooling beside the app: a one-off script that calls a model and a report a run wrote.
+  await mkdir(join(root, "scripts"), { recursive: true });
+  await mkdir(join(root, "runs"), { recursive: true });
+  await writeFile(join(root, "scripts/backfill.js"), 'const OpenAI = require("openai");\nconst c = new OpenAI();\nc.chat.completions.create({ model: "gpt-4o", messages: [{ role: "system", content: "Summarise the old tickets." }] });\n');
+  await writeFile(join(root, "runs/audit.md"), "# System prompt audit\nYou are a helpful assistant. Always answer politely.\n");
 });
 
 test("describe: a preview on disk, private, and nothing sent but the code", async () => {
@@ -37,6 +42,7 @@ test("describe: a preview on disk, private, and nothing sent but the code", asyn
   assert.match(stdout, /next: (npx -y|uvx) cortad send/);
   const preview = JSON.parse(await readFile(join(root, ".cortad/deming.json"), "utf8"));
   assert.ok(preview.entries.length > 0);
+  assert.deepEqual(preview.entries.filter((e) => /^(scripts|runs)\//.test(e.path)), []);
   assert.equal((await stat(join(root, ".cortad/session.json"))).mode & 0o777, 0o600);
   assert.equal(await readFile(join(root, ".cortad/.gitignore"), "utf8"), "*\n");
   const sent = server.batches.filter((b) => b.url.startsWith("/api/v1/setup/"));
@@ -76,6 +82,14 @@ test("verify: no Deming lines yet, then the lines found and a sample turn delive
   const { code, stdout } = await run("verify");
   assert.equal(code, 0, stdout);
   assert.match(stdout, /src\/server\.js:\d+ {2}deming\.begin/);
+  assert.match(stdout, /not wrapped yet[^\n]*\n {2}src\/server\.js:\d+ {2}OpenAI\n/);
+  assert.doesNotMatch(stdout, /scripts\/backfill/);
+  // Wrapped across lines, or made first and wrapped by name, a client is wrapped; a Gemini client made bare is not.
+  await writeFile(join(root, "src/clients.js"), 'const a = deming.wrap(\n    new Anthropic({ apiKey: process.env.KEY }),\n);\nconst g = new Groq();\ndeming.wrap(g);\n');
+  await writeFile(join(root, "src/gen.py"), "from google import genai\nclient = genai.Client()\n");
+  const unwrapped = (await run("verify")).stdout.split("not wrapped yet")[1] ?? "";
+  assert.doesNotMatch(unwrapped, /src\/clients\.js/);
+  assert.match(unwrapped, /src\/gen\.py:2 {2}genai\.Client/);
   const sample = server.batches.findLast((b) => b.url === "/api/v1/setup/verify");
   assert.equal(sample.auth, "Bearer ss_test");
   assert.equal(sample.gzip, true);

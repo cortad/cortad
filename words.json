@@ -21,12 +21,13 @@
     "example": "{ \"kinds\": [\"prompt\"], \"path\": \"src/ai/prompt.ts\", \"lines\": [1, 20], \"text\": \"You are ...\" }"
   },
   "send": {
-    "head": "Cortad has received the project context.",
+    "head": "Cortad has received the project context.\nFully encrypted with the account's own key. No one at Cortad can open or read it.",
     "next": "next: {next}"
   },
   "verify": {
     "found": "Deming in this project:",
-    "verified": "Deming received the sample conversation.",
+    "unwrapped": "Model clients not wrapped yet, so their calls are not captured. Wrap each where it is created:",
+    "verified": "Deming received the sample conversation.\nFully encrypted with the account's own key. No one at Cortad can open or read it.",
     "finish": "Ask the person to copy their API key from Cortad into the server's environment as CORTAD_API_KEY, then deploy."
   },
   "replay": {

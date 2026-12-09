@@ -9,6 +9,9 @@ export const LIMITS = RULES.limits;
 export const SKIP_DIRS = new Set(RULES.skip.dirs);
 export const SKIP_NAMES = new RegExp(RULES.skip.names);
 export const TESTS = new RegExp(RULES.skip.tests);
+// The project's own tooling and run output at its root: one-off scripts and reports, not the app's AI.
+export const TOOLING = new RegExp(RULES.skip.tooling);
+export const CLIENTS = new RegExp(RULES.clients, "g");
 export const MODELS = new RegExp(RULES.models);
 export const EVALS = new RegExp(RULES.evals);
 export const PROMPTS = {
