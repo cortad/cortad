@@ -122,7 +122,7 @@ jobs:
         working-directory: go/sdktest
 
   php:
-    # The oldest PHP the package supports and the newest stable one; setup-php's 8.6 is a nightly with no php-fpm.
+    # The oldest PHP the package supports and the newest stable one; setup-php's 8.6 is a nightly.
     strategy:
       fail-fast: false
       matrix:
@@ -140,8 +140,8 @@ jobs:
           extensions: json, zlib, openssl
           tools: composer:v2
           coverage: none
-      - name: php-fpm, which the process tests speak FastCGI to
-        run: sudo apt-get install --no-install-recommends -y php${{ matrix.php }}-fpm
+      - name: php-fpm, which the process tests speak FastCGI to, comes with setup-php's build
+        run: /usr/sbin/php-fpm${{ matrix.php }} -v
       - name: The locked dependencies, or on the oldest PHP the newest that support it
         run: |
           if [ "${{ matrix.php }}" = "8.1" ]; then composer update --no-interaction --no-progress --prefer-dist
