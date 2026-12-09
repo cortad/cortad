@@ -176,6 +176,17 @@ Measured on an Apple M4 Pro running Node.js 26: medians from test/bench.mjs, and
 | Begin and end a turn | 302 ns | 2 µs |
 | Wrapped OpenAI chat call | 251 ns | 10 µs |
 
+Python 3.14 on the same machine, from test/python/bench_capture.py (no CI budget column: its budgets are in that file):
+
+| Operation | Overhead |
+|---|---:|
+| A turn around a request, under ASGI | 2.8 µs |
+| A turn around a request, under WSGI | 2.7 µs |
+| An outbound request outside a turn | 107 ns |
+| An outbound request inside a turn | 652 ns |
+| A model call with a 20 KB prompt | 1.3 µs |
+| Each streamed chunk | 212 ns |
+
 Network requests were replaced with fixed responses to isolate the cost of instrumentation. CI fails the build if any operation exceeds its budget; on a slower machine, such as a CI runner, the register line's budgets are scaled by how much slower it dispatches the same request.
 
 ## Identity and authentication
