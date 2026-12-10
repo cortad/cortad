@@ -53,6 +53,9 @@ person it likes:
   so Cortad cannot tell them apart;
 - the app cannot be reached except through the gateway.
 
+The server joins a header sent more than once into one value with commas, so a value with a comma
+names no one.
+
 Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 ## What it does to your app
