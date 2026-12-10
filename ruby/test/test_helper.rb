@@ -17,8 +17,9 @@ module Watchdog
     test = "#{self.class}##{name}"
     dog = Thread.new do
       sleep LIMIT
-      warn "#{test} still running after #{LIMIT}s; every thread:"
-      Thread.list.each { |thread| warn "#{thread.inspect}\n  #{Array(thread.backtrace).join("\n  ")}" }
+      # STDERR, not $stderr: a test that captures $stderr would take the dump with it when exit! drops it.
+      STDERR.puts "#{test} still running after #{LIMIT}s; every thread:"
+      Thread.list.each { |thread| STDERR.puts "#{thread.inspect}\n  #{Array(thread.backtrace).join("\n  ")}" }
       exit!(1)
     end
     super
