@@ -13,7 +13,13 @@ module Cortad
         @status = 200
         @failure = nil
         env[Middleware::ENV_KEY] = @turn
+        ObjectSpace.define_finalizer(self, Incoming.forget(@turn.holder))
       end
+
+      # A request the server drops without closing its body never ends its turn, and a thread it started
+      # would keep the turn through fiber storage: once the request is collected, the holder is emptied.
+      # Built here so the proc holds only the holder, never the request or the turn.
+      def self.forget(holder) = proc { holder.turn = nil }
 
       # The JSON body the app reads is kept as it reads it, for the ids it may carry.
       def tap_input

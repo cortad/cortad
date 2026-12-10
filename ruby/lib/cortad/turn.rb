@@ -1,5 +1,4 @@
 require "securerandom"
-require "weakref"
 require_relative "buffer"
 require_relative "call"
 require_relative "clock"
@@ -115,6 +114,7 @@ module Cortad
         @end = Clock.ms
         if @calls.empty?
           @queued = true
+          @holder&.turn = nil
           @delivered&.take
           @body&.take
           return
@@ -129,8 +129,12 @@ module Cortad
       end
     end
 
-    # What fiber storage holds in place of the turn, so a thread that outlives the request cannot keep it.
-    def weak = @weak ||= WeakRef.new(self)
+    # What fiber storage holds in place of the turn: a holder the turn empties once it is queued or let go,
+    # so a thread that outlives the request keeps an empty holder, never the turn. Not a WeakRef: Ruby
+    # 3.3's collector can crash marking a WeakMap entry (rb_gc_mark_weak).
+    Holder = Struct.new(:turn)
+
+    def holder = @holder ||= Holder.new(self)
 
     # Whether a model call can still join this turn: not sent, not full, not gone quiet. Read without the
     # lock: a call that races the turn's end is let in or out by begin_call, which does hold it.
@@ -146,6 +150,7 @@ module Cortad
 
     # Gives back every byte the turn held, unsent.
     def release
+      @holder&.turn = nil
       sync do
         @delivered&.take
         @body&.take
@@ -163,6 +168,7 @@ module Cortad
     end
 
     def enqueue
+      @holder&.turn = nil
       wire = Cortad.wire
       wire ? wire.push(self) : release
     end
