@@ -165,6 +165,39 @@ test("Go clients the app builds itself are named too: go-openai's NewClient and 
   assert.deepEqual(goClients(dir).map((c) => [c.line, c.what, c.ok]), [[9, "openai.NewClient", false], [10, "&http.Client", false], [11, "&http.Client", true]]);
 });
 
+test("verify names a handler's own context only where it reaches a model call", async () => {
+  const { goDetached } = await import("../js/golang.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "cortad-go-detached-"));
+  writeFileSync(join(dir, "go.mod"), "module example.com/bot\n\ngo 1.22\n");
+  writeFileSync(join(dir, "bot.go"), [
+    "package main",
+    "",
+    'import (\n\t"context"\n\t"database/sql"\n\t"net/http"\n\t"time"\n\n\t"github.com/anthropics/anthropic-sdk-go"\n)',
+    "",
+    "var client = anthropic.NewClient()",
+    "var db *sql.DB",
+    "",
+    "func history(w http.ResponseWriter, r *http.Request) {",
+    "\tctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)",
+    "\tdefer cancel()",
+    '\tdb.QueryContext(ctx, "select 1")',
+    "\tclient.Messages.New(r.Context(), anthropic.MessageNewParams{})",
+    "}",
+    "",
+    "func chat(w http.ResponseWriter, r *http.Request) {",
+    "\tctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)",
+    "\tdefer cancel()",
+    "\tclient.Messages.New(ctx, anthropic.MessageNewParams{})",
+    "}",
+    "",
+    "func summary(w http.ResponseWriter, r *http.Request) {",
+    "\tclient.Messages.New(context.TODO(), anthropic.MessageNewParams{})",
+    "}",
+    "",
+  ].join("\n"));
+  assert.deepEqual(goDetached(dir).map((c) => [c.line, c.what]), [[23, "context.Background()"], [29, "context.TODO()"]]);
+});
+
 test("where the app reads its signed-in user from a sign-in library, add names that person to Deming right after", async () => {
   const { identifyIn } = await import("../js/identify.mjs");
   const dir = mkdtempSync(join(tmpdir(), "cortad-identify-"));

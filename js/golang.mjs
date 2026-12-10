@@ -121,18 +121,39 @@ export function wiredGo(text) {
 // The request a handler serves, by its parameters: net/http's, gin's, echo's and fiber's.
 const SERVING = /\*http\.Request\b|\*gin\.Context\b|\becho\.Context\b|\*fiber\.Ctx\b/;
 
+const DETACHED = /\bcontext\.(?:Background|TODO)\(\)/g;
+// A model client's call, up to its first argument: openai-go's and anthropic-sdk-go's services,
+// go-openai's Create methods, genai's Models, langchaingo's GenerateContent, Call and llms.Generate*.
+const MODEL_CALL = /(?:\.(?:Completions|Responses|Messages|Embeddings|Models)\.(?:New|Generate|Embed)\w*|\.Create(?:ChatCompletion|Completion|Embeddings)\w*|\.GenerateContent|\.Call|\bllms\.Generate\w+)\(\s*/g;
+// The name a context is assigned to, directly or through context.WithTimeout and its kin.
+const HELD_AS = /(?:^|[\s;])(?:var\s+)?(\w+)(?:\s*,\s*\w+)?\s*:?=\s*(?:context\.With\w+\(\s*)?$/;
+
 /** Model calls a handler makes with a context that is not its request's, so they join no request's turn. */
 export function goDetached(dir) {
   const found = [];
   for (const path of goFiles(dir)) {
     const text = readFileSync(join(dir, path), "utf8");
     if (!CLIENTS.some((c) => c.wire && c.from.test(text)) && !/"github\.com\/sashabaranov\/go-openai"/.test(text)) continue;
-    for (const m of text.matchAll(/\bcontext\.(?:Background|TODO)\(\)/g)) {
-      const head = [...text.slice(0, m.index).matchAll(/^func\b[^{]*/gm)].at(-1)?.[0] ?? "";
-      if (SERVING.test(head)) found.push({ path, line: text.slice(0, m.index).split("\n").length, what: m[0], fix: "the request's context, such as r.Context()" });
+    for (const m of text.matchAll(DETACHED)) {
+      const start = [...text.slice(0, m.index).matchAll(/^func\b/gm)].at(-1)?.index ?? 0;
+      const next = /^func\b/m.exec(text.slice(m.index));
+      const body = text.slice(start, next ? m.index + next.index : text.length);
+      if (!SERVING.test(/^[^{]*/.exec(body)[0]) || !reachesModel(body, m.index - start)) continue;
+      found.push({ path, line: text.slice(0, m.index).split("\n").length, what: m[0], fix: "the request's context, such as r.Context()" });
     }
   }
   return found;
+}
+
+// Whether the detached context at `at` is the first argument of a model call in this function, as
+// written there or through the name it is assigned to.
+function reachesModel(body, at) {
+  const held = HELD_AS.exec(body.slice(body.lastIndexOf("\n", at) + 1, at))?.[1];
+  for (const call of body.matchAll(MODEL_CALL)) {
+    const arg = call.index + call[0].length;
+    if (arg === at || (held && new RegExp(`^${held}\\s*[,)]`).test(body.slice(arg)))) return true;
+  }
+  return false;
 }
 
 /** The model clients in a module that make their own HTTP client, each with whether it has cortad.Client(). */
