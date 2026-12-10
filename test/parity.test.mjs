@@ -90,6 +90,22 @@ sys.stdout.write(json.dumps({"pii": PII, "text": scrub(sys.argv[2])}))`, PYTHON,
   assert.match(python.text, /order 1234 5678 9012 3456/, "a number that fails the card check is left alone");
 });
 
+// Random texts built from the pieces each pattern looks for, and the boundaries around them.
+const PIECES = ["Bearer ", "\u00a0", " ", "\u2003", "\n", "ana@example.com", "x.ana@mail.example.co.uk", "4111 1111 1111 1111", "1234 5678 9012 3456", "123-45-6789", "http://u:p@h/", "https://user:pw@db.local:5432/x", "+1 (415) 555-0100", "415.555.0100", "10.0.0.12", "AKIAABCDEFGHIJKLMNOP", "ghp_abcdefghijklmnop1234", "xoxb-1234567890-abc", `AIza${"a".repeat(35)}`, "sk-proj-abcdefghijklmnop1234", "pk_live_abcdefghijklmnopqrst", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop", "GB82WEST12345698765432", "a".repeat(31), "b".repeat(33), "chatcmpl-0123456789abcdefghijklmnopqrstuv", "\u00e9", "\u65e5\u672c", "@", ".", "-", "_", ":", "/", "x", "1", "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----", "ftp://a:b@c", "a@b.c", "user+tag@sub.example.com"];
+function randomTexts(n, seed = 7) {
+  const next = (m) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % m; };
+  return Array.from({ length: n }, () => Array.from({ length: 2 + next(8) }, () => PIECES[next(PIECES.length)]).join(""));
+}
+
+test("3,000 random texts mask alike in Node and in Python", () => {
+  const texts = randomTexts(3000);
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.pii import scrub
+sys.stdout.write(json.dumps([scrub(t) for t in json.load(sys.stdin)]))`, PYTHON], { input: JSON.stringify(texts), encoding: "utf8" }));
+  assert.deepEqual(python, texts.map(scrub));
+});
+
 // Turns as Node holds them, rebuilt in Python from the same bytes and shaped there: calls seen on the
 // network, realtime answers with their socket's events, steps, and what the person received.
 const SHAPE = `import base64, json, sys
