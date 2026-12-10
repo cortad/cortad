@@ -12,7 +12,7 @@ namespace Cortad;
  */
 final class Cortad
 {
-    public const VERSION = '1.0.0';
+    public const VERSION = '1.1.0';
 
     /**
      * Opens a turn for the request being served, sent after its response. Laravel does this by itself.

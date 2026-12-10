@@ -13,7 +13,7 @@ namespace Cortad;
 public static class Deming
 {
     /// <summary>This package's release.</summary>
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0";
 
     /// <summary>
     /// Watches every HttpClient request in the process, and the requests an ASP.NET Core app serves.
