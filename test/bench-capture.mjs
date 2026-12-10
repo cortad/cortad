@@ -6,7 +6,7 @@ import { KEY } from "./fake.mjs";
 // when a figure is over its budget.
 
 const BUDGET_NS = { request: 300, json: 500, lifecycle: 800, outside: 100, inside: 1_000, call: 10_000, chunk: 200 };
-// The budgets hold on the machine they were set on, an Apple M4 Pro, where Node dispatches a bare
+// The budgets hold on the machine they were set on, where Node dispatches a bare
 // request in 60 ns. A slower machine (a CI runner runs three to four times slower) gets them scaled by
 // how much slower it dispatches the same request, measured below.
 const REFERENCE_NS = 60;

@@ -6,7 +6,7 @@ import (
 )
 
 // TestOverheadBudgets holds Cortad's cost on the app's path to its budget, measured against the same
-// work done bare. A budget is set on the machine the README measures (an Apple M4 Pro); a slower
+// work done bare. A budget is set on the machine the README measures; a slower
 // machine, such as a CI runner, scales each budget by how much slower it does the bare work, as the
 // npm package's benchmarks do. Each side is the best of three runs, taken in turn, so a noisy runner
 // is not read as a slow Cortad. Runs in CI, with -v, or with CORTAD_BUDGETS set.

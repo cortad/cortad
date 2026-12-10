@@ -16,7 +16,7 @@ public sealed class BudgetFactAttribute : FactAttribute
 
 /// <summary>
 /// Holds Cortad's cost on the app's path to its budget, measured against the same work done bare. The
-/// budgets are set on the machine the README measures (an Apple M4 Pro); a slower one, such as a CI
+/// budgets are set on the machine the README measures; a slower one, such as a CI
 /// runner, scales them by how much slower it does the same bare work, as the Go and npm benchmarks do. Twice: Cortad's own work with nothing else in the way, and the
 /// whole round trip through a real server and a real connection, which has the framework's cost of
 /// writing events and the noise of loopback.

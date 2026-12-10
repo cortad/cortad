@@ -66,7 +66,7 @@ quiet, and no request waits for them. The thread starts again in a forked child,
 made itself. At exit, what still waits is sent for up to two seconds; a program with nothing waiting exits
 at once. Cortad's own requests are never watched.
 
-Added to each path on an Apple M4 Pro under Ruby 4.0.10 (`rake budget`), measured against the same work done
+Added to each path under Ruby 4.0.10 (`rake budget`), measured against the same work done
 with Cortad not loaded, the least of three pairs. The outbound paths run over `Net::HTTP` on an in-memory
 connection, so the network's own noise is out of the figure. The last row is a whole request that calls a
 model, served through the middleware with its body iterated and closed, with the sender thread masking,

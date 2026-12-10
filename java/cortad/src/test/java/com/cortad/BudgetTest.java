@@ -23,7 +23,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * slower machine moves both sides. Runs with {@code -Dcortad.budgets}.
  */
 class BudgetTest {
-    /** The bare model call on the Apple M4 Pro the budgets were set on. */
+    /** The bare model call on the reference machine the budgets were set on. */
     private static final double REFERENCE_BARE_NANOS = 300;
     private static double scale = 1;
     private static final int ROUNDS = 9;

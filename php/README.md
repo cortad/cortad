@@ -75,7 +75,7 @@ through the proxy `HTTPS_PROXY` names, as a CONNECT tunnel, unless `NO_PROXY` na
 process environment is read. A delivery the API cannot take yet waits in the process and goes again
 after 1, 2, 4 and 8 seconds, five attempts in all; a PHP-FPM request ends with its process, so it tries once.
 
-Added to each request on an Apple M4 Pro (`composer bench`), measured against the same work done
+Added to each request (`composer bench`), measured against the same work done
 without Cortad:
 
 | Path | Added |

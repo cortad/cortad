@@ -163,7 +163,7 @@ Instrumentation errors remain isolated from the application. The register line c
 
 ## Performance
 
-Measured on an Apple M4 Pro running Node.js 26: medians from test/bench.mjs, and of three runs of test/bench-capture.mjs.
+Measured with Node.js 26: medians from test/bench.mjs, and of three runs of test/bench-capture.mjs.
 
 | Operation | Overhead | CI budget |
 |---|---:|---:|

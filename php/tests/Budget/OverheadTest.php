@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Holds what Cortad adds to the app's path to its budget, measured against the same work done bare.
- * The budgets are set on an Apple M4 Pro; a slower machine, such as a CI runner, scales them by how much
+ * The budgets are set on the reference machine; a slower machine, such as a CI runner, scales them by how much
  * slower it does the same bare call, as the other runtimes do. Run with `composer bench`.
  */
 final class OverheadTest extends TestCase

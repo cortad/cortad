@@ -5,9 +5,9 @@ require_relative "../bench/bench"
 # loaded, so a slower machine moves both sides. Runs when CORTAD_BUDGETS is set (CI sets it through the
 # ruby job) or through rake budget.
 class BudgetTest < Minitest::Test
-  # Nanoseconds added to one operation, about four times what an Apple M4 Pro measures. A slower machine,
+  # Nanoseconds added to one operation, about four times what the reference machine measures. A slower machine,
   # such as a CI runner, scales them by how much slower it does the bare outbound request, as the other
-  # runtimes do; REFERENCE_BARE_NS is that request on the M4 Pro.
+  # runtimes do; REFERENCE_BARE_NS is that request on the reference machine.
   BUDGETS = { "request" => 6_000, "outbound" => 2_500, "step" => 8_000, "model" => 48_000, "turn" => 190_000 }.freeze
   REFERENCE_BARE_NS = 13_800.0
 

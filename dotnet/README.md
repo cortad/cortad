@@ -85,7 +85,7 @@ Nothing it can see.
 
 ## Overhead
 
-Added to each request on an Apple M4 Pro, measured against the same work done without Cortad
+Added to each request, measured against the same work done without Cortad
 (`CORTAD_BUDGETS=1 dotnet test test/Cortad.Tests -c Release --filter FullyQualifiedName~Budgets`;
 median of five runs). The first column is Cortad's own work with no network or server in the way. The
 second is the whole round trip through a real server and connection, which includes the framework's

@@ -79,7 +79,7 @@ Two things differ from a bare client, both Java's own:
 Cortad reads the response's content type and encoding, never a header you send, never the provider key,
 never a query string.
 
-Added to each request on an Apple M4 Pro (`mvn -pl cortad test -Dtest=BudgetTest -Dcortad.budgets=1`),
+Added to each request (`mvn -pl cortad test -Dtest=BudgetTest -Dcortad.budgets=1`),
 measured against the same work done without Cortad, with a 128 byte request and a 218 byte response:
 
 | Path | JDK 26 | JDK 17 |
