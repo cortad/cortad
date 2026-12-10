@@ -5,6 +5,7 @@ require "json"
 require "rbconfig"
 require "rack"
 require_relative "canned"
+require_relative "stuck"
 
 MODE = ARGV.fetch(0)
 ROUNDS = 7
