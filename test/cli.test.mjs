@@ -97,6 +97,8 @@ test("verify: no Deming lines yet, then the lines found and a sample turn delive
   assert.match(turn.user, /^[0-9a-f]{64}$/, "the sample's person goes as a digest, as any turn's does");
   assert.match(turn.conversation, /^[0-9a-f]{64}$/, "and its conversation");
   assert.notEqual(turn.user, turn.conversation);
+  // An app whose sign-in Deming reads on its own is not asked for an identify line.
+  assert.match(stdout, /Identify users, only where the app signs people in some way Deming does not read on its own\..* Passport, .* Django auth, .* Spring Security\. Leave this one out for those/);
 });
 
 test("replay: the page tag for this account, asked for the app's address when one is given", async () => {
