@@ -21,7 +21,7 @@ var (
 	conversationKeys = []string{"conversationId", "conversation_id", "sessionId", "session_id", "chatId", "chat_id", "threadId", "thread_id", "convoId", "convo_id"}
 	inPath           = regexp.MustCompile(`/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|$)`)
 	visitID          = regexp.MustCompile(`^[0-9a-f-]{8,64}$`)
-	visitLanguage    = regexp.MustCompile(`(?:^|,)\s*x-cortad-([0-9a-f-]{8,64})\s*(?:,|$)`)
+	visitLanguage    = regexp.MustCompile(`(?:^|,)[ \t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \t]*(?:,|$)`)
 )
 
 func inferRequest(t *turn, r *http.Request, userHeader string) {
@@ -48,14 +48,15 @@ func inferRequest(t *turn, r *http.Request, userHeader string) {
 }
 
 // The Cortad page tag's visit, which links the turn to its recording: its header on a request to the
-// page's own server; on the app's other hosts an x-cortad-<visit> entry in Content-Language, which
-// CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials.
+// page's own server; on the app's other hosts a Content-Language entry x-cortad- and its 32 hex digits
+// in four groups of 8, a valid BCP 47 tag CORS lets through unasked; or its cookie, up to the first
+// dot, where the app sends credentials.
 func visitOf(r *http.Request) string {
 	if v := r.Header.Get("X-Cortad-Visit"); visitID.MatchString(v) {
 		return v
 	}
 	if m := visitLanguage.FindStringSubmatch(r.Header.Get("Content-Language")); m != nil {
-		return m[1]
+		return m[1] + "-" + m[2] + "-" + m[3] + "-" + m[4] + "-" + m[5] + m[6]
 	}
 	if c, err := r.Cookie("cortad_visit"); err == nil {
 		if v, _, _ := strings.Cut(c.Value, "."); visitID.MatchString(v) {

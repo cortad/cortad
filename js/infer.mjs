@@ -16,6 +16,7 @@ const MOST_TEXT = 32 * 1024;
 const id = (v) => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v !== "" && v.length <= MOST_ID);
 const firstId = (...vs) => vs.find(id);
 const VISIT = /^[0-9a-f-]{8,64}$/;
+const VISIT_LANGUAGE = /(?:^|,)[ \t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \t]*(?:,|$)/;
 
 // The person the app's own server-side auth already verified and left on the request (Passport's
 // req.user, express-jwt's req.auth, a server-side session's user), else the header the app's own
@@ -60,13 +61,14 @@ export function fromBody(parts) {
 }
 
 // The Cortad page tag's visit, which links the turn to its recording: its header on a request to the
-// page's own server; on the app's other hosts an x-cortad-<visit> entry in Content-Language, which
-// CORS lets through unasked; or its cookie (up to the first dot) where the app sends credentials.
+// page's own server; on the app's other hosts a Content-Language entry x-cortad- and its 32 hex digits
+// in four groups of 8, a valid BCP 47 tag CORS lets through unasked; or its cookie (up to the first
+// dot) where the app sends credentials.
 export function visitOf(req) {
   const header = req.headers?.["x-cortad-visit"];
   if (typeof header === "string" && VISIT.test(header)) return header;
-  const language = /(?:^|,)\s*x-cortad-([0-9a-f-]{8,64})\s*(?:,|$)/.exec(req.headers?.["content-language"] ?? "")?.[1];
-  if (language) return language;
+  const language = VISIT_LANGUAGE.exec(req.headers?.["content-language"] ?? "");
+  if (language) return `${language[1]}-${language[2]}-${language[3]}-${language[4]}-${language[5]}${language[6]}`;
   const cookie = /(?:^|;\s*)cortad_visit=([^;.]+)/.exec(req.headers?.cookie ?? "")?.[1];
   return cookie && VISIT.test(cookie) ? cookie : undefined;
 }

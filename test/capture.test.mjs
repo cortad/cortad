@@ -131,12 +131,14 @@ test("nothing a client sends names a person: a header, a body's userId, a bearer
 });
 
 test("on another host the visit comes in Content-Language, beside the app's own language, and the header still wins", async () => {
-  const visit = "01938f2a-7b3c-7d4e-9f00-123456789abc";
-  const [carried] = await turnsAfter(() => post("/chat/c-1", { message: "hi" }, { "content-language": `ar, x-cortad-${visit}` }));
-  assert.equal(carried.visit, visit);
-  const [own] = await turnsAfter(() => post("/chat/c-2", { message: "hi" }, { "content-language": "x-cortad-nope!" }));
+  const visit = "01937c4e-7b3c-7d4e-9f00-123456789abc";
+  const [carried] = await turnsAfter(() => post("/chat/c-1", { message: "hi" }, { "content-language": "ar, x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc" }));
+  assert.equal(carried.visit, visit, "rebuilt from its four groups of 8");
+  const [old] = await turnsAfter(() => post("/chat/c-2", { message: "hi" }, { "content-language": `x-cortad-${visit}` }));
+  assert.equal(old.visit, undefined, "the visit as a uuid is no BCP 47 tag and is left alone");
+  const [own] = await turnsAfter(() => post("/chat/c-3", { message: "hi" }, { "content-language": "x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC" }));
   assert.equal(own.visit, undefined, "a language that is not a visit is left alone");
-  const [both] = await turnsAfter(() => post("/chat/c-3", { message: "hi" }, { "x-cortad-visit": visit, "content-language": "x-cortad-0000aaaa", cookie: "cortad_visit=1111bbbb.w.p" }));
+  const [both] = await turnsAfter(() => post("/chat/c-4", { message: "hi" }, { "x-cortad-visit": visit, "content-language": "x-cortad-00000000-00000000-00000000-00000000", cookie: "cortad_visit=1111bbbb.w.p" }));
   assert.equal(both.visit, visit);
 });
 

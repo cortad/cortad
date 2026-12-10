@@ -90,7 +90,8 @@ final class InferTest extends TestCase
         yield 'cookie' => [['HTTP_COOKIE' => 'x=1; cortad_visit=0f0e0d0c-bbbb'], '0f0e0d0c-bbbb'];
         yield 'neither a visit' => [['HTTP_X_CORTAD_VISIT' => 'not a visit!'], ''];
         yield 'the tag\'s cookie, up to its first dot' => [['HTTP_COOKIE' => 'cortad_visit=0f0e0d0c-cccc.w1.p1'], '0f0e0d0c-cccc'];
-        yield 'content-language, from another host' => [['HTTP_CONTENT_LANGUAGE' => 'ar, x-cortad-0f0e0d0c-dddd', 'HTTP_COOKIE' => 'cortad_visit=1111bbbb.w.p'], '0f0e0d0c-dddd'];
-        yield 'a language that is not a visit' => [['HTTP_CONTENT_LANGUAGE' => 'x-cortad-nope!'], ''];
+        yield 'content-language, from another host' => [['HTTP_CONTENT_LANGUAGE' => 'ar, x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc', 'HTTP_COOKIE' => 'cortad_visit=1111bbbb.w.p'], '01937c4e-7b3c-7d4e-9f00-123456789abc'];
+        yield 'the visit as a uuid, no BCP 47 tag' => [['HTTP_CONTENT_LANGUAGE' => 'x-cortad-01937c4e-7b3c-7d4e-9f00-123456789abc'], ''];
+        yield 'a language that is not a visit' => [['HTTP_CONTENT_LANGUAGE' => 'x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC'], ''];
     }
 }

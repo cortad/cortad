@@ -923,11 +923,13 @@ func TestTraitsKeepThePeopleIdentifiedLastAndMergeEachCall(t *testing.T) {
 }
 
 func TestVisitFromHeaderLanguageOrCookie(t *testing.T) {
-	const visit = "01938f2a-7b3c-7d4e-9f00-123456789abc"
+	const visit, language = "01937c4e-7b3c-7d4e-9f00-123456789abc", "x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc"
 	for _, c := range []struct{ header, language, cookie, want string }{
-		{header: visit, language: "x-cortad-0000aaaa", cookie: "1111bbbb.w.p", want: visit},
-		{language: "ar, x-cortad-" + visit, want: visit},
-		{language: "x-cortad-nope!", cookie: visit + ".w1.p1", want: visit},
+		{header: visit, language: "x-cortad-00000000-00000000-00000000-00000000", cookie: "1111bbbb.w.p", want: visit},
+		{language: "ar, " + language + " ,en", want: visit},
+		{language: "x-cortad-" + visit, want: ""},
+		{language: "x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC", cookie: visit + ".w1.p1", want: visit},
+		{language: language + "-0", want: ""},
 		{language: "en", want: ""},
 	} {
 		r, _ := http.NewRequest(http.MethodGet, "/", nil)

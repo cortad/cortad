@@ -17,7 +17,7 @@ final class Infer
     private const CONVERSATION_KEYS = ['conversationId', 'conversation_id', 'sessionId', 'session_id', 'chatId', 'chat_id', 'threadId', 'thread_id', 'convoId', 'convo_id'];
     private const IN_PATH = '#/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|\z)#';
     private const VISIT = '/\A[0-9a-f-]{8,64}\z/';
-    private const VISIT_LANGUAGE = '/(?:\A|,)\s*x-cortad-([0-9a-f-]{8,64})\s*(?:,|\z)/';
+    private const VISIT_LANGUAGE = '/(?:\A|,)[ \t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \t]*(?:,|\z)/';
 
     public static function apply(Turn $turn, Inbound $in): void
     {
@@ -28,10 +28,10 @@ final class Infer
         if ($turn->conversation === '') {
             [$turn->conversation, $turn->conversationSource] = self::conversation($in, $body);
         }
-        // The page tag's visit: its header on the page's own server; on the app's other hosts an
-        // x-cortad-<visit> entry in Content-Language, which CORS lets through unasked; or its cookie, up
-        // to the first dot, where the app sends credentials.
-        $language = preg_match(self::VISIT_LANGUAGE, $in->language, $m) === 1 ? $m[1] : '';
+        // The page tag's visit: its header on the page's own server; on the app's other hosts a
+        // Content-Language entry x-cortad- and its 32 hex digits in four groups of 8, a valid BCP 47 tag
+        // CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials.
+        $language = preg_match(self::VISIT_LANGUAGE, $in->language, $m) === 1 ? "$m[1]-$m[2]-$m[3]-$m[4]-$m[5]$m[6]" : '';
         foreach ([$in->visit, $language, explode('.', $in->cookie('cortad_visit'), 2)[0]] as $visit) {
             if (preg_match(self::VISIT, $visit)) {
                 $turn->visit = $visit;

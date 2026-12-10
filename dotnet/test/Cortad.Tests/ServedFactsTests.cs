@@ -23,14 +23,14 @@ public class ServedFactsTests : RuntimeTest
         request.Headers.Add("X-Cortad-Visit", "NOT A VISIT");
         request.Headers.Add("Cookie", "theme=dark; cortad_visit=1111bbbb.w.p");
         request.Content = new StringContent("");
-        request.Content.Headers.TryAddWithoutValidation("Content-Language", "x-cortad-0f0e0d0c-aaaa");
+        request.Content.Headers.TryAddWithoutValidation("Content-Language", "x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc");
         using var response = await new HttpClient().SendAsync(request);
 
         var turn = Assert.Single(await Sink.Wait(1));
 
         Assert.Equal(Digest("user", "user-1"), turn.GetProperty("user").GetString());
         Assert.Equal(Digest("conversation", "first"), turn.GetProperty("conversation").GetString());
-        Assert.Equal("0f0e0d0c-aaaa", turn.GetProperty("visit").GetString());
+        Assert.Equal("01937c4e-7b3c-7d4e-9f00-123456789abc", turn.GetProperty("visit").GetString());
     }
 
     [Fact]

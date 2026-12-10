@@ -38,7 +38,7 @@ internal static partial class Infer
     [GeneratedRegex(@"\A[0-9a-f-]{8,64}\z", RegexOptions.CultureInvariant)]
     private static partial Regex VisitId();
 
-    [GeneratedRegex(@"(?:^|,)\s*x-cortad-([0-9a-f-]{8,64})\s*(?:,|\z)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:\A|,)[ \t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \t]*(?:,|\z)", RegexOptions.CultureInvariant)]
     private static partial Regex VisitLanguage();
 
     [GeneratedRegex(@"(?:^|;\s*)cortad_visit=([^;.]*)", RegexOptions.CultureInvariant)]
@@ -56,14 +56,18 @@ internal static partial class Infer
         }
     }
 
-    // The page tag's visit: its header on the page's own server; on the app's other hosts an
-    // x-cortad-<visit> entry in Content-Language, which CORS lets through unasked; or its cookie, up to
-    // the first dot, where the app sends credentials.
+    // The page tag's visit: its header on the page's own server; on the app's other hosts a
+    // Content-Language entry x-cortad- and its 32 hex digits in four groups of 8, a valid BCP 47 tag
+    // CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials.
     static string? Visit(RequestFacts request)
     {
         if (request.VisitHeader is { } header && VisitId().IsMatch(header)) return header;
         var language = VisitLanguage().Match(request.ContentLanguage ?? "");
-        if (language.Success) return language.Groups[1].Value;
+        if (language.Success)
+        {
+            var g = language.Groups;
+            return $"{g[1].Value}-{g[2].Value}-{g[3].Value}-{g[4].Value}-{g[5].Value}{g[6].Value}";
+        }
         var cookie = VisitCookie().Match(request.Cookie ?? "");
         return cookie.Success && VisitId().IsMatch(cookie.Groups[1].Value) ? cookie.Groups[1].Value : null;
     }

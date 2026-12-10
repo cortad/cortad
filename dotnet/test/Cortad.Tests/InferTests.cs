@@ -96,7 +96,13 @@ public class InferTests
         Assert.Equal("0f0e0d0c-aaaa", Read(new() { VisitHeader = "NOT A VISIT", Cookie = "a=b; cortad_visit=0f0e0d0c-aaaa" }).Visit);
         Assert.Equal("", Read(new() { Cookie = "cortad_visit=nope" }).Visit);
         Assert.Equal("0f0e0d0c-aaaa", Read(new() { Cookie = "cortad_visit=0f0e0d0c-aaaa.w1.p1" }).Visit);
-        Assert.Equal("0f0e0d0c-aaaa", Read(new() { ContentLanguage = "ar, x-cortad-0f0e0d0c-aaaa", Cookie = "cortad_visit=1111bbbb.w.p" }).Visit);
-        Assert.Equal("", Read(new() { ContentLanguage = "x-cortad-nope!" }).Visit);
     }
+
+    [Theory]
+    [InlineData("ar, x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc", "01937c4e-7b3c-7d4e-9f00-123456789abc")]
+    [InlineData("x-cortad-01937c4e-7b3c-7d4e-9f00-123456789abc", "")]
+    [InlineData("x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC", "")]
+    [InlineData("x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc-0", "")]
+    public void ContentLanguageCarriesAVisitOnlyAsFourGroupsOf8(string language, string visit) =>
+        Assert.Equal(visit, Read(new() { ContentLanguage = language }).Visit);
 }

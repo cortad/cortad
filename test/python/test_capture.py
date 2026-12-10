@@ -21,6 +21,7 @@ from apps import CHAT, api, chat, serve, web
 from harness import KEY, M, ROOT, chat_id, deming, digest, post, said, sent_turns, token, turns_after
 
 VISIT = "01938f2a-7b3c-7d4e-9f00-123456789abc"
+LANGUAGE = "x-cortad-01938f2a-7b3c7d4e-9f001234-56789abc"
 
 
 class Capture(unittest.TestCase):
@@ -130,7 +131,7 @@ class Capture(unittest.TestCase):
         from django.core.handlers.wsgi import WSGIHandler
 
         def wsgi():
-            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-1234567/ask", "HTTP_X_FORWARDED_USER": "u_5", "HTTP_CONTENT_LANGUAGE": f"x-cortad-{VISIT}"}
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-1234567/ask", "HTTP_X_FORWARDED_USER": "u_5", "HTTP_CONTENT_LANGUAGE": LANGUAGE}
             wsgiref.util.setup_testing_defaults(environ)
             body = WSGIHandler()(environ, lambda *args: None)
             b"".join(body)
@@ -146,13 +147,20 @@ class Capture(unittest.TestCase):
             async def send(message):
                 sent.append(message)
 
-            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-7654321/ask", "raw_path": b"/conversations/conv-7654321/ask", "query_string": b"", "headers": [(b"x-forwarded-user", b"u_6"), (b"content-language", f"ar, x-cortad-{VISIT}".encode())]}
+            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-7654321/ask", "raw_path": b"/conversations/conv-7654321/ask", "query_string": b"", "headers": [(b"x-forwarded-user", b"u_6"), (b"content-language", f"ar, {LANGUAGE}".encode())]}
             await ASGIHandler()(scope, receive, send)
 
         for run, conversation, user in ((wsgi, "conv-1234567", "u_5"), (lambda: asyncio.run(asgi()), "conv-7654321", "u_6")):
             (turn,) = turns_after(run)
             self.assertEqual((turn["conversation"], turn["user"], turn["status"], turn["output"]), (chat_id(conversation), digest(user), 200, "Your claim is open."))
             self.assertEqual(turn["visit"], VISIT, "the page tag's visit, carried from another host in Content-Language")
+
+    def test_content_language_carries_a_visit_only_as_four_groups_of_8(self):
+        from cortad.capture.server import _visit_of
+
+        self.assertEqual(_visit_of({"content-language": f"ar, {LANGUAGE}"}), VISIT)
+        for language in (f"x-cortad-{VISIT}", "x-cortad-01938F2A-7B3C7D4E-9F001234-56789ABC", f"{LANGUAGE}-0"):
+            self.assertIsNone(_visit_of({"content-language": language}), language)
 
     def test_the_gateways_header_sent_twice_names_no_one(self):
         """ASGI keeps each copy; a WSGI server joins them with a comma before the app sees them."""

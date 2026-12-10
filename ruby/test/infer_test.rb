@@ -52,8 +52,11 @@ class InferTest < Minitest::Test
     assert_equal "0f0e0d0c-bbbb", read("HTTP_COOKIE" => "a=b; cortad_visit=0f0e0d0c-bbbb").visit
     assert_nil read("HTTP_X_CORTAD_VISIT" => "not a visit!").visit
     assert_equal "0f0e0d0c-cccc", read("HTTP_COOKIE" => "cortad_visit=0f0e0d0c-cccc.w1.p1").visit
-    assert_equal "0f0e0d0c-dddd", read("HTTP_CONTENT_LANGUAGE" => "ar, x-cortad-0f0e0d0c-dddd", "HTTP_COOKIE" => "cortad_visit=1111bbbb.w.p").visit
-    assert_nil read("HTTP_CONTENT_LANGUAGE" => "x-cortad-nope!").visit
+    assert_equal "01937c4e-7b3c-7d4e-9f00-123456789abc",
+                 read("HTTP_CONTENT_LANGUAGE" => "ar, x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc",
+                      "HTTP_COOKIE" => "cortad_visit=1111bbbb.w.p").visit
+    assert_nil read("HTTP_CONTENT_LANGUAGE" => "x-cortad-01937c4e-7b3c-7d4e-9f00-123456789abc").visit
+    assert_nil read("HTTP_CONTENT_LANGUAGE" => "x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC").visit
   end
 
   def test_a_number_json_cannot_hold_is_not_an_id

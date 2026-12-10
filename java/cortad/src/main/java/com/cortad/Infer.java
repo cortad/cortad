@@ -27,7 +27,8 @@ final class Infer {
     private static final Pattern IN_PATH = Pattern.compile(
             "/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|$)");
     private static final Pattern VISIT = Pattern.compile("^[0-9a-f-]{8,64}$");
-    private static final Pattern VISIT_LANGUAGE = Pattern.compile("(?:^|,)\\s*x-cortad-([0-9a-f-]{8,64})\\s*(?:,|$)");
+    private static final Pattern VISIT_LANGUAGE = Pattern.compile(
+            "(?:^|,)[ \\t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \\t]*(?:,|\\z)");
     private static final Pattern VISIT_COOKIE = Pattern.compile("(?:^|;\\s*)cortad_visit=([^;.]*)");
 
     private Infer() {}
@@ -54,9 +55,9 @@ final class Infer {
         }
     }
 
-    // The page tag's visit: its header on the page's own server; on the app's other hosts an
-    // x-cortad-<visit> entry in Content-Language, which CORS lets through unasked; or its cookie, up to
-    // the first dot, where the app sends credentials.
+    // The page tag's visit: its header on the page's own server; on the app's other hosts a
+    // Content-Language entry x-cortad- and its 32 hex digits in four groups of 8, a valid BCP 47 tag
+    // CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials.
     private static String visit(Incoming in) {
         if (in.visit() != null) {
             if (VISIT.matcher(in.visit()).matches()) {
@@ -64,7 +65,7 @@ final class Infer {
             }
             Matcher m = VISIT_LANGUAGE.matcher(in.visit());
             if (m.find()) {
-                return m.group(1);
+                return m.group(1) + "-" + m.group(2) + "-" + m.group(3) + "-" + m.group(4) + "-" + m.group(5) + m.group(6);
             }
         }
         if (in.cookie() != null) {
