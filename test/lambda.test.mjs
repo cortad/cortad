@@ -1,15 +1,14 @@
 import axios from "axios";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // An AWS Lambda handler behind API Gateway: a turn per invocation with the conversation from the event,
 // the person its authorizer verified, and what the caller received, already sent when the handler
 // returns.
 
 let server, deming;
-const digest = (id) => createHash("sha256").update(`cortad:user:${id}`).digest("hex");
+const digest = (id) => idDigest("user", id);
 const jwt = (sub) => `Bearer ${btoa(JSON.stringify({ alg: "none" }))}.${btoa(JSON.stringify({ sub })).replace(/=+$/, "")}.sig`;
 
 before(async () => {
@@ -37,7 +36,7 @@ test("each invocation is a turn, sent before the handler returns", async () => {
   const turns = server.batches.slice(before).flatMap((b) => b.body.turns ?? []);
   assert.equal(turns.length, 1, "already sent when the handler returned");
   const [t] = turns;
-  assert.equal(t.conversation, "lambda-chat-1");
+  assert.equal(t.conversation, idDigest("conversation", "lambda-chat-1"));
   assert.equal(t.user, digest("u_lambda"));
   assert.equal(t.user_source, "request");
   assert.equal(t.input, "Is my claim open?");
@@ -85,8 +84,8 @@ test("deming.handler: a Worker's request is a turn, with the person the app name
   await Promise.all(waited);
   await new Promise((r) => setTimeout(r, 30));
   await deming.flush();
-  const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === "conv-worker-1");
-  assert.equal(turn.user, createHash("sha256").update("cortad:user:u_worker").digest("hex"));
+  const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === idDigest("conversation", "conv-worker-1"));
+  assert.equal(turn.user, digest("u_worker"));
   assert.equal(turn.delivered.text, "Your claim is open.");
   assert.ok(waited.length > 0, "the send handed to waitUntil");
 });

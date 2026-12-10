@@ -13,7 +13,7 @@ import unittest
 import wsgiref.simple_server
 
 import served
-from harness import ANSWER, chat, digest, jwt, post, turns_after
+from harness import ANSWER, chat, chat_id, jwt, post, turns_after
 from test_servers import QuietHandler, thread_server, uvicorn_server
 
 ASGI = uvicorn_server(served.asgi)
@@ -28,10 +28,10 @@ def one(path, body, headers=None, base=ASGI):
 class Requests(unittest.TestCase):
     def test_ids_in_the_json_body_as_the_app_read_it(self):
         turn = one("/chat", {"chatId": "chat-body-1", "userId": "u_body", "message": "Is my claim open?"})
-        self.assertEqual((turn["conversation"], turn["conversation_source"]), ("chat-body-1", "request"))
+        self.assertEqual((turn["conversation"], turn["conversation_source"]), (chat_id("chat-body-1"), "request"))
         self.assertEqual(turn.get("user"), None, "a userId in the body names no one")
         vercel = one("/chat", {"id": "chat-vercel-1", "messages": [{"role": "user", "content": "Is my claim open?"}]}, base=WSGI)
-        self.assertEqual(vercel["conversation"], "chat-vercel-1", "the Vercel AI SDK's chat id beside its messages, read through wsgi.input")
+        self.assertEqual(vercel["conversation"], chat_id("chat-vercel-1"), "the Vercel AI SDK's chat id beside its messages, read through wsgi.input")
 
     def test_a_body_the_app_never_read_is_never_read(self):
         turn = one("/noread", {"chatId": "chat-unread-1", "userId": "u_unread"})
@@ -62,7 +62,7 @@ class Requests(unittest.TestCase):
             sent(begin("POST", "https://api.example.com", "/v1/chat/completions"), json.dumps(chat("gpt-test", "Is my claim open?")))
             context.reset(token)
             turn.close({})
-            turns = [t for t in turns_after(lambda: time.sleep(0.3)) if t["conversation"] == "never-ends"]
+            turns = [t for t in turns_after(lambda: time.sleep(0.3)) if t["conversation"] == chat_id("never-ends")]
         finally:
             scope._MOST_WAIT_S = waited
         self.assertEqual([(len(t["calls"]), t["calls"][0]["end"]) for t in turns], [(1, None)], "sent with the call still open, as Node's timer sends it")

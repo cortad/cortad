@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
 import WS, { WebSocketServer } from "ws";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // Realtime model APIs over WebSocket, through the ws package and the global WebSocket: each answer is
 // a turn of the socket's conversation, with the instructions, what was typed or said, the answer, the
@@ -113,7 +112,7 @@ test("a realtime session opened inside deming.run carries the person and convers
   const turns = await turnsOf(() => deming.run(() => openaiSession(WS), { user: "caller-7", conversation: "call-7" }));
   assert.equal(turns.length, 2);
   for (const t of turns) {
-    assert.equal(t.conversation, "call-7");
-    assert.equal(t.user, createHash("sha256").update("cortad:user:caller-7").digest("hex"));
+    assert.equal(t.conversation, idDigest("conversation", "call-7"));
+    assert.equal(t.user, idDigest("user", "caller-7"));
   }
 });

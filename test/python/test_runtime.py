@@ -3,6 +3,7 @@ the SDK gives it, and Cortad gets the turn with every call, its messages, output
 
 import asyncio
 import hashlib
+import hmac
 import json
 import os
 import subprocess
@@ -49,10 +50,19 @@ class Runtime(unittest.TestCase):
         batches = json.load(urllib.request.urlopen(f"{self.origin}/__batches"))
         found = [t for b in batches for t in (b["body"].get("turns") or []) if t["id"] == turn.id]
         self.assertEqual(len(found), 1, "the turn reached Cortad, signed")
-        self.assertEqual(found[0]["user"], hashlib.sha256(b"cortad:user:u_42").hexdigest())
+        key = os.environ["CORTAD_API_KEY"].encode()
+        self.assertEqual(found[0]["user"], hmac.new(key, b"cortad:user:u_42", hashlib.sha256).hexdigest())
+        self.assertEqual(found[0]["conversation"], hmac.new(key, b"cortad:conversation:c_1", hashlib.sha256).hexdigest())
         self.assertNotIn("u_42", json.dumps([b["body"] for b in batches]))
         self.assertEqual(found[0]["visit"], VISIT, "the page tag's visit goes with the turn")
         return found[0]
+
+    def test_ids_leave_as_the_digests_every_runtime_makes(self):
+        from cortad.wire import digester
+
+        fixture = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "ids.json").read_text("utf-8"))
+        digest = digester(fixture["key"])
+        self.assertEqual([digest(c["kind"], c["id"]) for c in fixture["ids"]], [c["digest"] for c in fixture["ids"]])
 
     def test_identify_traits_go_with_later_turns(self):
         self.deming.identify("u_7", {"plan": "pro", "seats": 3})

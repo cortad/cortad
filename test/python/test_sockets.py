@@ -15,7 +15,7 @@ import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from websockets.sync.client import connect
 
-from harness import CHAT, chat, digest, jwt, sent_turns, until
+from harness import CHAT, chat, chat_id, digest, jwt, sent_turns, until
 
 app = FastAPI()
 
@@ -62,8 +62,8 @@ class Sockets(unittest.TestCase):
                 while json.loads(ws.recv())["type"] != "done":
                     pass
             time.sleep(1.3)
-        until(lambda: len([t for t in sent_turns() if t.get("conversation") == "conv-py-socket"]) >= 2, 10)
-        turns = [t for t in sent_turns() if t.get("conversation") == "conv-py-socket"]
+        until(lambda: len([t for t in sent_turns() if t.get("conversation") == chat_id("conv-py-socket")]) >= 2, 10)
+        turns = [t for t in sent_turns() if t.get("conversation") == chat_id("conv-py-socket")]
         self.assertEqual(len(turns), 2, "one turn per message")
         for t in turns:
             self.assertEqual((t["user"], t["user_source"]), (digest("u_socket"), "header"))
@@ -108,8 +108,8 @@ class SocketIO(unittest.TestCase):
             conversation = f"conv-py-sio-{transports[0]}"
             with self.assertNoLogs("cortad", level="WARNING"):  # no hook of Cortad's turned itself off
                 asyncio.run(talk(transports, conversation))
-            until(lambda: len([t for t in sent_turns() if t.get("conversation") == conversation]) >= 2, 10)
-            turns = [t for t in sent_turns() if t.get("conversation") == conversation]
+            until(lambda: len([t for t in sent_turns() if t.get("conversation") == chat_id(conversation)]) >= 2, 10)
+            turns = [t for t in sent_turns() if t.get("conversation") == chat_id(conversation)]
             self.assertEqual(len(turns), 2, f"{transports}: one turn per event")
             for t in turns:
                 self.assertEqual((t["user"], t["user_source"]), (digest("u_sio"), "header"), transports)

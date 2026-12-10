@@ -62,9 +62,15 @@ def signer(key):
     return credentials
 
 
-def subject(user):
-    """As js/wire.mjs subject: the digest a person's id leaves the app as, the same from every path."""
-    return None if user is None or user == "" else hashlib.sha256(f"cortad:user:{user}".encode("utf-8")).hexdigest()
+def digester(key):
+    """As js/wire.mjs digester: what the app's ids for a person and a conversation leave as, an HMAC keyed
+    with the API key, of which Cortad keeps only the SHA-256, so no one there can test a guessed id (an
+    email, a phone number) against it."""
+    secret = key.encode("utf-8")
+
+    def digest(kind, id):
+        return None if id is None or id == "" else hmac.new(secret, f"cortad:{kind}:{id}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return digest
 
 
 def bearer(token):
@@ -80,6 +86,7 @@ class Wire:
     def __init__(self, endpoint, key, sdk, release, user_header=None):
         self.endpoint, self.key, self.sdk, self.release, self.user_header = endpoint, key, sdk, release, user_header
         self.sign = signer(key)
+        self.digest = digester(key)
         self.queues = {k: deque() for k in _KINDS}
         self.dropped = 0
         self.refused = False
@@ -164,7 +171,7 @@ class Wire:
         turns = []
         for t in batch["turns"]:
             try:
-                encoded = t if isinstance(t, str) else _encoded(t)
+                encoded = t if isinstance(t, str) else _encoded(t, self.digest)
                 if encoded is not None:
                     turns.append(encoded)
             except Exception:
@@ -197,7 +204,7 @@ class Wire:
         return "drop"
 
 
-def _encoded(turn):
+def _encoded(turn, digest):
     """None for a turn Cortad opened whose every call sent a body that read as no model's (a chat app's
     own /messages, a mail API's): it made no model call, and goes nowhere."""
     calls = getattr(turn, "calls", None) or []
@@ -205,7 +212,8 @@ def _encoded(turn):
     s = shape(turn)
     if spoke and not s["calls"]:
         return None
-    s["user"] = subject(getattr(turn, "user", None))
+    s["user"] = digest("user", getattr(turn, "user", None))
+    s["conversation"] = digest("conversation", s.get("conversation"))
     gists = s.pop("gists", None)
     if gists is not None:
         s["links"] = _digests(gists["links"])

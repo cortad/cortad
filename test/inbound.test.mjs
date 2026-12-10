@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // Chat over a WebSocket the app serves: each message a person sends is a turn, with the conversation
 // its payload names, the person the app's own check of the upgrade or Socket.IO's middleware left on
 // the socket, and the words the app sent back on the socket.
 
 let server, M;
-const digest = (id) => createHash("sha256").update(`cortad:user:${id}`).digest("hex");
+const digest = (id) => idDigest("user", id);
 const jwt = (sub) => `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.sig`;
 const ask = async (content) => {
   const res = await fetch(`${M}/openai/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "gpt-test", messages: [{ role: "user", content }] }) });
@@ -29,7 +28,7 @@ async function turnsOf(conversation) {
   await new Promise((r) => setTimeout(r, 1_300));
   const { deming } = await import("../js/deming.mjs");
   await deming.flush();
-  return server.batches.flatMap((b) => b.body.turns ?? []).filter((t) => t.conversation === conversation);
+  return server.batches.flatMap((b) => b.body.turns ?? []).filter((t) => t.conversation === idDigest("conversation", conversation));
 }
 
 test("ws: a turn per message, the person the app's check of the upgrade left on its request", async () => {

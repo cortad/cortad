@@ -17,7 +17,7 @@ import unittest
 import wsgiref.simple_server
 
 import served
-from harness import ANSWER, ROOT, digest, post, sent_turns, turns_after, until
+from harness import ANSWER, ROOT, chat_id, digest, post, sent_turns, turns_after, until
 
 ASKED = {"message": "Is my claim open?"}
 
@@ -87,10 +87,10 @@ class Servers(unittest.TestCase):
         url = f"{base}/chat/{conversation}"
         if own_process:
             post(url, ASKED, {"x-forwarded-user": f"u_{name}"})
-            until(lambda: any(t.get("conversation") == conversation for t in sent_turns()), 10)
-            turns = [t for t in sent_turns() if t.get("conversation") == conversation]
+            until(lambda: any(t.get("conversation") == chat_id(conversation) for t in sent_turns()), 10)
+            turns = [t for t in sent_turns() if t.get("conversation") == chat_id(conversation)]
         else:
-            turns = [t for t in turns_after(lambda: post(url, ASKED, {"x-forwarded-user": f"u_{name}"})) if t.get("conversation") == conversation]
+            turns = [t for t in turns_after(lambda: post(url, ASKED, {"x-forwarded-user": f"u_{name}"})) if t.get("conversation") == chat_id(conversation)]
         self.assertEqual(len(turns), 1, f"{name}: one turn for the request")
         turn = turns[0]
         self.assertEqual((turn["user"], turn["user_source"]), (digest(f"u_{name}"), "header"), f"{name}: the person, from the gateway's header")
@@ -194,7 +194,7 @@ class Servers(unittest.TestCase):
         base = thread_server(werkzeug.serving.make_server("127.0.0.1", 0, app, threaded=True))
         turns = turns_after(lambda: post(f"{base}/ask/k-flask-1", ASKED))
         self.assertEqual(len(turns), 1, "the server and the framework watch the request once")
-        self.assertEqual((turns[0]["conversation"], turns[0]["output"]), ("k-flask-1", ANSWER), "the conversation from Flask's own path parameters")
+        self.assertEqual((turns[0]["conversation"], turns[0]["output"]), (chat_id("k-flask-1"), ANSWER), "the conversation from Flask's own path parameters")
 
     def test_quart_and_litestar_at_their_own_entry(self):
         from litestar import Litestar, post as route
@@ -213,7 +213,7 @@ class Servers(unittest.TestCase):
         for name, app in (("quart", quart), ("litestar", Litestar([litestar_chat]))):
             conversation = f"conv-{name}-01"
             turns = turns_after(lambda: asyncio.run(_call(app, f"/chat/{conversation}", ASKED, f"u_{name}")))
-            self.assertEqual([(t["conversation"], t["user"], t["output"]) for t in turns], [(conversation, digest(f"u_{name}"), ANSWER)], name)
+            self.assertEqual([(t["conversation"], t["user"], t["output"]) for t in turns], [(chat_id(conversation), digest(f"u_{name}"), ANSWER)], name)
 
 
 async def _call(app, path, body, user):

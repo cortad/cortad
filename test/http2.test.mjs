@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { connect, createServer } from "node:http2";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // A model call over HTTP/2 (node:http2, as got's http2 mode and custom clients use it): its request
 // and streamed answer read like any other.
@@ -47,7 +47,7 @@ test("model calls over HTTP/2, whole and streamed, are read like any other", asy
   session.close();
   await new Promise((r) => setTimeout(r, 30));
   await deming.flush();
-  const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === "h2");
+  const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === idDigest("conversation", "h2"));
   assert.equal(turn.calls.length, 2);
   for (const c of turn.calls) {
     assert.equal(c.model, "gpt-h2");

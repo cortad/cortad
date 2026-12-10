@@ -18,7 +18,7 @@ import httpx
 import openai
 
 from apps import CHAT, api, chat, serve, web
-from harness import KEY, M, ROOT, deming, digest, post, said, sent_turns, token, turns_after
+from harness import KEY, M, ROOT, chat_id, deming, digest, post, said, sent_turns, token, turns_after
 
 VISIT = "01938f2a-7b3c-7d4e-9f00-123456789abc"
 
@@ -38,7 +38,7 @@ class Capture(unittest.TestCase):
         self.assertEqual(len(turns), 1, "one turn for the request")
         turn = turns[0]
         self.assertIn("Your claim is open.", got["text"], "the person got the answer as before")
-        self.assertEqual((turn["conversation"], turn["conversation_source"]), ("c-123", "request"))
+        self.assertEqual((turn["conversation"], turn["conversation_source"]), (chat_id("c-123"), "request"))
         self.assertEqual((turn["user"], turn["user_source"]), (digest("u_7"), "header"), "the gateway's header, never the token's own claim")
         self.assertEqual(len(turn["calls"]), 2, "the title call and the answer")
         self.assertEqual(turn["primary"], 1, "the answer is the call that read the conversation")
@@ -86,11 +86,11 @@ class Capture(unittest.TestCase):
 
     def test_context_names_the_person_and_conversation_and_run_gives_a_job_its_own_turn(self):
         (named,) = turns_after(lambda: post(f"{self.base}/named", {}))
-        self.assertEqual((named["user"], named["user_source"], named["conversation"]), (digest("u_9"), "app", "k-1"))
+        self.assertEqual((named["user"], named["user_source"], named["conversation"]), (digest("u_9"), "app", chat_id("k-1")))
         (identified,) = turns_after(lambda: post(f"{self.base}/identified", {}))
         self.assertEqual((identified["user"], identified["user_source"]), (digest("member-42"), "app"))
         (job,) = turns_after(lambda: deming.run(lambda: httpx.post(CHAT, json=chat("gpt-test", "q")), conversation="job-1"))
-        self.assertEqual((job["conversation"], len(job["calls"])), ("job-1", 1))
+        self.assertEqual((job["conversation"], len(job["calls"])), (chat_id("job-1"), 1))
 
         async def work():
             async with httpx.AsyncClient() as client:
@@ -98,7 +98,7 @@ class Capture(unittest.TestCase):
 
         answer = {}
         (task,) = turns_after(lambda: answer.update(asyncio.run(deming.run(work, conversation="job-2"))))
-        self.assertEqual((task["conversation"], len(task["calls"]), answer["model"]), ("job-2", 1, "gpt-test"))
+        self.assertEqual((task["conversation"], len(task["calls"]), answer["model"]), (chat_id("job-2"), 1, "gpt-test"))
 
     def test_an_sdks_retries_are_one_call_and_a_failed_answer_marks_the_turn(self):
         (turn,) = turns_after(lambda: post(f"{self.base}/retry", {}))
@@ -118,7 +118,7 @@ class Capture(unittest.TestCase):
 
         (turn,) = turns_after(lambda: call("/threads/t-12345678/reply", json={"message": "Is my claim open?"}, headers={"x-forwarded-user": "u_3", "x-user-id": "u_other"}))
         self.assertEqual(json.loads(got["/threads/t-12345678/reply"]), {"answer": "Your claim is open."})
-        self.assertEqual((turn["conversation"], turn["user"], turn["user_source"]), ("t-12345678", digest("u_3"), "header"))
+        self.assertEqual((turn["conversation"], turn["user"], turn["user_source"]), (chat_id("t-12345678"), digest("u_3"), "header"))
         self.assertEqual((turn["input"], turn["output"], turn["status"]), ("Is my claim open?", "Your claim is open.", 200))
         self.assertEqual(turn["delivered"], {"type": "application/json", "text": "Your claim is open."})
         (streamed,) = turns_after(lambda: call("/stream"))
@@ -151,7 +151,7 @@ class Capture(unittest.TestCase):
 
         for run, conversation, user in ((wsgi, "conv-1234567", "u_5"), (lambda: asyncio.run(asgi()), "conv-7654321", "u_6")):
             (turn,) = turns_after(run)
-            self.assertEqual((turn["conversation"], turn["user"], turn["status"], turn["output"]), (conversation, digest(user), 200, "Your claim is open."))
+            self.assertEqual((turn["conversation"], turn["user"], turn["status"], turn["output"]), (chat_id(conversation), digest(user), 200, "Your claim is open."))
 
     def test_the_user_a_frameworks_own_auth_verified_names_the_person(self):
         from django.core.handlers.asgi import ASGIHandler

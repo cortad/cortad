@@ -4,10 +4,9 @@
 // CORTAD_USER_HEADER, and what the person received; and a model called over node:http2. Exits 1 on the
 // first wrong figure.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import http from "node:http";
 import http2 from "node:http2";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 const api = await fake();
 process.env.CORTAD_API_KEY = KEY;
@@ -15,7 +14,7 @@ process.env.CORTAD_URL = api.origin;
 process.env.CORTAD_USER_HEADER = "X-User-Id";
 await import("../js/register.mjs");
 const { deming } = await import("../js/deming.mjs");
-const digest = (id) => createHash("sha256").update(`cortad:user:${id}`).digest("hex");
+const digest = (id) => idDigest("user", id);
 const ask = (who) => fetch(`${api.origin}/openai/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "gpt-test", messages: [{ role: "user", content: `question from ${who}` }] }) }).then((r) => r.json());
 const answer = async (who) => { const r = await ask(who); return new Response(JSON.stringify({ answer: r.choices[0].message.content }), { headers: { "content-type": "application/json" } }); };
 const servers = [];
@@ -68,11 +67,11 @@ const turns = api.batches.filter((b) => b.url.startsWith("/api/v1/turns")).flatM
 for (const [who, , , conversation] of cases) {
   const t = turns.find((x) => x.calls?.[0]?.messages?.[0]?.content === `question from ${who}`);
   assert.ok(t, `${who}: a turn arrived`);
-  assert.equal(t.conversation, conversation, `${who}: the conversation`);
+  assert.equal(t.conversation, idDigest("conversation", conversation), `${who}: the conversation`);
   assert.equal(t.user, digest(`u_${who}`), `${who}: the person`);
   if (who !== "node-http") assert.equal(t.delivered?.text, "Your claim is open.", `${who}: what the person received`);
 }
-const overH2 = turns.find((t) => t.conversation === "over-http2");
+const overH2 = turns.find((t) => t.conversation === idDigest("conversation", "over-http2"));
 assert.equal(overH2?.calls?.[0]?.output?.[0]?.content, "Your claim is open.", "a model called over HTTP/2");
 console.log(`${globalThis.Bun ? `bun ${Bun.version}` : globalThis.Deno ? `deno ${Deno.version.deno}` : `node ${process.version}`}: ${cases.length} servers and HTTP/2, every turn right`);
 for (const stop of servers) await stop();

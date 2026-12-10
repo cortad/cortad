@@ -4,6 +4,7 @@ after the import, as a .env loaded later would set it."""
 
 import base64
 import hashlib
+import hmac
 import json
 import os
 import subprocess
@@ -37,8 +38,14 @@ def stop():
     SERVER.stdout.close()
 
 
-def digest(user):
-    return hashlib.sha256(f"cortad:user:{user}".encode()).hexdigest()
+def digest(user, kind="user"):
+    """What the app's id for a person, or with kind "conversation" for a conversation, leaves as: an
+    HMAC keyed with its API key."""
+    return hmac.new(KEY.encode(), f"cortad:{kind}:{user}".encode(), hashlib.sha256).hexdigest()
+
+
+def chat_id(id):
+    return digest(id, "conversation")
 
 
 def token(claims):

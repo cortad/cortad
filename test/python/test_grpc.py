@@ -13,7 +13,7 @@ import grpc
 from google.ai import generativelanguage_v1beta as glm
 from google.ai.generativelanguage_v1beta.services.generative_service.transports import GenerativeServiceGrpcAsyncIOTransport, GenerativeServiceGrpcTransport
 
-from harness import ROOT, deming, turns_after
+from harness import ROOT, chat_id, deming, turns_after
 
 FIXTURES = json.loads((ROOT / "test/fixtures/grpc.json").read_text())["gemini"]
 
@@ -51,7 +51,7 @@ REFUSED = glm.GenerateContentRequest(model="models/gemini-2.0-flash", contents=[
 
 
 def turn_of(test, run, conversation):
-    turns = [t for t in turns_after(lambda: deming.run(run, conversation=conversation), wait=0.3) if t["conversation"] == conversation]
+    turns = [t for t in turns_after(lambda: deming.run(run, conversation=conversation), wait=0.3) if t["conversation"] == chat_id(conversation)]
     test.assertEqual(len(turns), 1, "one turn")
     return turns[0]
 

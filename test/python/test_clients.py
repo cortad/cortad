@@ -18,13 +18,13 @@ import requests
 import urllib3
 
 from cortad.capture.match import api_of
-from harness import ANSWER, CHAT, M, chat, deming, turns_after
+from harness import ANSWER, CHAT, M, chat, chat_id, deming, turns_after
 
 USER = [{"role": "user", "content": "Is my claim open?"}]
 
 
 def one_turn(test, run, conversation):
-    turns = [t for t in turns_after(lambda: deming.run(run, conversation=conversation)) if t["conversation"] == conversation]
+    turns = [t for t in turns_after(lambda: deming.run(run, conversation=conversation)) if t["conversation"] == chat_id(conversation)]
     test.assertEqual(len(turns), 1, "one turn")
     return turns[0]
 

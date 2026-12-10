@@ -1,9 +1,8 @@
 """send-history, as js/history.mjs: the app's past conversations, read as JSON lines from the agent's
-export and sent in parts as each fills. The conversation and person ids leave as SHA-256 digests and
-every text is masked as the preview is. Cortad keeps each conversation once, so running a cut-short
+export and sent in parts as each fills. The conversation and person ids leave as the digests the app's
+own turns carry, keyed with its API key, and every text is masked as the preview is. Cortad keeps each conversation once, so running a cut-short
 send again resumes it."""
 
-import hashlib
 import json
 import math
 import re
@@ -11,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 from .api import Stop, post
 from .masking import mask
-from .wire import subject
+from .wire import digester
 
 _PART_CONVERSATIONS = 500
 _PART_BYTES = 900_000
@@ -21,10 +20,6 @@ _ROLES = ("user", "assistant")
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _TIME = re.compile(r"(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?", re.I)
 _ZONE = re.compile(r"([+-])(\d{2}):?(\d{2})?")
-
-
-def _sha(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _iso(at):
@@ -103,8 +98,8 @@ def _conversations(lines, tally):
         yield open_
 
 
-def _wire(c):
-    return {"id": _sha(c["conversation"]), **({"user": subject(c["user"])} if c["user"] else {}), "messages": c["messages"][-_MOST_MESSAGES:]}
+def _wire(c, digest):
+    return {"id": digest("conversation", c["conversation"]), **({"user": digest("user", c["user"])} if c["user"] else {}), "messages": c["messages"][-_MOST_MESSAGES:]}
 
 
 def preview_history(lines):
@@ -116,7 +111,9 @@ def preview_history(lines):
     return {**tally, "conversations": conversations, "first": first}
 
 
-def send_history(lines, session):
+def send_history(lines, session, key):
+    """key: the app's CORTAD_API_KEY, so each id is the digest the app's own turns carry."""
+    digest = digester(key)
     tally = {"messages": 0, "masked": 0, "skipped": 0}
     sent = {"taken": 0, "already": 0, "over": 0, "ours": 0, "old": 0, "conversations": 0, "full": False}
     part, size = [], 0
@@ -133,7 +130,7 @@ def send_history(lines, session):
 
     for c in _conversations(lines, tally):
         sent["conversations"] += 1
-        w = _wire(c)
+        w = _wire(c, digest)
         n = len(json.dumps(w, ensure_ascii=False))
         if len(part) >= _PART_CONVERSATIONS or size + n > _PART_BYTES:
             flush()

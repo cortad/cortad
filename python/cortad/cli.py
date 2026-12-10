@@ -192,8 +192,11 @@ def run_history(root, args):
     code = args[0].strip().upper() if args else ""
     if not _CODE.fullmatch(code):
         raise Stop("historyCode")
+    key = os.environ.get("CORTAD_API_KEY") or ""
+    if not key.startswith("ct_ing_"):
+        raise Stop("historyKey")
     open_session(root, api_of(os.environ.get("CORTAD_URL")), code)
-    r = send_history(sys.stdin, read_session(root))
+    r = send_history(sys.stdin, read_session(root), key)
     out(count("sent", r["taken"]))
     if r["already"]:
         out(count("already", r["already"]))

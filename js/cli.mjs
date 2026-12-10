@@ -172,8 +172,10 @@ async function runHistory(root, args) {
   }
   const code = args[0]?.trim().toUpperCase();
   if (!code || !CODE.test(code)) throw new Stop("historyCode");
+  const key = process.env.CORTAD_API_KEY ?? "";
+  if (!key.startsWith("ct_ing_")) throw new Stop("historyKey");
   const session = await openSession(root, apiOf(process.env.CORTAD_URL), code);
-  const r = await sendHistory(process.stdin, session);
+  const r = await sendHistory(process.stdin, session, key);
   out(count("sent", r.taken));
   if (r.already) out(count("already", r.already));
   if (r.full || r.over) out(W.full);

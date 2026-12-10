@@ -7,16 +7,15 @@ import Groq from "groq-sdk";
 import nodeFetch from "node-fetch";
 import OpenAI from "openai";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // The register line alone, with no begin, end or wrap: each request the app answers is a turn, every
 // model call it makes is in it, whichever client made the call, and the turn says who asked, in which
 // conversation, and what they received.
 
 let server, app, base, deming, M;
-const digest = (id) => createHash("sha256").update(`cortad:user:${id}`).digest("hex");
+const digest = (id) => idDigest("user", id);
 const token = (claims) => `Bearer ${btoa(JSON.stringify({ alg: "none" }))}.${btoa(JSON.stringify(claims)).replace(/=+$/, "")}.sig`;
 const chat = (model, content, extra = {}) => ({ model, messages: [{ role: "system", content: "You are the claims assistant." }, { role: "user", content }], ...extra });
 
@@ -107,7 +106,7 @@ test("a request's model calls become one turn, with who asked, the conversation,
   const [turn, ...rest] = await turnsAfter(async () => { received = await (await post("/chat/c-123", { message: "Is my claim open? Reply to jo@example.com" }, { authorization: token({ sub: "u_someone_else" }), "x-cortad-visit": "01938f2a-7b3c-7d4e-9f00-123456789abc" })).text(); });
   assert.equal(rest.length, 0, "one turn for the request");
   assert.match(received, /Your claim is open\./, "the person got the answer as before");
-  assert.equal(turn.conversation, "c-123");
+  assert.equal(turn.conversation, idDigest("conversation", "c-123"));
   assert.equal(turn.conversation_source, "request");
   assert.equal(turn.user, digest("u_7"), "the user the app's sign-in verified, never the token's own claim");
   assert.equal(turn.user_source, "request");
@@ -174,9 +173,9 @@ test("deming.context names the person and conversation; deming.run gives a job i
   const [named] = await turnsAfter(() => post("/named", {}));
   assert.equal(named.user, digest("u_9"));
   assert.equal(named.user_source, "app");
-  assert.equal(named.conversation, "k-1");
+  assert.equal(named.conversation, idDigest("conversation", "k-1"));
   const [job] = await turnsAfter(() => deming.run(() => axios.post(`${M}/openai/v1/chat/completions`, chat("gpt-test", "q")), { conversation: "job-1" }));
-  assert.equal(job.conversation, "job-1");
+  assert.equal(job.conversation, idDigest("conversation", "job-1"));
   assert.equal(job.calls.length, 1);
 });
 

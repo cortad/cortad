@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { connect, createServer } from "node:http2";
 import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // Gemini over gRPC through Google's own client (@google-ai/generativelanguage on grpc-js), and Vertex's
 // numbering over a bare HTTP/2 stream. Every message on the wire was encoded by Google's published
@@ -48,7 +48,7 @@ async function turnOf(conversation, fn) {
   await deming.run(fn, { conversation });
   await new Promise((r) => setTimeout(r, 30));
   await deming.flush();
-  return server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === conversation);
+  return server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === idDigest("conversation", conversation));
 }
 
 test("Gemini over gRPC, whole, streamed and refused, through Google's own client", async () => {

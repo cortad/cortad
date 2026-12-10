@@ -9,7 +9,7 @@ import { createSecureServer } from "node:http2";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // A provider as real ones are: TLS, offering HTTP/2 and HTTP/1.1. Whichever the client negotiates, each
 // model call is one call, read once.
@@ -77,7 +77,7 @@ for (const [name, call] of Object.entries(CLIENTS)) {
     }
     await new Promise((r) => setTimeout(r, 30));
     await deming.flush();
-    const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => !seen.has(t.id) && t.conversation === `tls-${name}`);
+    const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => !seen.has(t.id) && t.conversation === idDigest("conversation", `tls-${name}`));
     assert.equal(turn?.calls.length, 1, JSON.stringify(turn?.calls.map((c) => c.model)));
     assert.equal(turn.calls[0].output[0].content, ANSWER);
   });
