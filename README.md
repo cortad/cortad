@@ -176,6 +176,7 @@ Measured with Node.js 26: medians from test/bench.mjs, and of three runs of test
 | Begin and end a turn | 302 ns | 2 µs |
 | Wrapped OpenAI chat call | 251 ns | 10 µs |
 | `deming.identify` with an id and one trait, inside a turn, a new person each call | 146 ns | 500 ns |
+| The longest the event loop waits while a 17 MiB turn of ten calls is masked and sent | 55 ms | 150 ms |
 
 Python 3.14 on the same machine, from test/python/bench_capture.py (no CI budget column: its budgets are in that file):
 

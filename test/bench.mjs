@@ -1,4 +1,6 @@
 import OpenAI from "openai";
+import { createServer } from "node:http";
+import { Wire } from "../js/wire.mjs";
 import { KEY, fake } from "./fake.mjs";
 
 // What Deming adds to a request, measured: begin and end alone, and a model call through the real
@@ -7,6 +9,7 @@ import { KEY, fake } from "./fake.mjs";
 // README, so only a real regression trips them.
 
 const BUDGET_NS = { turn: 2_000, call: 10_000, identify: 500 };
+const BUDGET_STALL_MS = 150;
 const server = await fake();
 process.env.CORTAD_API_KEY = KEY;
 process.env.CORTAD_URL = server.origin;
@@ -69,6 +72,33 @@ function identifyAdded(rounds, n) {
   return median(Array.from({ length: rounds }, () => inTurn(n, named) - inTurn(n, unnamed)));
 }
 
+// The longest the app waits for its event loop while one turn of ten calls, 17 MiB of words a person
+// might send, is read, masked and sent, to a server that only drains it so its parsing is not counted.
+function longTurn() {
+  const words = "Review the note for jane@example.com and call +1 415 555 0100 about invoice 4111 1111 1111 1111. ";
+  const utf8 = (v) => new TextEncoder().encode(JSON.stringify(v));
+  const calls = Array.from({ length: 10 }, (_, i) => {
+    const sent = utf8({ model: "gpt-test", messages: Array.from({ length: 400 }, (_, k) => ({ role: k % 2 ? "assistant" : "user", content: `${words.repeat(40)}${i}-${k}` })) });
+    const got = utf8({ choices: [{ message: { role: "assistant", content: words }, finish_reason: "stop" }] });
+    return { provider: "openai", host: "api.openai.com", api: "openai.chat", path: "/v1/chat/completions", start: 0, end: 1, http: { sent: [sent], got: [got], status: 200, type: "application/json", bytes: 0 } };
+  });
+  return { id: "long", auto: true, start: 0, finish: 1, calls };
+}
+async function stall() {
+  const sink = createServer((req, res) => req.resume().on("end", () => res.writeHead(202).end()));
+  await new Promise((r) => sink.listen(0, "127.0.0.1", r));
+  const wire = new Wire({ endpoint: `http://127.0.0.1:${sink.address().port}/api/v1/turns`, key: KEY, sdk: "bench", release: null });
+  wire.push("turns", longTurn());
+  let last = performance.now();
+  let most = 0;
+  const tick = setInterval(() => { const now = performance.now(); most = Math.max(most, now - last); last = now; }, 1);
+  await wire.flush();
+  clearInterval(tick);
+  sink.close();
+  return Math.round(most);
+}
+const held = await stall();
+
 await added(3, 2_000);
 const turn = await perOp(15, 20_000, turnOnly);
 const { plain, extra } = await added(31, 2_000);
@@ -80,6 +110,11 @@ const figures = { turn: Math.round(turn), call: Math.round(extra), identify: Mat
 console.log(`begin and end: ${figures.turn} ns per turn`);
 console.log(`a wrapped model call: ${figures.call} ns more than the bare SDK (${Math.round(plain)} ns per bare call)`);
 console.log(`identify inside a turn: ${figures.identify} ns`);
+console.log(`the event loop held at most ${held} ms while a 17 MiB turn was masked and sent`);
+if (held > BUDGET_STALL_MS) {
+  console.error(`over budget: the event loop held ${held} ms > ${BUDGET_STALL_MS} ms`);
+  process.exitCode = 1;
+}
 const over = Object.keys(BUDGET_NS).filter((k) => figures[k] > BUDGET_NS[k]);
 if (over.length) {
   console.error(`over budget: ${over.map((k) => `${k} ${figures[k]} ns > ${BUDGET_NS[k]} ns`).join(", ")}`);
