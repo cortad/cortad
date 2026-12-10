@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 
 namespace Cortad.Tests;
 
@@ -58,5 +60,30 @@ public class MaskingTests
     public void BrokenJsonIsMaskedAsWordsNotLeft()
     {
         Assert.Equal("{\"a\": [redacted:email]", Mask.Body("{\"a\": ana@example.com"u8, "application/json"));
+    }
+
+    // The npm package's own scrub, run by Node on the same random texts: the pieces each pattern looks
+    // for, and the boundaries around them, test/parity.test.mjs's Python check uses alike.
+    [Fact]
+    public void ThreeThousandRandomTextsMaskAsTheNpmPackageMasksThem()
+    {
+        string[] pieces = ["Bearer ", "\u00a0", " ", "\u2003", "\n", "ana@example.com", "x.ana@mail.example.co.uk", "4111 1111 1111 1111", "1234 5678 9012 3456", "123-45-6789", "http://u:p@h/", "https://user:pw@db.local:5432/x", "+1 (415) 555-0100", "415.555.0100", "10.0.0.12", "AKIAABCDEFGHIJKLMNOP", "ghp_abcdefghijklmnop1234", "xoxb-1234567890-abc", "AIza" + new string('a', 35), "sk-proj-abcdefghijklmnop1234", "pk_live_abcdefghijklmnopqrst", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop", "GB82WEST12345698765432", new string('a', 31), new string('b', 33), "chatcmpl-0123456789abcdefghijklmnopqrstuv", "\u00e9", "\u65e5\u672c", "@", ".", "-", "_", ":", "/", "x", "1", "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----", "ftp://a:b@c", "a@b.c", "user+tag@sub.example.com"];
+        var random = new Random(7);
+        var texts = Enumerable.Range(0, 3000).Select(_ => string.Concat(Enumerable.Range(0, 2 + random.Next(8)).Select(_ => pieces[random.Next(pieces.Length)]))).ToArray();
+        var pii = Path.Combine(Root(), "js", "pii.mjs");
+        var script = $"import {{ scrub }} from {JsonSerializer.Serialize(new Uri(pii).AbsoluteUri)}; const all = JSON.parse(await new Response(process.stdin).text()); process.stdout.write(JSON.stringify(all.map(scrub)));";
+        using var node = Process.Start(new ProcessStartInfo("node", ["--input-type=module", "-e", script]) { RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 })!;
+        node.StandardInput.Write(JsonSerializer.Serialize(texts));
+        node.StandardInput.Close();
+        var masked = JsonSerializer.Deserialize<string[]>(node.StandardOutput.ReadToEnd())!;
+        node.WaitForExit();
+        for (var i = 0; i < texts.Length; i++) Assert.True(masked[i] == Pii.Scrub(texts[i]), $"{JsonSerializer.Serialize(texts[i])}: Node {JsonSerializer.Serialize(masked[i])}, .NET {JsonSerializer.Serialize(Pii.Scrub(texts[i]))}");
+    }
+
+    static string Root()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "js", "pii.mjs"))) return dir.FullName;
+        throw new FileNotFoundException("js/pii.mjs");
     }
 }
