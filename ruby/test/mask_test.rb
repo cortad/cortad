@@ -25,6 +25,25 @@ class MaskTest < Minitest::Test
      %("content":"[redacted:email]"), %("role":"user")].each { |want| assert_includes body, want }
   end
 
+  def test_an_email_under_a_kept_name_is_masked_and_every_other_id_stays
+    body = JSON.parse(Cortad::Mask.json('{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}'))
+    assert_equal "chat:[redacted:email]", body["id"]
+    assert_equal ["[redacted:email]", "lookup"], body["messages"].map { _1["name"] }
+    assert_equal "call_0123456789abcdefghijklmnopqrstuv", body["messages"][1]["tool_call_id"]
+  end
+
+  def test_an_image_or_a_sound_sent_inline_leaves_as_its_size
+    image = "iVBORw0KGgo" * 400
+    body = Cortad::Mask.json(%({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,#{image}"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"#{image}"}}]}],"note":{"data":"#{image}"}}))
+    refute_includes body, "iVBORw0KGgo"
+    assert_equal 3, body.scan('"[inline 3 KB]"').size
+  end
+
+  def test_ids_leave_as_the_digests_every_runtime_makes
+    fixture = JSON.parse(File.read(File.expand_path("../../test/fixtures/ids.json", __dir__)))
+    fixture["ids"].each { assert_equal _1["digest"], Cortad::Encode.digest(fixture["key"], _1["kind"], _1["id"]), _1["id"] }
+  end
+
   def test_an_event_stream_is_masked_line_by_line
     stream = Cortad::Mask.body("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n", "text/event-stream")
     assert_equal "event: delta\ndata: {\"text\":\"[redacted:email]\"}\n\ndata: [DONE]\n\n", stream
