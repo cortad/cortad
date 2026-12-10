@@ -17,6 +17,7 @@ import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -129,7 +130,7 @@ class ServletTest {
     @Test
     void aRequestThatGoesAsynchronousIsSettledWhenItCompletes() throws Exception {
         MockHttpServletRequest request = json("{\"chatId\":\"chat-async-1\"}");
-        request.addHeader("X-User-Id", "member-9");
+        request.setUserPrincipal(() -> "member-9");
         request.setAsyncSupported(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(request, response, chain((req, res) -> {
@@ -142,8 +143,28 @@ class ServletTest {
         res(request).complete();
         Doc turn = sink.wait(1).get(0);
         assertEquals(Sink.digest("user", "member-9"), turn.text("user"));
-        assertEquals("header", turn.text("user_source"));
+        assertEquals("request", turn.text("user_source"));
         assertEquals(1, turn.at("calls").items().size());
+    }
+
+    @Test
+    void theUserTheAppsAuthenticationSignedInIsThePersonAndNothingAClientSendsIs() throws Exception {
+        MockHttpServletRequest signedIn = json("{\"userId\":\"body-user\"}");
+        signedIn.setUserPrincipal(() -> "member-42");
+        signedIn.addHeader("X-User-Id", "header-user");
+        MockHttpServletRequest anonymous = json("{\"userId\":\"body-user\",\"user\":\"ana\"}");
+        anonymous.addHeader("Authorization", "Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0b2tlbi11c2VyIn0.c2ln");
+        anonymous.addHeader("Cookie", "connect.sid=s%3Aopaque-session-value");
+        for (MockHttpServletRequest request : List.of(signedIn, anonymous)) {
+            filter.doFilter(request, new MockHttpServletResponse(), chain((req, res) -> {
+                req.getInputStream().readAllBytes();
+                Requests.ask(client, model.url(), Requests.QUESTION);
+            }));
+        }
+        List<Doc> turns = sink.wait(2);
+        assertEquals(Sink.digest("user", "member-42"), turns.get(0).text("user"));
+        assertEquals("request", turns.get(0).text("user_source"));
+        assertFalse(turns.get(1).at("user").present(), turns.get(1).toString());
     }
 
     private static MockAsyncContext res(MockHttpServletRequest request) {

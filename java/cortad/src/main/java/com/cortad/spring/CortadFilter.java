@@ -12,6 +12,7 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.security.Principal;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.core.Ordered;
@@ -22,9 +23,13 @@ import org.springframework.core.Ordered;
  * works with virtual threads; work handed to another thread joins it through {@code Cortad.carry}.
  */
 public final class CortadFilter implements Filter, Ordered {
+    // Just inside Spring Security's filter chain, which runs at -100 unless the app moves it: there the
+    // request's user principal is the one it authenticated, and the app's handlers still run inside.
+    static final int ORDER = -99;
+
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE + 1;
+        return ORDER;
     }
 
     @Override
@@ -55,29 +60,40 @@ public final class CortadFilter implements Filter, Ordered {
             throw e;
         } finally {
             scope.close();
+            // Read on the request's own thread, where Spring Security still holds who it authenticated.
+            String signedIn = signedIn(request);
             if (thrown == null && request.isAsyncStarted()) {
-                request.getAsyncContext().addListener(new Settle(turn, request, response));
+                request.getAsyncContext().addListener(new Settle(turn, request, response, signedIn));
             } else {
                 if (thrown == null) {
                     response.settle();
                 }
-                finish(turn, request, response, thrown);
+                finish(turn, request, response, thrown, signedIn);
             }
         }
     }
 
-    private static void finish(Turn turn, HttpServletRequest request, HttpServletResponse response, Throwable thrown) {
+    private static String signedIn(HttpServletRequest request) {
+        try {
+            Principal principal = request.getUserPrincipal();
+            return principal == null ? null : principal.getName();
+        } catch (RuntimeException | LinkageError unreadable) {
+            return null;
+        }
+    }
+
+    private static void finish(Turn turn, HttpServletRequest request, HttpServletResponse response, Throwable thrown, String signedIn) {
         try {
             turn.deliveredType(response.getContentType());
-            turn.finish(turn.called() ? incoming(request) : null, response.getStatus(), thrown);
+            turn.finish(turn.called() ? incoming(request, signedIn) : null, response.getStatus(), thrown);
         } catch (RuntimeException | LinkageError fault) {
             Turn.stopWatching(fault);
         }
     }
 
-    private static Incoming incoming(HttpServletRequest request) {
+    private static Incoming incoming(HttpServletRequest request, String signedIn) {
         String cookies = String.join("; ", Collections.list(request.getHeaders("Cookie")));
-        return Incoming.of(null, request::getHeader,
+        return Incoming.of(signedIn, request::getHeader,
                 cookies.isEmpty() ? null : cookies, request.getQueryString(), request.getRequestURI());
     }
 
@@ -86,17 +102,19 @@ public final class CortadFilter implements Filter, Ordered {
         private final Turn turn;
         private final HttpServletRequest request;
         private final HttpServletResponse response;
+        private final String signedIn;
         private final AtomicReference<Throwable> thrown = new AtomicReference<>();
 
-        Settle(Turn turn, HttpServletRequest request, HttpServletResponse response) {
+        Settle(Turn turn, HttpServletRequest request, HttpServletResponse response, String signedIn) {
             this.turn = turn;
             this.request = request;
             this.response = response;
+            this.signedIn = signedIn;
         }
 
         @Override
         public void onComplete(AsyncEvent event) {
-            finish(turn, request, response, thrown.get());
+            finish(turn, request, response, thrown.get(), signedIn);
         }
 
         @Override
