@@ -41,6 +41,23 @@ internal static class Pii
 
     static readonly MatchEvaluator Mask = Evaluate;
 
+    // The one pattern a value under a kept name (an id, a name) still goes through: either can be an
+    // email address, and masking one leaves every other id as the evaluation needs it.
+    static readonly Regex Email = new(Patterns.First(p => p.Label == "email").Pattern, RegexOptions.ECMAScript | RegexOptions.Compiled, TimeSpan.FromSeconds(2));
+
+    public static string Emails(string text)
+    {
+        if (text.Length < 7) return text;
+        try
+        {
+            return Email.Replace(text, "[redacted:email]");
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return "[redacted:unscanned]";
+        }
+    }
+
     /// <summary>Masks one string of words. A text too tangled to scan in time goes whole, never unmasked.</summary>
     public static string Scrub(string text)
     {
