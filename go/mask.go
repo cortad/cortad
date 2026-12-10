@@ -3,7 +3,9 @@ package cortad
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -177,9 +179,26 @@ func maskJSON(b []byte) string {
 	return strings.TrimSuffix(out.String(), "\n")
 }
 
+var (
+	dataURL    = regexp.MustCompile(`^data:[\w/+.-]+;base64,`)
+	base64Text = regexp.MustCompile(`^[A-Za-z0-9+/=\s]+$`)
+)
+
+// inline is an image or a sound sent inline, as its size: its bytes never leave the app, as the npm
+// package's capture reads them (js/capture/read.mjs).
+func inline(s, key string) (string, bool) {
+	if len(s) <= 2048 || !(dataURL.MatchString(s) || (key == "data" && base64Text.MatchString(s[:2048]))) {
+		return "", false
+	}
+	return "[inline " + strconv.Itoa(int(math.Round(float64(len(s))*3/4/1024))) + " KB]", true
+}
+
 func masked(v any, key string) any {
 	switch x := v.(type) {
 	case string:
+		if size, ok := inline(x, key); ok {
+			return size
+		}
 		if keep[key] {
 			return x
 		}

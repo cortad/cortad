@@ -778,6 +778,11 @@ func TestMasking(t *testing.T) {
 			t.Errorf("masked JSON %s lacks %s", body, want)
 		}
 	}
+	image := strings.Repeat("iVBORw0KGgo", 400)
+	body = maskJSON([]byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,` + image + `"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"` + image + `"}}]}],"note":{"data":"` + image + `"}}`))
+	if strings.Contains(body, "iVBORw0KGgo") || strings.Count(body, `"[inline 3 KB]"`) != 3 {
+		t.Errorf("inline bytes left as %s", body)
+	}
 	stream := maskBody([]byte("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n"), "text/event-stream")
 	if stream != "event: delta\ndata: {\"text\":\"[redacted:email]\"}\n\ndata: [DONE]\n\n" {
 		t.Errorf("masked stream %q", stream)
