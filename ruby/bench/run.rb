@@ -18,7 +18,8 @@ if MODE == "with"
   sink = IO.popen([RbConfig.ruby, File.expand_path("sink.rb", __dir__)], err: File::NULL)
   at_exit { Process.kill("KILL", sink.pid) }
   ENV["CORTAD_API_KEY"] = "ct_ing_TESTKEY1abcdefghijklmnopqrstuvwx"
-  ENV["CORTAD_URL"] = "http://127.0.0.1:#{sink.gets.to_i}"
+  port = sink.gets or abort "the sink did not start"
+  ENV["CORTAD_URL"] = "http://127.0.0.1:#{port.to_i}"
   require "cortad/auto"
   abort "Cortad is off" unless Cortad.on?
 end
