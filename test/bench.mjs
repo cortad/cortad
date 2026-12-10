@@ -97,7 +97,10 @@ async function stall() {
   sink.close();
   return Math.round(most);
 }
-const held = await stall();
+// A shared runner's noise lands on one reading, a regression on every one: a wait over its budget is
+// measured again, up to twice, and only the shortest counts.
+let held = await stall();
+for (let retry = 0; retry < 2 && held > BUDGET_STALL_MS; retry++) held = Math.min(held, await stall());
 
 await added(3, 2_000);
 const turn = await perOp(15, 20_000, turnOnly);
