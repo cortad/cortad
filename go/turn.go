@@ -133,8 +133,8 @@ type turn struct {
 	answering                                          atomic.Bool
 	delivered, body                                    buffer
 	deliveredType                                      string
-	// req is the request a Handler turn answers, its ids read once, when the turn is encoded or a
-	// later call needs them.
+	// req is the request a Handler turn answers, and once the handler returns a copy of the parts its
+	// ids are read from. They are read once, when the turn is encoded or a later call needs them.
 	req *http.Request
 	// encoded is the turn as it crosses the wire, made once by the sender: encoding takes the turn's
 	// bytes, so a retried or carried-over turn sends what it encoded the first time.

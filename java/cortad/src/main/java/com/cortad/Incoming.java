@@ -1,6 +1,7 @@
 package com.cortad;
 
-import java.util.function.UnaryOperator;
+import java.util.List;
+import java.util.function.Function;
 
 /**
  * What a served request already carries that names the person and the conversation. These are the
@@ -15,12 +16,21 @@ import java.util.function.UnaryOperator;
  */
 public record Incoming(String signedIn, String user, String cookie, String visit, String query, String path) {
     /**
-     * What a request carries, its headers read by name: the one {@code CORTAD_USER_HEADER} names and the
-     * page tag's visit, and no other.
+     * What a request carries, its headers read by name with every value each was sent with: the one
+     * {@code CORTAD_USER_HEADER} names and the page tag's visit, and no other. The named header sent
+     * more than once names no one, as a gateway that appends leaves the client's copy ahead of its own.
      */
-    public static Incoming of(String signedIn, UnaryOperator<String> header, String cookie, String query, String path) {
+    public static Incoming of(String signedIn, Function<String, List<String>> headers, String cookie, String query, String path) {
         Wire wire = Config.wire();
-        String named = wire == null || wire.userHeader.isEmpty() ? null : header.apply(wire.userHeader);
-        return new Incoming(signedIn, named, cookie, header.apply("X-Cortad-Visit"), query, path);
+        String named = wire == null || wire.userHeader.isEmpty() ? null : only(headers.apply(wire.userHeader));
+        return new Incoming(signedIn, named, cookie, first(headers.apply("X-Cortad-Visit")), query, path);
+    }
+
+    private static String only(List<String> values) {
+        return values != null && values.size() == 1 ? values.get(0) : null;
+    }
+
+    private static String first(List<String> values) {
+        return values == null || values.isEmpty() ? null : values.get(0);
     }
 }

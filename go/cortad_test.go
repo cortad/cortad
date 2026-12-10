@@ -295,6 +295,68 @@ func TestNothingAClientSendsNamesAPersonUnlessTheAppNamesItsHeader(t *testing.T)
 	}
 }
 
+func TestTheUserHeaderSentTwiceNamesNoOne(t *testing.T) {
+	s := start(t)
+	t.Setenv("CORTAD_USER_HEADER", "X-User-Id")
+	model := newModel(t)
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+	})))
+	defer app.Close()
+	req, _ := http.NewRequest(http.MethodGet, app.URL+"/chat?conversationId=conv-12345", nil)
+	req.Header.Add("X-User-Id", "client-user")
+	req.Header.Add("X-User-Id", "gateway-user")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	turn := s.wait(t, 1)[0]
+	if turn.User != "" || turn.UserSource != "" || turn.Conversation != idDigest(testKey, "conversation", "conv-12345") {
+		t.Errorf("user %q from %q, conversation %q", turn.User, turn.UserSource, turn.Conversation)
+	}
+}
+
+func TestAGoroutineTheHandlerLeftCanWriteItsHeadersWhileTheTurnIsEncoded(t *testing.T) {
+	s := start(t)
+	t.Setenv("CORTAD_USER_HEADER", "X-User-Id")
+	model := newModel(t)
+	answered, stop := make(chan struct{}), make(chan struct{})
+	var left sync.WaitGroup
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+		left.Add(1)
+		go func() {
+			defer left.Done()
+			<-answered
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					r.Header.Set("X-Later", "1")
+				}
+			}
+		}()
+	})))
+	defer app.Close()
+	req, _ := http.NewRequest(http.MethodGet, app.URL+"/chat?conversationId=conv-12345", nil)
+	req.Header.Set("X-User-Id", "user-7")
+	req.Header.Set("X-Cortad-Visit", "0f0e0d0c-aaaa")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	close(answered)
+	turn := s.wait(t, 1)[0]
+	close(stop)
+	left.Wait()
+	if turn.User != idDigest(testKey, "user", "user-7") || turn.Conversation != idDigest(testKey, "conversation", "conv-12345") || turn.Visit != "0f0e0d0c-aaaa" {
+		t.Errorf("user %q, conversation %q, visit %q", turn.User, turn.Conversation, turn.Visit)
+	}
+}
+
 func TestACallTheAppMakesAfterAnsweringIsStillThatPersonsTurn(t *testing.T) {
 	s := start(t)
 	model := newModel(t)

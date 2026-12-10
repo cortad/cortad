@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -54,6 +55,26 @@ public class RequestTests : RuntimeTest
         var turn = Assert.Single(await Sink.Wait(1));
         Assert.False(turn.TryGetProperty("user", out _));
         Assert.Equal(Digest("conversation", "conv-1"), turn.GetProperty("conversation").GetString());
+    }
+
+    [Fact]
+    public async Task TheUserHeaderSentTwiceNamesNoOne()
+    {
+        await using var app = Apps.Build();
+        app.MapGet("/chat", async () => await Chat(new HttpClient(), Model.Url));
+        await app.StartAsync();
+        // HttpClient folds repeated values into one line, so the request is written by hand.
+        var url = new Uri(app.Urls.First());
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(url.Host, url.Port);
+        var stream = tcp.GetStream();
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(
+            $"GET /chat?conversationId=conv-12345 HTTP/1.1\r\nHost: {url.Authority}\r\nX-User-Id: client-user\r\nX-User-Id: gateway-user\r\nConnection: close\r\n\r\n"));
+        await new StreamReader(stream).ReadToEndAsync();
+
+        var turn = Assert.Single(await Sink.Wait(1));
+        Assert.False(turn.TryGetProperty("user", out _));
+        Assert.Equal(Digest("conversation", "conv-12345"), turn.GetProperty("conversation").GetString());
     }
 
     [Fact]

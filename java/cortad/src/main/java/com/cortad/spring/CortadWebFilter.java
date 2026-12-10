@@ -4,6 +4,8 @@ import com.cortad.Cortad;
 import com.cortad.Incoming;
 import com.cortad.Turn;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.reactivestreams.Publisher;
 import org.springframework.core.Ordered;
@@ -86,7 +88,19 @@ public final class CortadWebFilter implements WebFilter, Ordered {
     private static Incoming incoming(ServerHttpRequest request) {
         HttpHeaders headers = request.getHeaders();
         URI uri = request.getURI();
-        return Incoming.of(null, headers::getFirst, headers.getFirst(HttpHeaders.COOKIE), uri.getRawQuery(), uri.getRawPath());
+        return Incoming.of(null, name -> values(headers, name), headers.getFirst(HttpHeaders.COOKIE), uri.getRawQuery(), uri.getRawPath());
+    }
+
+    // HttpHeaders.get takes an Object in Spring 6 and a String in Spring 7, so a call built against one
+    // breaks on the other; forEach links against both.
+    private static List<String> values(HttpHeaders headers, String name) {
+        List<String> found = new ArrayList<>();
+        headers.forEach((key, values) -> {
+            if (key.equalsIgnoreCase(name)) {
+                found.addAll(values);
+            }
+        });
+        return found;
     }
 
     private static final class Request extends ServerHttpRequestDecorator {

@@ -3,14 +3,16 @@ package cortad
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 )
 
 // Who is talking and in which conversation, read from what the request carried, as the npm package
 // reads it (js/infer.mjs). A person comes from Identify, or from the header the app's own gateway sets
-// when CORTAD_USER_HEADER names it: nothing else a client sends names anyone. The body was kept only
-// for the conversation and is never sent.
+// when CORTAD_USER_HEADER names it: nothing else a client sends names anyone. That header sent more
+// than once names no one, as a gateway that appends leaves the client's copy ahead of its own. The
+// body was kept only for the conversation and is never sent.
 
 const mostID = 200
 
@@ -31,8 +33,8 @@ func inferRequest(t *turn, r *http.Request, userHeader string) {
 		}
 	}
 	if t.user == "" && userHeader != "" {
-		if v := r.Header.Get(userHeader); idOK(v) {
-			t.user, t.userSource = v, "header"
+		if v := r.Header.Values(userHeader); len(v) == 1 && idOK(v[0]) {
+			t.user, t.userSource = v[0], "header"
 		}
 	}
 	if t.conversation == "" {
@@ -43,6 +45,21 @@ func inferRequest(t *turn, r *http.Request, userHeader string) {
 	} else if c, err := r.Cookie("cortad_visit"); err == nil && visitID.MatchString(c.Value) {
 		t.visit = c.Value
 	}
+}
+
+// askedOf is the part of r its ids are read from, copied when the handler returns: r shares its
+// Header with the handler's request, which a goroutine the handler left running may still write.
+func askedOf(r *http.Request, w *wire) *http.Request {
+	if r == nil || w == nil {
+		return nil
+	}
+	h := http.Header{}
+	for _, name := range [...]string{w.userHeader, "X-Cortad-Visit", "Cookie"} {
+		if v := r.Header.Values(name); len(v) > 0 {
+			h[http.CanonicalHeaderKey(name)] = append([]string(nil), v...)
+		}
+	}
+	return &http.Request{URL: &url.URL{Path: r.URL.Path, RawQuery: r.URL.RawQuery}, Header: h}
 }
 
 func conversationOf(r *http.Request, body map[string]any) (string, string) {

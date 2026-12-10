@@ -14,6 +14,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.security.Principal;
 import java.util.Collections;
+import java.util.Enumeration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.core.Ordered;
 
@@ -92,9 +94,15 @@ public final class CortadFilter implements Filter, Ordered {
     }
 
     private static Incoming incoming(HttpServletRequest request, String signedIn) {
-        String cookies = String.join("; ", Collections.list(request.getHeaders("Cookie")));
-        return Incoming.of(signedIn, request::getHeader,
+        String cookies = String.join("; ", headers(request, "Cookie"));
+        return Incoming.of(signedIn, name -> headers(request, name),
                 cookies.isEmpty() ? null : cookies, request.getQueryString(), request.getRequestURI());
+    }
+
+    // A container may refuse a header's values to the app, and then gives none.
+    private static List<String> headers(HttpServletRequest request, String name) {
+        Enumeration<String> values = request.getHeaders(name);
+        return values == null ? List.of() : Collections.list(values);
     }
 
     /** Settles the turn when a request that went asynchronous completes. */

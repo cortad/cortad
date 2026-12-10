@@ -61,6 +61,7 @@ func settled(t *turn, rw http.ResponseWriter, req *http.Request, served bool) {
 		t.status = http.StatusOK
 	}
 	t.aborted = served && req.Context().Err() != nil
+	t.req = askedOf(t.req, current.Load())
 }
 
 type bodyTap struct {

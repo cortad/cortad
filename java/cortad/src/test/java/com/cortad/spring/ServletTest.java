@@ -167,6 +167,20 @@ class ServletTest {
         assertFalse(turns.get(1).at("user").present(), turns.get(1).toString());
     }
 
+    @Test
+    void theUserHeaderSentTwiceNamesNoOne() throws Exception {
+        MockHttpServletRequest request = json("{\"conversationId\":\"conv-12345\"}");
+        request.addHeader("X-User-Id", "client-user");
+        request.addHeader("X-User-Id", "gateway-user");
+        filter.doFilter(request, new MockHttpServletResponse(), chain((req, res) -> {
+            req.getInputStream().readAllBytes();
+            Requests.ask(client, model.url(), Requests.QUESTION);
+        }));
+        Doc turn = sink.wait(1).get(0);
+        assertFalse(turn.at("user").present(), turn.toString());
+        assertEquals(Sink.digest("conversation", "conv-12345"), turn.text("conversation"));
+    }
+
     private static MockAsyncContext res(MockHttpServletRequest request) {
         return (MockAsyncContext) request.getAsyncContext();
     }
