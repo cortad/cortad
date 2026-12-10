@@ -164,3 +164,18 @@ test("Go clients the app builds itself are named too: go-openai's NewClient and 
   writeFileSync(join(dir, "bot.go"), 'package main\n\nimport (\n\t"net/http"\n\n\topenai "github.com/sashabaranov/go-openai"\n)\n\nvar client = openai.NewClient("sk")\nvar hc = &http.Client{}\nvar watched = &http.Client{Transport: cortad.Transport(nil)}\n');
   assert.deepEqual(goClients(dir).map((c) => [c.line, c.what, c.ok]), [[9, "openai.NewClient", false], [10, "&http.Client", false], [11, "&http.Client", true]]);
 });
+
+test("where the app reads its signed-in user from a sign-in library, add names that person to Deming right after", async () => {
+  const { identifyIn } = await import("../js/identify.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "cortad-identify-"));
+  mkdirSync(join(dir, "app/api/chat"), { recursive: true });
+  const route = 'import { auth } from "@/auth";\nimport { streamText } from "ai";\n\nexport async function POST(req: Request) {\n  const session = await auth();\n  return streamText({ prompt: "hi" }).toDataStreamResponse();\n}\n';
+  writeFileSync(join(dir, "app/api/chat/route.ts"), route);
+  writeFileSync(join(dir, "app/page.tsx"), '"use client";\nimport { useChat } from "ai/react";\nconst session = await auth();\n');
+  assert.deepEqual(identifyIn(dir), ["app/api/chat/route.ts: deming.identify(session?.user?.id ?? session?.user?.email);"]);
+  const after = readFileSync(join(dir, "app/api/chat/route.ts"), "utf8");
+  assert.match(after, /^import \{ deming \} from "cortad";$/m);
+  assert.match(after, /const session = await auth\(\);\n {2}deming\.identify\(session\?\.user\?\.id \?\? session\?\.user\?\.email\);\n/);
+  assert.doesNotMatch(readFileSync(join(dir, "app/page.tsx"), "utf8"), /deming/, "a client component is left alone");
+  assert.deepEqual(identifyIn(dir), [], "running it again changes nothing");
+});

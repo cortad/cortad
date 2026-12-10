@@ -138,7 +138,8 @@ async function runVerify(root) {
   out(W.verified);
   out(W.finish);
   out();
-  out(say(W.recommend, { identify: identifyLine(root), run: RUN }));
+  const identified = lines.some((l) => l.what === "deming.identify" || l.what === "cortad.Identify");
+  out(say(identified ? W.recommendReplay : W.recommend, { identify: identifyLine(root), run: RUN }));
 }
 
 // The line that names a signed-in person, in the language of the files that call the model.
