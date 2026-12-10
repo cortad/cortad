@@ -37,4 +37,45 @@ class HeldTest < CortadTest
     assert_operator Cortad::Held.bytes, :>, 0
     assert collected?, "#{Cortad::Held.bytes} bytes still held"
   end
+
+  def test_a_request_never_closed_lets_a_thread_it_started_keep_nothing
+    go = Queue.new
+    lingering = nil
+    app = lambda do |_env|
+      lingering = later_chat(go)
+      chat
+      [200, { "content-type" => "text/plain" }, ["Your claim is open."]]
+    end
+    # Served on a thread of its own, so nothing of the request is left on this stack for the collector to see.
+    Thread.new do
+      _, _, body = Cortad::Middleware.new(app).call(Rack::MockRequest.env_for("/"))
+      body.each { _1 }
+      assert_operator Cortad::Held.bytes, :>, 0
+    end.join
+    assert collected?, "#{Cortad::Held.bytes} bytes still held while the thread lives"
+
+    go << true
+    lingering.join
+    assert_equal 1, turns(1).first["calls"].size, "the thread's later call joined the dropped request's turn"
+  end
+
+  # A thread that waits, then calls a model; started here so it holds nothing of the request but its storage.
+  def later_chat(go) = Thread.new { go.pop && chat }
+
+  def test_a_thread_that_outlives_its_request_keeps_an_empty_holder_not_the_turn
+    go = Queue.new
+    lingering = nil
+    app = lambda do |_env|
+      lingering = Thread.new { go.pop && Fiber[Cortad::Store::KEY] }
+      chat
+      [200, { "content-type" => "text/plain" }, ["Your claim is open."]]
+    end
+    _, _, body = Cortad::Middleware.new(app).call(Rack::MockRequest.env_for("/"))
+    body.each { _1 }
+    body.close
+    go << true
+    holder = lingering.value
+    refute_nil holder, "the thread started inside the request saw no turn"
+    assert_nil holder.turn, "the thread that outlived the request still holds the turn"
+  end
 end
