@@ -36,6 +36,12 @@ final class InferTest extends TestCase
         $this->assertSame(['', '', '', ''], self::read(['HTTP_X_USER_ID' => str_repeat('x', 201)]), 'an id longer than the limit is not one');
     }
 
+    public function testAHeaderTheServerJoinedNamesNoOne(): void
+    {
+        $this->assertSame(['', '', '', ''], self::read(['HTTP_X_USER_ID' => 'attacker, real-id']));
+        $this->assertSame(['real-id', 'header', '', ''], self::read(['HTTP_X_USER_ID' => 'real-id']));
+    }
+
     public function testNothingAClientSendsNamesAPerson(): void
     {
         putenv('CORTAD_USER_HEADER');

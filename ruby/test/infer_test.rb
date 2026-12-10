@@ -21,6 +21,13 @@ class InferTest < Minitest::Test
     assert_nil read({ "HTTP_X_FORWARDED_USER" => "x" * 201 }, nil, "HTTP_X_FORWARDED_USER").user, "an id longer than the limit is not one"
   end
 
+  def test_a_header_the_server_joined_names_no_one
+    who = read({ "HTTP_X_FORWARDED_USER" => "attacker, real-id" }, nil, "HTTP_X_FORWARDED_USER")
+    assert_equal [nil, nil], [who.user, who.user_source]
+    who = read({ "HTTP_X_FORWARDED_USER" => "real-id" }, nil, "HTTP_X_FORWARDED_USER")
+    assert_equal ["real-id", "header"], [who.user, who.user_source]
+  end
+
   def test_the_user_warden_already_loaded_names_the_person_first
     member = Struct.new(:id).new(42)
     env = { "HTTP_X_FORWARDED_USER" => "user-7" }
