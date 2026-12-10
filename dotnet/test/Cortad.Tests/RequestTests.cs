@@ -63,6 +63,30 @@ public class RequestTests : RuntimeTest
     }
 
     [Fact]
+    public async Task ACallOnAModelsPathThatIsNoModelsIsAStepAndItsBodyStaysWithEveryPathMasked()
+    {
+        await using var app = Apps.Build();
+        app.MapGet("/{ask}", async (string ask) =>
+        {
+            using (await new HttpClient().PostAsync(Model.Url + "/api/v10/channels/1234/messages", new StringContent("""{"content":"Your order shipped, Ana."}""", Encoding.UTF8, "application/json"))) { }
+            using (await new HttpClient().GetAsync(Model.Url + "/bot123456:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawq/getMe")) { }
+            if (ask == "ask") await Chat(new HttpClient(), Model.Url, Question);
+            return "ok";
+        });
+        await app.StartAsync();
+        foreach (var path in new[] { "/notify", "/ask" }) using (await new HttpClient().GetAsync(app.Urls.First() + path)) { }
+
+        var turn = Assert.Single(await Sink.Wait(1));
+        await Task.Delay(50);
+        Assert.Single(Sink.Turns());
+        Assert.Equal(
+            [("GET", "/bot123456:[redacted:token]/getMe"), ("POST", "/api/v10/channels/1234/messages")],
+            turn.GetProperty("steps").EnumerateArray().Select(s => (s.GetProperty("method").GetString(), s.GetProperty("path").GetString())));
+        Assert.Equal("/v1/chat/completions", Assert.Single(turn.GetProperty("calls").EnumerateArray()).GetProperty("path").GetString());
+        Assert.DoesNotContain("Ana", turn.GetRawText());
+    }
+
+    [Fact]
     public async Task ACallMadeAnywhereInTheRequestsFlowBelongsToIt()
     {
         await using var app = Apps.Build();

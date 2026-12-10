@@ -24,4 +24,19 @@ final class ModelPathTest extends TestCase
     {
         $this->assertSame($isModel, ModelPath::matches($method, $path, $host));
     }
+
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function bodies(): iterable
+    {
+        $cases = json_decode((string) file_get_contents(dirname(__DIR__, 3) . '/test/fixtures/bodies.json'), true, 512, JSON_THROW_ON_ERROR);
+        foreach ($cases as $i => $case) {
+            yield "{$i} {$case['path']}" => [$case['path'], $case['body'], $case['model']];
+        }
+    }
+
+    #[DataProvider('bodies')]
+    public function testBodiesAreReadAsNodeReadsThem(string $path, string $body, bool $isModel): void
+    {
+        $this->assertSame($isModel, ModelPath::body($path, $body));
+    }
 }

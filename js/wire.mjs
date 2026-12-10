@@ -87,10 +87,11 @@ export class Wire {
       // Encoded once: reading a call gives its bytes back, so a retried batch sends what it encoded.
       const turns = [];
       for (const t of batch.turns) {
-        t.encoded ??= await encoded(t);
-        turns.push(t.encoded);
+        if (t.encoded === undefined) t.encoded = await encoded(t);
+        if (t.encoded) turns.push(t.encoded);
         await breath();
       }
+      if (!turns.length && !batch.signals.length) return "sent";
       res = await deliver(this.endpoint, this.sign, { sdk: this.sdk, release: this.release, dropped, signals: batch.signals }, turns);
     } catch {
       return "retry";
@@ -150,8 +151,12 @@ export async function subject(user) {
 
 export const bearer = (token) => async () => ({ authorization: `Bearer ${token}` });
 
+// A turn Cortad opened whose every call sent a body that read as no model's (a chat app's own
+// /messages, a mail API's) made no model call, and goes nowhere.
 async function encoded(t) {
+  const spoke = t.auto && t.calls?.length > 0 && t.calls.every((c) => c.http?.sent?.length > 0);
   const s = shape(t);
+  if (spoke && !s.calls.length) return null;
   s.user = await subject(t.user);
   if (s.gists) {
     s.links = await digests(s.gists.links);

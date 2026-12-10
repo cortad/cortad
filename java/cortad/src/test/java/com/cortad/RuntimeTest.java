@@ -66,6 +66,27 @@ class RuntimeTest {
     }
 
     @Test
+    void aCallOnAModelsPathThatIsNoModelsIsAStepAndItsBodyStaysWithEveryPathMasked() throws Exception {
+        HttpClient client = Requests.client();
+        Requests.Body notify = turn -> client.send(HttpRequest.newBuilder(URI.create(model.url() + "/api/v10/channels/1234/messages"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"content\":\"Your order shipped, Ana.\"}")).build(), BodyHandlers.discarding());
+        Requests.serving(null, 200, notify);
+        Requests.serving(null, 200, turn -> {
+            notify.run(turn);
+            Requests.ask(client, model.url() + "/u/ana@example.com", Requests.QUESTION);
+        });
+
+        Doc turn = sink.wait(1).get(0);
+        Thread.sleep(50);
+        assertEquals(1, sink.turns().size());
+        assertEquals("/api/v10/channels/1234/messages", turn.at("steps").at(0).text("path"));
+        assertEquals("POST", turn.at("steps").at(0).text("method"));
+        assertEquals("/u/[redacted:email]/v1/chat/completions", turn.at("calls").at(0).text("path"));
+        assertFalse(sink.turns().toString().contains("Ana"));
+    }
+
+    @Test
     void aServedRequestIsOneTurnWithWhoAskedAndWhatTheyReceived() throws Exception {
         HttpClient client = Requests.client();
         Incoming incoming = new Incoming("user-7", null, "theme=dark; cortad_visit=0f0e0d0c-aaaa", null, null, "/api/ask");

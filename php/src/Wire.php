@@ -43,7 +43,9 @@ final class Wire
     {
         foreach ($turns as $turn) {
             $json = RawTurn::encode($turn, $this->release);
-            $json === null ? $this->lose(1) : $this->wait($json);
+            if ($json !== '') {
+                $json === null ? $this->lose(1) : $this->wait($json);
+            }
         }
         while ($this->waiting !== [] && !$this->refused && microtime(true) >= $this->notBefore) {
             $batch = $this->take();

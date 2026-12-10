@@ -209,7 +209,7 @@ final class Wire {
             encoding--;
             if (raw == null) {
                 dropped++;
-            } else {
+            } else if (raw.length > 0) {
                 ready.addLast(raw);
             }
             lock.notifyAll();

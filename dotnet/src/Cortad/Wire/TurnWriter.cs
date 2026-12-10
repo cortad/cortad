@@ -6,14 +6,16 @@ using System.Text.Json;
 namespace Cortad;
 
 /// <summary>
-/// Reads a finished turn into what crosses the wire: bodies decoded and masked, the person as the
-/// digest every Cortad runtime makes of them. Runs on the sender's thread, never the app's.
+/// Reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked, the
+/// person as the digest every Cortad runtime makes of them. A call whose body no model API reads goes
+/// as a step, its body never leaving. Runs on the sender's thread, never the app's.
 /// </summary>
 internal static class TurnWriter
 {
     /// <summary>
     /// The turn as it goes, encoded once: a turn sent again after a refusal to retry carries the same
-    /// bytes, since reading it empties what the app held.
+    /// bytes, since reading it empties what the app held. Empty for a turn none of whose calls was a
+    /// model call.
     /// </summary>
     public static byte[] Encode(Turn turn, string release)
     {
@@ -22,13 +24,14 @@ internal static class TurnWriter
             if (turn.Encoded is { } done) return done;
         }
         using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream)) Write(json, turn, release);
-        var encoded = stream.ToArray();
+        bool any;
+        using (var json = new Utf8JsonWriter(stream)) any = Write(json, turn, release);
+        var encoded = any ? stream.ToArray() : [];
         lock (turn.Gate) turn.Encoded = encoded;
         return encoded;
     }
 
-    static void Write(Utf8JsonWriter json, Turn turn, string release)
+    static bool Write(Utf8JsonWriter json, Turn turn, string release)
     {
         Call[] calls;
         Step[] steps;
@@ -45,6 +48,20 @@ internal static class TurnWriter
             deliveredType = turn.DeliveredType;
             delivered = turn.Delivered.Take();
         }
+        var models = new List<(Call Call, ReadOnlyMemory<byte> Sent, ReadOnlyMemory<byte> Got)>();
+        foreach (var call in calls)
+        {
+            ReadOnlyMemory<byte> sent, got;
+            lock (call.Gate)
+            {
+                call.Taken = true;
+                sent = call.Sent.Take();
+                got = call.Got.Take();
+            }
+            if (sent.IsEmpty || ModelPaths.IsModelBody(call.Path, sent.Span)) models.Add((call, sent, got));
+            else steps = [.. steps, new Step("POST", call.Host, call.Path, call.Status, call.Start, call.End)];
+        }
+        if (models.Count == 0) return false;
         json.WriteStartObject();
         json.WriteString("id", id);
         Optional(json, "conversation", turn.Conversation);
@@ -70,10 +87,11 @@ internal static class TurnWriter
             json.WriteEndObject();
         }
         json.WriteStartArray("calls");
-        foreach (var call in calls) WriteCall(json, call);
+        foreach (var (call, sent, got) in models) WriteCall(json, call, sent, got);
         json.WriteEndArray();
         if (steps.Length > 0) WriteSteps(json, steps);
         json.WriteEndObject();
+        return true;
     }
 
     // Who asked and in which conversation, read here and not when the request ended, so the app's
@@ -99,18 +117,11 @@ internal static class TurnWriter
         }
     }
 
-    static void WriteCall(Utf8JsonWriter json, Call call)
+    static void WriteCall(Utf8JsonWriter json, Call call, ReadOnlyMemory<byte> sent, ReadOnlyMemory<byte> got)
     {
-        ReadOnlyMemory<byte> sent, got;
-        lock (call.Gate)
-        {
-            call.Taken = true;
-            sent = call.Sent.Take();
-            got = call.Got.Take();
-        }
         json.WriteStartObject();
         json.WriteString("host", call.Host);
-        json.WriteString("path", call.Path);
+        json.WriteString("path", Pii.Scrub(call.Path));
         json.WriteNumber("status", call.Status);
         Optional(json, "type", call.Type);
         json.WriteString("sent", Mask.Body(sent.Span, "application/json"));
@@ -131,7 +142,7 @@ internal static class TurnWriter
             json.WriteString("kind", "http");
             json.WriteString("method", step.Method);
             json.WriteString("host", step.Host);
-            json.WriteString("path", step.Path);
+            json.WriteString("path", Pii.Scrub(step.Path));
             json.WriteNumber("status", step.Status);
             json.WriteNumber("start", step.Start);
             Nonzero(json, "end", step.End);

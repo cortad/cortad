@@ -184,8 +184,10 @@ module Cortad
       end
     end
 
+    # Nil for a turn none of whose calls was a model call: it goes nowhere.
     def encoded(turn)
-      JSON.generate(Encode.raw(turn))
+      raw = Encode.raw(turn)
+      JSON.generate(raw) unless raw[:calls].empty?
     rescue StandardError, SystemStackError
       turn.release
       @lock.synchronize { @dropped += 1 }

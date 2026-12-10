@@ -335,6 +335,65 @@ func TestAFrameworkContextJoinsTheRequestItHolds(t *testing.T) {
 	}
 }
 
+func TestBodiesAreReadAsNodeReadsThem(t *testing.T) {
+	raw, err := os.ReadFile("../test/fixtures/bodies.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Path, Body string
+		Model      bool
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if got := modelBody(c.Path, []byte(c.Body)); got != c.Model {
+			t.Errorf("%s %s: model call %v, Node says %v", c.Path, c.Body, got, c.Model)
+		}
+	}
+}
+
+func TestACallOnAModelsPathThatIsNoModelsIsAStepAndItsBodyStays(t *testing.T) {
+	s := start(t)
+	model := newModel(t)
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		notice, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, model.URL+"/api/v10/channels/1234/messages", strings.NewReader(`{"content":"Your order shipped, Ana."}`))
+		if res, err := Client().Do(notice); err == nil {
+			res.Body.Close()
+		}
+		if r.URL.Path == "/ask" {
+			chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+		}
+	})))
+	defer app.Close()
+	for _, path := range []string{"/notify", "/ask"} {
+		res, err := http.Get(app.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+	}
+	turns := s.wait(t, 1)
+	time.Sleep(30 * time.Millisecond)
+	if len(turns) != 1 || len(turns[0].Calls) != 1 || len(turns[0].Steps) != 1 || turns[0].Steps[0].Path != "/api/v10/channels/1234/messages" {
+		t.Fatalf("turns %+v", turns)
+	}
+	if b, _ := json.Marshal(turns); strings.Contains(string(b), "Ana") {
+		t.Errorf("the notice's body left the app: %s", b)
+	}
+}
+
+func TestPathsLeaveMasked(t *testing.T) {
+	tr := newTurn()
+	tr.steps = []step{{Kind: "http", Method: http.MethodPost, Host: "api.telegram.org", Path: "/bot123456:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawq/sendMessage"}}
+	tr.calls = []*call{{host: "gateway.example.com", path: "/v1/ana@example.com/chat/completions"}}
+	out := encodeTurn(tr)
+	if out.Steps[0].Path != "/bot123456:[redacted:token]/sendMessage" || out.Calls[0].Path != "/v1/[redacted:email]/chat/completions" {
+		t.Errorf("step %q, call %q", out.Steps[0].Path, out.Calls[0].Path)
+	}
+}
+
 func TestARetriedTurnSendsWhatItEncodedTheFirstTime(t *testing.T) {
 	s := start(t)
 	s.status = http.StatusServiceUnavailable

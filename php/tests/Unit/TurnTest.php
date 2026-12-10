@@ -67,6 +67,23 @@ final class TurnTest extends TestCase
         $this->assertCount($before, Sink::raw());
     }
 
+    public function testACallOnAModelsPathThatIsNoModelsIsAStepAndItsBodyStaysWithEveryPathMasked(): void
+    {
+        $client = $this->client();
+        $notify = static fn () => $client->post(Sink::origin() . '/api/v10/channels/1234/messages', ['json' => ['content' => 'Your order shipped, Ana.'], 'http_errors' => false]);
+        $this->assertSame([], Served::request($notify, self::REQUEST)['turns']);
+
+        $served = Served::request(function () use ($client, $notify): void {
+            $notify();
+            $client->get(Sink::origin() . '/bot123456:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawq/getMe', ['http_errors' => false]);
+            $this->chat($client, 'Is my claim open?');
+        }, self::REQUEST);
+        $turn = $served['turns'][0];
+        $this->assertSame([['GET', '/bot123456:[redacted:token]/getMe'], ['POST', '/api/v10/channels/1234/messages']], array_map(static fn (array $step) => [$step['method'], $step['path']], $turn['steps']));
+        $this->assertSame(['/openai/v1/chat/completions'], array_column($turn['calls'], 'path'));
+        $this->assertStringNotContainsString('Ana', (string) json_encode($turn));
+    }
+
     public function testACallOutsideAnyRequestIsATurnOfItsOwn(): void
     {
         $before = count(Sink::raw());

@@ -81,6 +81,10 @@ before(async () => {
     await new OpenAI({ apiKey: "sk-test", baseURL: `${M}/openai/v1`, maxRetries: 1 }).chat.completions.create(chat("boom", "q")).catch(() => {});
     res.status(502).json({ error: "the model failed" });
   });
+  routes.post("/mail", async (req, res) => {
+    await fetch(`${M}/api/v10/channels/1234/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "Your order shipped, Ana." }) });
+    res.json({ sent: true, to: "ana@example.com" });
+  });
   app = await new Promise((r) => { const s = routes.listen(0, "127.0.0.1", () => r(s)); });
   base = `http://127.0.0.1:${app.address().port}`;
 });
@@ -114,6 +118,10 @@ test("a request's model calls become one turn, with who asked, the conversation,
   assert.equal(turn.status, 200);
   assert.equal(turn.visit, "01938f2a-7b3c-7d4e-9f00-123456789abc", "the page tag's visit links the turn to its recording");
   assert.deepEqual(turn.spans.map((s) => [s.method, s.path, s.status]), [["GET", "/healthz", 404]], "the app's other requests are steps, timing and status only");
+});
+
+test("a request whose only call on a model's path is not a model call sends nothing", async () => {
+  assert.deepEqual(await turnsAfter(() => post("/mail", {})), []);
 });
 
 test("every client is seen, its answer read whether whole, streamed or compressed", async () => {
