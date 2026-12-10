@@ -41,7 +41,16 @@ after authentication names them, with plain traits Deming groups people by:
 cortad.Identify(r.Context(), user.ID, map[string]any{"plan": user.Plan})
 ```
 
-`cortad.Conversation(ctx, id)` names the conversation where the request does not. Behind a gateway of your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. Nothing else a request carries names a person, and a turn with no person is anonymous.
+`cortad.Conversation(ctx, id)` names the conversation where the request does not. Behind a gateway of
+your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. That is
+safe only when all three of these hold; otherwise a client can name any person it likes:
+
+- the gateway overwrites the header on every request and never appends to it;
+- the gateway strips any copy a client sends, including spellings with underscores (`X_User_Id` for
+  `X-User-Id`), or your server drops headers with underscores;
+- the app cannot be reached except through the gateway.
+
+Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 ## What it does to your app
 

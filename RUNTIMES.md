@@ -23,24 +23,36 @@ another.
 3. **Steps.** Any other outbound request made while a turn is open: method, host, path without query
    (masked, as a call's is), status, start, end. Never a body, a header or a query string.
 4. **Who and which conversation.** Read when the request ends, from what it already carries
-   (`go/infer.go`). The person, in this order: `identify` (source `app`); the user the app's own
-   server-side auth already verified and loaded, where the runtime can read it without a lookup of its
-   own (source `request`); the header the app names in `CORTAD_USER_HEADER`, for an app whose own
-   gateway sets it (source `header`). The verified user is Node's `req.user`, `req.auth` and
-   `req.session.user`, an API Gateway authorizer's for a Lambda, and Socket.IO's `socket.data.user`;
-   Python's Django `request.user` once the app has read it, the ASGI scope's `user` (Starlette, FastAPI)
-   and Flask-Login's; Ruby's Warden user once the app has loaded it; PHP's Laravel guard user once
-   resolved; .NET's authenticated `HttpContext.User`; Java's servlet user principal, which inside Spring
-   Security's filter chain is the one it authenticated. Go reads none: it has no request user of its
-   own. Nothing else a client sends names a person: no header the app has not named, no body field, no
-   token, no cookie. A turn with no person is anonymous and goes without `user`. The conversation from a
-   JSON body's `conversationId`, `sessionId`, `chatId`, `threadId` (and snake_case), the query, or a path
-   segment after `/chats/`, `/conversations/`, `/threads/`, `/sessions/`. The page tag's visit from
-   `x-cortad-visit` or the `cortad_visit` cookie. The incoming body is kept (JSON only, 256 KiB) only as
-   the app reads it, only for these ids, and is never sent. `CORTAD_USER_HEADER` is a header name of
-   letters, digits and dashes, at most 64; anything else is ignored with one warning. A model call made
-   with a request's context after the response went out joins that request's turn, or one of its own for
-   the same person and conversation once the turn has gone.
+   (`go/infer.go`).
+   - **The person**, in this order: `identify` (source `app`); the user the app's own server-side
+     auth already verified and loaded, where the runtime can read it without a lookup of its own
+     (source `request`); the header the app names in `CORTAD_USER_HEADER`, for an app whose own
+     gateway sets it (source `header`). Nothing else a client sends names a person: no header the app
+     has not named, no body field, no token, no cookie. A turn with no person is anonymous and goes
+     without `user`.
+   - **The verified user** is Node's `req.user`, `req.auth` and `req.session.user`, an API Gateway
+     authorizer's for a Lambda, and Socket.IO's `socket.data.user`; Python's Django `request.user`
+     once the app has read it, the ASGI scope's `user` (Starlette, FastAPI) and Flask-Login's; Ruby's
+     Warden user once the app has loaded it; PHP's Laravel guard user once resolved; .NET's
+     authenticated `HttpContext.User`; Java's servlet user principal, which inside Spring Security's
+     filter chain is the one it authenticated. Go reads none: it has no request user of its own.
+   - **The header.** `CORTAD_USER_HEADER` is a header name of letters, digits and dashes, at most 64;
+     anything else is ignored with one warning. It is safe only when all three of these hold, and
+     every README says so next to the setting; otherwise a client can name any person it likes:
+     - the gateway overwrites the header on every request and never appends to it;
+     - the gateway strips any copy a client sends, including spellings with underscores (`X_User_Id`
+       for `X-User-Id`, which PHP, WSGI and Rack read as the same `HTTP_X_USER_ID`), or the app server
+       drops headers with underscores;
+     - the app cannot be reached except through the gateway.
+   - **The conversation** from a JSON body's `conversationId`, `sessionId`, `chatId`, `threadId` (and
+     snake_case), the query, or a path segment after `/chats/`, `/conversations/`, `/threads/`,
+     `/sessions/`.
+   - **The visit** of the page tag from `x-cortad-visit` or the `cortad_visit` cookie.
+   - **The incoming body** is kept (JSON only, 256 KiB) only as the app reads it, only for these ids,
+     and is never sent.
+   - **Late calls.** A model call made with a request's context after the response went out joins
+     that request's turn, or one of its own for the same person and conversation once the turn has
+     gone.
 5. **What the person received.** The bytes the app writes after the turn's first model call, for
    text, JSON and event streams, up to 128 KiB.
 6. **identify.** `identify(userId, traits)` names the person of the current turn (source `app`) and
@@ -54,7 +66,7 @@ another.
    lookbehind port the patterns exactly. A key in `keep` covers a string, never an object under it;
    `user` is not one, since in a provider's body it is the app's own name for a person. A string over
    2,048 characters that is a base64 data URL, or base64 under the key `data`, is an image or a sound
-   sent inline, and goes as `[inline <n> KB]`, n its decoded size in whole KiB, rounded.
+   sent inline, and goes as `[inline <n> KB]`, n its decoded size in bytes divided by 1,024, rounded.
 8. **The person and the conversation** leave only as the hex HMAC-SHA256 of `cortad:user:<id>` and
    `cortad:conversation:<id>`, keyed with `CORTAD_API_KEY`. Cortad keeps only the key's SHA-256, so it
    cannot test a guessed id against what arrives. `test/fixtures/ids.json` holds the digests every

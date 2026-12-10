@@ -42,7 +42,18 @@ Cortad\Cortad::identify($user->id, ['plan' => $user->plan]);
 string, an integer or a `Stringable` (a guest's `null`) names no one, and neither call ever throws. In a
 queue worker, which serves no request, each model call is a turn of its own: name the person before the
 call, and call `Cortad::flush()` after each job. It sends what the job made and forgets who it named.
-Behind a gateway of your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. Nothing else a request carries names a person, and a turn with no person is anonymous.
+
+Behind a gateway of your own that sets the signed-in person in a header, name that header in
+`CORTAD_USER_HEADER`. That is safe only when all three of these hold; otherwise a client can name any
+person it likes:
+
+- the gateway overwrites the header on every request and never appends to it;
+- the gateway strips any copy a client sends, including spellings with underscores, or your web server
+  drops headers with underscores. PHP reads `X-User-Id` and `X_User_Id` as the same `HTTP_X_USER_ID`,
+  so Cortad cannot tell them apart;
+- the app cannot be reached except through the gateway.
+
+Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 ## What it does to your app
 

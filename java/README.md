@@ -39,9 +39,20 @@ authentication names them, with plain traits Deming groups people by:
 Cortad.identify(user.id(), Map.of("plan", user.plan()));
 ```
 
-`Cortad.conversation(id)` names the conversation where the request does not. Behind a gateway of your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. Nothing else a request carries names a person, and a turn with no person is anonymous. In WebFlux there is no
+`Cortad.conversation(id)` names the conversation where the request does not. In WebFlux there is no
 thread to hold the request, so `CortadWebFilter.identify(id, traits)` and `CortadWebFilter.conversation(id)`
 return a `Mono` to put in the chain.
+
+Behind a gateway of your own that sets the signed-in person in a header, name that header in
+`CORTAD_USER_HEADER`. That is safe only when all three of these hold; otherwise a client can name any
+person it likes:
+
+- the gateway overwrites the header on every request and never appends to it;
+- the gateway strips any copy a client sends, including spellings with underscores (`X_User_Id` for
+  `X-User-Id`), or your server drops headers with underscores;
+- the app cannot be reached except through the gateway.
+
+Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 A call made on a thread you hand work to joins its request through `Cortad.carry(executor)`. Spring
 Boot's own executors do it for you, as long as your app has no `TaskDecorator` of its own.

@@ -40,7 +40,19 @@ The traits may also be given as a hash. Each is a plain value of up to 1,024 cha
 other string whatever it is called; a number JSON cannot hold (`NaN`, `Infinity`) is left out, and the 10,000
 people identified last are kept. `Cortad.conversation(chat.id)` names the conversation where the request does
 not. Both belong to the turn that is open; outside one, `identify` still lays its traits on that person's
-later turns. Behind a gateway of your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. Nothing else a request carries names a person, and a turn with no person is anonymous.
+later turns.
+
+Behind a gateway of your own that sets the signed-in person in a header, name that header in
+`CORTAD_USER_HEADER`. That is safe only when all three of these hold; otherwise a client can name any person
+it likes:
+
+- the gateway overwrites the header on every request and never appends to it;
+- the gateway strips any copy a client sends, including spellings with underscores, or your app server
+  drops headers with underscores. Rack reads `X-User-Id` and `X_User_Id` as the same `HTTP_X_USER_ID`, so
+  Cortad cannot tell them apart;
+- the app cannot be reached except through the gateway.
+
+Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 ## What it does to your app
 

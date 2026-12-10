@@ -39,11 +39,21 @@ traits Deming groups people by:
 Cortad.Deming.Identify(user.Id, new Dictionary<string, object?> { ["plan"] = user.Plan });
 ```
 
-`Cortad.Deming.Conversation(id)` names the conversation where the request does not. Behind a gateway of your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. Nothing else a request carries names a person, and a turn with no person is anonymous. A program that
-exits straight after its last turn awaits `Cortad.Deming.FlushAsync()` first; a server never needs it.
-It sends at once, without waiting out the second of quiet, and returns when the turns have gone or
-the token is done. During an outage it goes on through the retries (1, 2, 4 and 8 seconds, five
-attempts), so pass a token with the time you can spare.
+`Cortad.Deming.Conversation(id)` names the conversation where the request does not. Behind a gateway
+of your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. That
+is safe only when all three of these hold; otherwise a client can name any person it likes:
+
+- the gateway overwrites the header on every request and never appends to it;
+- the gateway strips any copy a client sends, including spellings with underscores (`X_User_Id` for
+  `X-User-Id`), or your server drops headers with underscores;
+- the app cannot be reached except through the gateway.
+
+Nothing else a request carries names a person, and a turn with no person is anonymous.
+
+A program that exits straight after its last turn awaits `Cortad.Deming.FlushAsync()` first; a server
+never needs it. It sends at once, without waiting out the second of quiet, and returns when the turns
+have gone or the token is done. During an outage it goes on through the retries (1, 2, 4 and 8
+seconds, five attempts), so pass a token with the time you can spare.
 
 ## What it does to your app
 
