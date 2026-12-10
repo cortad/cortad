@@ -27,12 +27,14 @@ export async function verify(root) {
   const tests = [...selfTests(root, registered.filter((l) => /\.[cm]?[jt]sx?$/.test(l.path))), ...pythonSelfTests(root, registered.filter((l) => l.path.endsWith(".py")))];
   const failed = tests.flatMap((t) => (t.error ? [{ dir: t.dir, what: t.error }] : t.libraries.filter((l) => !l.ok).map((l) => ({ dir: t.dir, what: l.name, why: l.why }))));
   if (failed.length) throw new Stop("captureFailed", { failed });
-  const typechecks = tests.filter((x) => !x.python).map((x) => typecheck(root, x.at, registered.map((l) => l.path))).filter(Boolean);
+  // Every file add edited: the register line's, each identify line's and each Go client it wired.
+  const changed = [...new Set(lines.map((l) => l.path))];
+  const typechecks = tests.filter((x) => !x.python).map((x) => typecheck(root, x.at, changed)).filter(Boolean);
   const broken = typechecks.find((c) => c.ours);
   if (broken) throw new Stop("typecheckFailed", broken);
   // Go: the module builds with the line in it, and every model client that makes its own HTTP client has cortad.Client().
   const goModules = goServicesOf(root);
-  const builds = goModules.map((dir) => goBuild(root, dir, registered.map((l) => l.path)));
+  const builds = goModules.map((dir) => goBuild(root, dir, changed));
   const goBroken = builds.find((b) => !b.passed && b.ours);
   if (goBroken) throw new Stop("goBuildFailed", goBroken);
   const inRoot = (dir) => (c) => ({ ...c, path: join(relative(root, dir) || ".", c.path).replace(/^\.\//, "") });

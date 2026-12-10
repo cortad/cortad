@@ -214,3 +214,26 @@ test("where the app reads its signed-in user from a sign-in library, add names t
   const { withoutIdentify } = await import("../js/identify.mjs");
   assert.equal(withoutIdentify(after), route, "remove takes out exactly what add put in");
 });
+
+test("the identify line add puts in reads only fields the sign-in library's own types have", async () => {
+  const { withIdentify, withoutIdentify } = await import("../js/identify.mjs");
+  const route = (imports, read) => `${imports}\n\nexport async function POST() {\n  ${read}\n  return new Response("ok");\n}\n`;
+  const cases = [
+    ['import { auth } from "@/auth";', "const session = await auth();", "deming.identify(session?.user?.id ?? session?.user?.email);"],
+    ['import { getServerSession } from "next-auth";', "const session = await getServerSession(authOptions);", "deming.identify(session?.user?.email);"],
+    ['import { getServerSession } from "next-auth/next";', "const session = await getServerSession(authOptions);", "deming.identify(session?.user?.email);"],
+    ['import { auth } from "@clerk/nextjs/server";', "const a = await auth();", "deming.identify(a.userId);"],
+    ['import { auth } from "@clerk/nextjs/server";', "const { userId } = await auth();", "deming.identify(userId);"],
+    ['import { currentUser } from "@clerk/nextjs/server";', "const user = await currentUser();", "deming.identify(user?.id);"],
+    ['import { auth } from "~/lib/auth";', "const session = await auth.api.getSession({ headers: req.headers });", "deming.identify(session?.user?.id);"],
+  ];
+  for (const [imports, read, line] of cases) {
+    const before = route(imports, read);
+    const after = withIdentify(before);
+    assert.ok(after?.includes(`  ${read}\n  ${line}\n`), `${imports}\n${after}`);
+    assert.equal(withoutIdentify(after), before, `remove takes it out again: ${imports}`);
+  }
+  for (const imports of ['import { getServerSession } from "@/lib/session";', 'import { auth } from "some-auth";', 'import { auth } from "next-auth";']) {
+    assert.equal(withIdentify(route(imports, "const session = await auth();\n  const s = await getServerSession();")), null, `a read from a library add does not know is left alone: ${imports}`);
+  }
+});
