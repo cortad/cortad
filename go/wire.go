@@ -183,7 +183,7 @@ func (w *wire) post(batch []*turn) string {
 	for i, t := range batch {
 		if !t.sealed {
 			t.sealed = true
-			if out := encodeTurn(t); len(out.Calls) > 0 {
+			if out := encodeTurn(t, w); len(out.Calls) > 0 {
 				t.encoded, _ = json.Marshal(out)
 			}
 		}
@@ -265,6 +265,15 @@ func signed(key string, body []byte) map[string]string {
 	}
 }
 
+// idDigest is what a person's or a conversation's id leaves the app as: an HMAC keyed with the API key,
+// of which Cortad keeps only the SHA-256, so no one there can test a guessed id (an email, a phone
+// number) against it.
+func idDigest(key, kind, id string) string {
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte("cortad:" + kind + ":" + id))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 func nullable(s string) any {
 	if s == "" {
 		return nil
@@ -309,16 +318,15 @@ type rawTurn struct {
 	Steps              []step     `json:"steps,omitempty"`
 }
 
-// encodeTurn reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked,
-// the person as the digest every Cortad runtime makes of them. A call whose body no model API reads
-// goes as a step, its body never leaving.
-func encodeTurn(t *turn) rawTurn {
+// encodeTurn reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked, the person and the conversation as the digests every Cortad runtime makes
+// of them. A call whose body no model API reads goes as a step, its body never leaving.
+func encodeTurn(t *turn, w *wire) rawTurn {
 	t.mu.Lock()
 	if t.id == "" {
 		t.id = uuid()
 	}
 	out := rawTurn{
-		ID: t.id, Conversation: t.conversation, ConversationSource: t.conversationSource, UserSource: t.userSource,
+		ID: t.id, ConversationSource: t.conversationSource, UserSource: t.userSource,
 		Start: ms(t.start), End: ms(t.end), Status: t.status, Aborted: t.aborted, Error: t.failure, Visit: t.visit,
 		Calls: []rawCall{},
 	}
@@ -327,15 +335,16 @@ func encodeTurn(t *turn) rawTurn {
 		out.Steps = append(out.Steps, s)
 	}
 	if t.user != "" {
-		sum := sha256.Sum256([]byte("cortad:user:" + t.user))
-		out.User = hex.EncodeToString(sum[:])
+		out.User = idDigest(w.key, "user", t.user)
 		if p := traitsFor(t.user); p != nil {
 			out.Properties = masked(copyAny(p), "")
 		}
 	} else {
 		out.UserSource = ""
 	}
-	if t.conversation == "" {
+	if t.conversation != "" {
+		out.Conversation = idDigest(w.key, "conversation", t.conversation)
+	} else {
 		out.ConversationSource = ""
 	}
 	if text := t.delivered.take(); len(text) > 0 {
@@ -344,9 +353,7 @@ func encodeTurn(t *turn) rawTurn {
 	t.body.take()
 	calls := t.calls
 	t.mu.Unlock()
-	if r := current.Load(); r != nil {
-		out.Release = r.release
-	}
+	out.Release = w.release
 	for _, c := range calls {
 		c.mu.Lock()
 		c.taken = true

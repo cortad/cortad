@@ -6,6 +6,9 @@ package sdktest
 import (
 	"bufio"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -147,12 +150,19 @@ func read(t *testing.T, turns []map[string]any, model, asked string) {
 			t.Errorf("call %d: model %v, output %s, error %v", i, call["model"], out, call["error"])
 		}
 	}
-	if turn["input"] != asked || turn["output"] != "Your claim is open." || turn["conversation"] != "conv-go-1" || turn["user"] == nil {
+	if turn["input"] != asked || turn["output"] != "Your claim is open." || turn["conversation"] != digest("conversation", "conv-go-1") || turn["user"] == nil {
 		t.Errorf("turn input %v, output %v, conversation %v, user %v", turn["input"], turn["output"], turn["conversation"], turn["user"])
 	}
 }
 
 const asked = "Is my claim open?"
+
+// digest is how an id leaves the app: an HMAC keyed with the API key.
+func digest(kind, id string) string {
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte("cortad:" + kind + ":" + id))
+	return hex.EncodeToString(mac.Sum(nil))
+}
 
 func TestOpenAIGo(t *testing.T) {
 	client := openai.NewClient(openaioption.WithBaseURL(origin+"/openai/v1"), openaioption.WithAPIKey("sk-test"), openaioption.WithHTTPClient(cortad.Client()), openaioption.WithMaxRetries(0))

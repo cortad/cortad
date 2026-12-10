@@ -244,11 +244,10 @@ func TestAHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived(t *testing.T) {
 	}
 
 	turn := s.wait(t, 1)[0]
-	sum := sha256.Sum256([]byte("cortad:user:user-7"))
 	switch {
-	case turn.User != hex.EncodeToString(sum[:]) || turn.UserSource != "header":
+	case turn.User != idDigest(testKey, "user", "user-7") || turn.UserSource != "header":
 		t.Errorf("user %q from %q", turn.User, turn.UserSource)
-	case turn.Conversation != "conv-12345" || turn.ConversationSource != "request":
+	case turn.Conversation != idDigest(testKey, "conversation", "conv-12345") || turn.ConversationSource != "request":
 		t.Errorf("conversation %q from %q", turn.Conversation, turn.ConversationSource)
 	case turn.Visit != "0f0e0d0c-aaaa" || turn.Status != 200 || turn.Aborted || turn.Error != nil:
 		t.Errorf("visit %q status %d aborted %v error %v", turn.Visit, turn.Status, turn.Aborted, turn.Error)
@@ -291,8 +290,27 @@ func TestNothingAClientSendsNamesAPersonUnlessTheAppNamesItsHeader(t *testing.T)
 	}
 	res.Body.Close()
 	turn := s.wait(t, 1)[0]
-	if turn.User != "" || turn.UserSource != "" || turn.Conversation != "conv-12345" {
+	if turn.User != "" || turn.UserSource != "" || turn.Conversation != idDigest(testKey, "conversation", "conv-12345") {
 		t.Errorf("user %q from %q, conversation %q", turn.User, turn.UserSource, turn.Conversation)
+	}
+}
+
+func TestIdsLeaveAsTheDigestsEveryRuntimeMakes(t *testing.T) {
+	raw, err := os.ReadFile("../test/fixtures/ids.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Key string
+		IDs []struct{ Kind, ID, Digest string }
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range fixture.IDs {
+		if got := idDigest(fixture.Key, c.Kind, c.ID); got != c.Digest {
+			t.Errorf("%s %q leaves as %s, want %s", c.Kind, c.ID, got, c.Digest)
+		}
 	}
 }
 
@@ -415,7 +433,7 @@ func TestPathsLeaveMasked(t *testing.T) {
 	tr := newTurn()
 	tr.steps = []step{{Kind: "http", Method: http.MethodPost, Host: "api.telegram.org", Path: "/bot123456:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawq/sendMessage"}}
 	tr.calls = []*call{{host: "gateway.example.com", path: "/v1/ana@example.com/chat/completions"}}
-	out := encodeTurn(tr)
+	out := encodeTurn(tr, &wire{key: testKey})
 	if out.Steps[0].Path != "/bot123456:[redacted:token]/sendMessage" || out.Calls[0].Path != "/v1/[redacted:email]/chat/completions" {
 		t.Errorf("step %q, call %q", out.Steps[0].Path, out.Calls[0].Path)
 	}
@@ -766,9 +784,8 @@ func TestIdentifyNamesThePersonAndLaysTheirTraits(t *testing.T) {
 	}
 	res.Body.Close()
 	turn := s.wait(t, 1)[0]
-	sum := sha256.Sum256([]byte("cortad:user:member-42"))
 	props, _ := turn.Properties.(map[string]any)
-	if turn.User != hex.EncodeToString(sum[:]) || turn.UserSource != "app" || turn.Conversation != "case-7" || turn.ConversationSource != "app" {
+	if turn.User != idDigest(testKey, "user", "member-42") || turn.UserSource != "app" || turn.Conversation != idDigest(testKey, "conversation", "case-7") || turn.ConversationSource != "app" {
 		t.Errorf("user %q (%s), conversation %q (%s)", turn.User, turn.UserSource, turn.Conversation, turn.ConversationSource)
 	}
 	if props["plan"] != "pro" || props["email"] != "[redacted:email]" {
