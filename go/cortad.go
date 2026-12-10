@@ -14,7 +14,7 @@ import (
 )
 
 // Version is this package's release.
-const Version = "1.0.2"
+const Version = "1.1.0"
 
 var started atomic.Bool
 
