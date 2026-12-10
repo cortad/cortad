@@ -21,7 +21,7 @@ final class Infer
     public static function apply(Turn $turn, Inbound $in): void
     {
         $body = $in->json();
-        if ($turn->user === '' && self::fits($in->user)) {
+        if ($turn->user === '' && self::once($in->user)) {
             [$turn->user, $turn->userSource] = [$in->user, 'header'];
         }
         if ($turn->conversation === '') {
@@ -74,6 +74,16 @@ final class Infer
         }
 
         return '';
+    }
+
+    /**
+     * Whether the person's header arrived once. PHP-FPM and Apache join a repeated header with commas
+     * before PHP sees it, and a gateway that appends leaves the client's copy in the join, so one with a
+     * comma names no one.
+     */
+    private static function once(string $header): bool
+    {
+        return self::fits($header) && !str_contains($header, ',');
     }
 
     private static function fits(string $id): bool

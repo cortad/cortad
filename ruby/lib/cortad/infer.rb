@@ -42,8 +42,16 @@ module Cortad
       user = signed_in(env["warden"])
       return [user, "request"] if user
 
-      given = text(env, header) if header
+      given = once(env, header) if header
       id?(given) ? [given, "header"] : [nil, nil]
+    end
+
+    # A header's value where it arrived once. The server joins a repeated header with commas before Rack
+    # sees it, and a gateway that appends leaves the client's copy in the join, so one with a comma names
+    # no one.
+    def once(env, key)
+      value = text(env, key)
+      value unless value.include?(",")
     end
 
     # The user Warden (and so Devise) already loaded for this request, read from what it holds: one it never
