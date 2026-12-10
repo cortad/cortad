@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -206,6 +207,7 @@ func TestWithoutAKeyNothingIsKeptOrSent(t *testing.T) {
 
 func TestAHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived(t *testing.T) {
 	s := start(t)
+	t.Setenv("CORTAD_USER_HEADER", "X-User-Id")
 	model := newModel(t)
 	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Message string }
@@ -266,6 +268,31 @@ func TestAHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived(t *testing.T) {
 	}
 	if !strings.Contains(c.Got, `"content":"Your claim is open."`) || !strings.Contains(c.Got, `"id":"c1"`) {
 		t.Errorf("got %s", c.Got)
+	}
+}
+
+func TestNothingAClientSendsNamesAPersonUnlessTheAppNamesItsHeader(t *testing.T) {
+	s := start(t)
+	model := newModel(t)
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+	})))
+	defer app.Close()
+	claims := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"token-user"}`))
+	req, _ := http.NewRequest(http.MethodPost, app.URL, strings.NewReader(`{"userId":"body-user","user":"named-user","conversationId":"conv-12345"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-User-Id", "header-user")
+	req.Header.Set("Authorization", "Bearer eyJhbGciOiJIUzI1NiJ9."+claims+".c2lnbmF0dXJl")
+	req.AddCookie(&http.Cookie{Name: "connect.sid", Value: "s%3Asession-of-someone"})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	turn := s.wait(t, 1)[0]
+	if turn.User != "" || turn.UserSource != "" || turn.Conversation != "conv-12345" {
+		t.Errorf("user %q from %q, conversation %q", turn.User, turn.UserSource, turn.Conversation)
 	}
 }
 

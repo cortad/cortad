@@ -40,8 +40,8 @@ const (
 )
 
 type wire struct {
-	endpoint, key, release string
-	client                 *http.Client
+	endpoint, key, release, userHeader string
+	client                             *http.Client
 
 	mu      sync.Mutex
 	queue   []*turn
@@ -52,9 +52,9 @@ type wire struct {
 	busy    bool
 }
 
-func newWire(endpoint, key, release string) *wire {
+func newWire(endpoint, key, release, userHeader string) *wire {
 	return &wire{
-		endpoint: endpoint, key: key, release: release,
+		endpoint: endpoint, key: key, release: release, userHeader: userHeader,
 		client: &http.Client{Timeout: sendTimeout, Transport: plainTransport{}},
 		wake:   make(chan struct{}, 1),
 	}

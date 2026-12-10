@@ -50,13 +50,14 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// served runs ask inside a request the app serves through cortad.Handler, as the person
-// "person-1" in conversation "conv-go-1", and returns the turns Deming read from it.
+// served runs ask inside a request the app serves through cortad.Handler, for the person the app
+// names "person-1", in conversation "conv-go-1", and returns the turns Deming read from it.
 func served(t *testing.T, ask func(ctx context.Context) error) []map[string]any {
 	t.Helper()
 	app := httptest.NewServer(cortad.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ ConversationID string }
 		json.NewDecoder(r.Body).Decode(&in)
+		cortad.Identify(r.Context(), "person-1", nil)
 		if err := ask(r.Context()); err != nil {
 			t.Error(err)
 		}
@@ -67,7 +68,6 @@ func served(t *testing.T, ask func(ctx context.Context) error) []map[string]any 
 	before := len(goTurns(t))
 	req, _ := http.NewRequest(http.MethodPost, app.URL+"/chat", strings.NewReader(`{"conversationId":"conv-go-1"}`))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-User-Id", "person-1")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
