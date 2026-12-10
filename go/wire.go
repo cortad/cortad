@@ -318,13 +318,15 @@ type rawTurn struct {
 	Steps              []step     `json:"steps,omitempty"`
 }
 
-// encodeTurn reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked, the person and the conversation as the digests every Cortad runtime makes
+// encodeTurn reads a finished turn into what crosses the wire: the request's ids read, bodies decoded
+// and masked, paths masked, the person and the conversation as the digests every Cortad runtime makes
 // of them. A call whose body no model API reads goes as a step, its body never leaving.
 func encodeTurn(t *turn, w *wire) rawTurn {
 	t.mu.Lock()
 	if t.id == "" {
 		t.id = uuid()
 	}
+	t.inferred(w.userHeader)
 	out := rawTurn{
 		ID: t.id, ConversationSource: t.conversationSource, UserSource: t.userSource,
 		Start: ms(t.start), End: ms(t.end), Status: t.status, Aborted: t.aborted, Error: t.failure, Visit: t.visit,

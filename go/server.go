@@ -44,6 +44,7 @@ func opened(w http.ResponseWriter, r *http.Request) (t *turn, rw http.ResponseWr
 	t = newTurn()
 	t.Context = r.Context()
 	req = r.WithContext(t)
+	t.req = req
 	if r.Body != nil && r.Body != http.NoBody && strings.Contains(r.Header.Get("Content-Type"), "json") && r.ContentLength <= mostBody {
 		req.Body = &bodyTap{ReadCloser: r.Body, t: t}
 	}
@@ -55,17 +56,11 @@ func settled(t *turn, rw http.ResponseWriter, req *http.Request, served bool) {
 	defer guard(&serverOff, "incoming requests")
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.calls) == 0 {
-		return
-	}
 	t.status = statusOf(rw)
 	if t.status == 0 {
 		t.status = http.StatusOK
 	}
 	t.aborted = served && req.Context().Err() != nil
-	if w := current.Load(); w != nil {
-		inferRequest(t, req, w.userHeader)
-	}
 }
 
 type bodyTap struct {

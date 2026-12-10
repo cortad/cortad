@@ -295,6 +295,46 @@ func TestNothingAClientSendsNamesAPersonUnlessTheAppNamesItsHeader(t *testing.T)
 	}
 }
 
+func TestACallTheAppMakesAfterAnsweringIsStillThatPersonsTurn(t *testing.T) {
+	s := start(t)
+	model := newModel(t)
+	done := make(chan struct{})
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Identify(r.Context(), "member-42", nil)
+		ctx := detached{r.Context()}
+		go func() {
+			defer close(done)
+			<-time.After(20 * time.Millisecond)
+			chat(ctx, Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"summarise"}]}`)
+			chat(ctx, Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"remember"}]}`)
+		}()
+		w.WriteHeader(http.StatusAccepted)
+	})))
+	defer app.Close()
+	res, err := http.Get(app.URL + "/chats/conv-12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	<-done
+	turns := s.wait(t, 2)
+	for _, turn := range turns {
+		if turn.User != idDigest(testKey, "user", "member-42") || turn.UserSource != "app" || turn.Conversation != idDigest(testKey, "conversation", "conv-12345") || len(turn.Calls) != 1 {
+			t.Errorf("turn %+v", turn)
+		}
+	}
+	if turns[0].Status != http.StatusAccepted {
+		t.Errorf("the request's own turn has status %d", turns[0].Status)
+	}
+}
+
+// detached is a request's context that outlives it, as context.WithoutCancel makes one from Go 1.21.
+type detached struct{ context.Context }
+
+func (detached) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (detached) Done() <-chan struct{}       { return nil }
+func (detached) Err() error                  { return nil }
+
 func TestIdsLeaveAsTheDigestsEveryRuntimeMakes(t *testing.T) {
 	raw, err := os.ReadFile("../test/fixtures/ids.json")
 	if err != nil {

@@ -133,6 +133,9 @@ type turn struct {
 	answering                                          atomic.Bool
 	delivered, body                                    buffer
 	deliveredType                                      string
+	// req is the request a Handler turn answers, its ids read once, when the turn is encoded or a
+	// later call needs them.
+	req *http.Request
 	// encoded is the turn as it crosses the wire, made once by the sender: encoding takes the turn's
 	// bytes, so a retried or carried-over turn sends what it encoded the first time.
 	encoded []byte
@@ -195,8 +198,9 @@ func (t *turn) deliver(p []byte, typ string) {
 	t.mu.Unlock()
 }
 
-// close ends the turn. It goes once its calls have, or lateCalls after, and a turn that called no
-// model is let go.
+// close ends the turn. It goes once its calls have, or lateCalls after. A turn that called no model
+// keeps nothing and waits for a call the app makes with the request's context after answering, from
+// a goroutine it started; with none, it is let go with the context.
 func (t *turn) close() {
 	t.mu.Lock()
 	if t.closed {
@@ -206,7 +210,6 @@ func (t *turn) close() {
 	t.closed = true
 	t.end = time.Now()
 	if len(t.calls) == 0 {
-		t.queued = true
 		t.delivered.take()
 		t.body.take()
 		t.mu.Unlock()
@@ -238,6 +241,29 @@ func (t *turn) readyLocked() bool {
 	return true
 }
 
+// inferred reads the request's ids into the turn, once; t.mu is held.
+func (t *turn) inferred(userHeader string) {
+	if t.req != nil {
+		inferRequest(t, t.req, userHeader)
+		t.req = nil
+	}
+}
+
+// later is the turn for a call made with a request's context once the request's own turn can take no
+// more (it has gone, it is full, or the request became a socket): a turn of the call's own, for the
+// same person and conversation.
+func (t *turn) later() *turn {
+	n := newTurn()
+	n.closed = true
+	t.mu.Lock()
+	if w := current.Load(); w != nil {
+		t.inferred(w.userHeader)
+	}
+	n.user, n.userSource, n.conversation, n.conversationSource, n.visit = t.user, t.userSource, t.conversation, t.conversationSource, t.visit
+	t.mu.Unlock()
+	return n
+}
+
 // live is the turn while it can take another call: not a hijacked socket's, not full, not done.
 func (t *turn) live() *turn {
 	t.mu.Lock()
@@ -261,6 +287,7 @@ func (t *turn) release() {
 	t.mu.Lock()
 	t.delivered.take()
 	t.body.take()
+	t.req = nil
 	calls := t.calls
 	t.mu.Unlock()
 	for _, c := range calls {
@@ -288,14 +315,14 @@ func turnIn(ctx context.Context) *turn {
 		return nil
 	}
 	if t, _ := ctx.Value(turnKey{}).(*turn); t != nil {
-		return t.live()
+		return t.joined()
 	}
 	req := serverContext(ctx)
 	if req == nil {
 		return nil
 	}
 	if t, _ := req.Value(turnKey{}).(*turn); t != nil {
-		return t.live()
+		return t.joined()
 	}
 	done := req.Done()
 	if done == nil {
@@ -323,6 +350,14 @@ func turnIn(ctx context.Context) *turn {
 		}()
 	}
 	return next
+}
+
+// joined is the turn a call made with a Handler request's context belongs to.
+func (t *turn) joined() *turn {
+	if live := t.live(); live != nil {
+		return live
+	}
+	return t.later()
 }
 
 func turnFor(ctx context.Context, model bool) *turn {
