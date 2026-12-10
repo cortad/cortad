@@ -64,6 +64,9 @@ def _masked(m):
     # A card number is one only if its digits pass the Luhn check; an order number is left alone.
     if label == "card" and not _luhn(re.sub("[^0-9]", "", m.group())):
         return m.group()
+    # A phone number that starts with 0 right after a "." or a digit is the rest of a number.
+    if label == "phone" and m.group()[0] == "0" and m.start() > 0 and m.string[m.start() - 1] in ".0123456789":
+        return m.group()
     return f"[redacted:{label}]"
 
 

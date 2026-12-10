@@ -65,7 +65,7 @@ final class Mask
         }
         $seen = preg_replace_callback(self::WIDE_SPACE, static fn (array $space): string => str_repeat("\v", strlen($space[0])), $text);
         if ($seen === $text) {
-            return preg_replace_callback(self::pattern(), self::replacement(...), $text, -1, $count, PREG_UNMATCHED_AS_NULL) ?? self::UNREADABLE;
+            return preg_replace_callback(self::pattern(), static fn (array $match): string => self::replacement($match, $text), $text, -1, $count, PREG_UNMATCHED_AS_NULL | PREG_OFFSET_CAPTURE) ?? self::UNREADABLE;
         }
 
         return self::scrubSeen($text, (string) $seen);
@@ -80,7 +80,7 @@ final class Mask
         $out = '';
         $at = 0;
         foreach ($found as $match) {
-            $out .= substr($text, $at, $match[0][1] - $at) . self::replacement(array_column($match, 0));
+            $out .= substr($text, $at, $match[0][1] - $at) . self::replacement($match, $seen);
             $at = $match[0][1] + strlen($match[0][0]);
         }
 
@@ -189,17 +189,26 @@ final class Mask
         return $json === false ? '"' . self::UNREADABLE . '"' : $json;
     }
 
-    private static function replacement(array $match): string
+    /** @param array<int, array{?string, int}> $match groups with their byte offsets in $text */
+    private static function replacement(array $match, string $text): string
     {
+        [$found, $at] = $match[0];
         foreach (self::PII as $i => [$label]) {
-            if ($match[$i + 1] === null) {
+            if ($match[$i + 1][0] === null) {
                 continue;
             }
+            $kept = ($label === 'card' && !self::luhn($found)) || ($label === 'phone' && self::insideNumber($text, $at));
 
-            return $label === 'card' && !self::luhn($match[0]) ? $match[0] : "[redacted:{$label}]";
+            return $kept ? $found : "[redacted:{$label}]";
         }
 
-        return $match[0];
+        return $found;
+    }
+
+    /** A phone match that starts with 0 right after a "." or a digit, as the fraction of 0.0123456789 does, is the rest of a number. */
+    private static function insideNumber(string $text, int $at): bool
+    {
+        return $at > 0 && $text[$at] === '0' && str_contains('.0123456789', $text[$at - 1]);
     }
 
     private static function luhn(string $text): bool

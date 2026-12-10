@@ -39,8 +39,6 @@ internal static class Pii
         RegexOptions.ECMAScript | RegexOptions.Compiled,
         TimeSpan.FromSeconds(2));
 
-    static readonly MatchEvaluator Mask = Evaluate;
-
     // The one pattern a value under a kept name (an id, a name) still goes through: either can be an
     // email address, and masking one leaves every other id as the evaluation needs it.
     static readonly Regex Email = new(Patterns.First(p => p.Label == "email").Pattern, RegexOptions.ECMAScript | RegexOptions.Compiled, TimeSpan.FromSeconds(2));
@@ -64,7 +62,7 @@ internal static class Pii
         if (text.Length < 7) return text;
         try
         {
-            return Any.Replace(text, Mask);
+            return Any.Replace(text, match => Evaluate(match, text));
         }
         catch (RegexMatchTimeoutException)
         {
@@ -72,16 +70,22 @@ internal static class Pii
         }
     }
 
-    static string Evaluate(Match match)
+    static string Evaluate(Match match, string text)
     {
         for (var i = 0; i < Patterns.Length; i++)
         {
             if (!match.Groups[i + 1].Success) continue;
             var label = Patterns[i].Label;
-            return label == "card" && !Luhn(match.Value) ? match.Value : $"[redacted:{label}]";
+            var kept = (label == "card" && !Luhn(match.Value)) || (label == "phone" && InsideNumber(text, match.Index));
+            return kept ? match.Value : $"[redacted:{label}]";
         }
         return match.Value;
     }
+
+    // A phone match that starts with 0 right after a "." or a digit, as the fraction of 0.0123456789
+    // does, is the rest of a number and is left as it is.
+    static bool InsideNumber(string text, int at) =>
+        at > 0 && text[at] == '0' && text[at - 1] is '.' or (>= '0' and <= '9');
 
     static bool Luhn(string digits)
     {

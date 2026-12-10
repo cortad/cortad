@@ -8,7 +8,7 @@ import { encode } from "../js/encode.mjs";
 import { messageOf } from "../js/history.mjs";
 import { plain as plainText } from "../js/infer.mjs";
 import { mask } from "../js/masking.mjs";
-import { PII, scrub } from "../js/pii.mjs";
+import { PII, personal, scrub } from "../js/pii.mjs";
 import { shape } from "../js/shapes.mjs";
 import { apiOf } from "../js/capture/match.mjs";
 import { PY_VERSION, VERSION } from "../js/version.mjs";
@@ -89,6 +89,17 @@ sys.stdout.write(json.dumps({"pii": PII, "text": scrub(sys.argv[2])}))`, PYTHON,
   assert.equal(python.text, scrub(text));
   assert.match(python.text, /order 1234 5678 9012 3456/, "a number that fails the card check is left alone");
   assert.equal(scrub("اتصل على 0792004566 أو 020 7946 0958، 01-02-2024"), "اتصل على [redacted:phone] أو [redacted:phone]، 01-02-2024", "a number written the local way, as most of the world writes it");
+});
+
+test("a decimal's fraction is no phone number, in Node and in Python alike, and a local number still is", () => {
+  const texts = ["p=0.0123456789", "confidence 0.0123456789", "call 0792004566 now"];
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.pii import scrub
+sys.stdout.write(json.dumps([scrub(t) for t in json.loads(sys.argv[2])]))`, PYTHON, JSON.stringify(texts)], { encoding: "utf8" }));
+  assert.deepEqual(texts.map(scrub), ["p=0.0123456789", "confidence 0.0123456789", "call [redacted:phone] now"]);
+  assert.deepEqual(python, texts.map(scrub));
+  assert.deepEqual(texts.map(personal), [[], [], [{ label: "phone", index: 5 }]], "describe reports the phone number alone");
 });
 
 // Random texts built from the pieces each pattern looks for, and the boundaries around them.

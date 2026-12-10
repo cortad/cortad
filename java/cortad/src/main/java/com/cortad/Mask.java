@@ -59,7 +59,7 @@ final class Mask {
         int last = 0;
         while (m.find()) {
             String label = Pii.label(m);
-            if (label == null || ("card".equals(label) && !Pii.luhn(m.group()))) {
+            if (label == null || ("card".equals(label) && !Pii.luhn(m.group())) || ("phone".equals(label) && Pii.insideNumber(text, m.start()))) {
                 continue;
             }
             if (out == null) {

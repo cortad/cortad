@@ -60,6 +60,18 @@ final class Pii {
         return null;
     }
 
+    /**
+     * Whether a phone match at {@code at} starts with 0 right after a "." or a digit, as the fraction of
+     * 0.0123456789 does: the rest of a number, left as it is.
+     */
+    static boolean insideNumber(CharSequence text, int at) {
+        if (at == 0 || text.charAt(at) != '0') {
+            return false;
+        }
+        char c = text.charAt(at - 1);
+        return c == '.' || (c >= '0' && c <= '9');
+    }
+
     /** A card number is one only if its digits pass the Luhn check; an order number is left alone. */
     static boolean luhn(String digits) {
         int sum = 0;

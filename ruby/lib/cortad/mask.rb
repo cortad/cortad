@@ -65,11 +65,22 @@ module Cortad
       text = Text.utf8(text)
       return text if text.length < 7
 
-      private_keys(text).gsub(ANY) do |match|
+      text = private_keys(text)
+      text.gsub(ANY) do |match|
         groups = Regexp.last_match
         label = LABELS[(1..LABELS.length).find { |i| groups[i] } - 1]
-        label == "card" && !luhn?(match) ? match : "[redacted:#{label}]"
+        kept = (label == "card" && !luhn?(match)) || (label == "phone" && inside_number?(text, groups.byteoffset(0)[0]))
+        kept ? match : "[redacted:#{label}]"
       end
+    end
+
+    # A phone match that starts with 0 right after a "." or a digit, as the fraction of 0.0123456789
+    # does, is the rest of a number and is left as it is.
+    def inside_number?(text, at)
+      return false if at.zero? || text.getbyte(at) != 0x30
+
+      before = text.getbyte(at - 1)
+      before == 0x2E || before.between?(0x30, 0x39)
     end
 
     # Every private key block of up to MOST_KEY characters, masked.

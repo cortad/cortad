@@ -51,6 +51,13 @@ class MaskTest {
     }
 
     @Test
+    void aDecimalsFractionIsNoPhoneNumberAndALocalNumberStillIs() {
+        assertEquals("p=0.0123456789", Mask.scrub("p=0.0123456789"));
+        assertEquals("confidence 0.0123456789", Mask.scrub("confidence 0.0123456789"));
+        assertEquals("call [redacted:phone] now", Mask.scrub("call 0792004566 now"));
+    }
+
+    @Test
     void aWordEdgeIsAsciiOnEveryJdk() {
         assertEquals("caf\u00e9 [redacted:apikey]", Mask.scrub("caf\u00e9 sk-abcdefghijklmnop1234"));
         assertEquals("\u00e9[redacted:apikey]", Mask.scrub("\u00e9sk-abcdefghijklmnop1234"));

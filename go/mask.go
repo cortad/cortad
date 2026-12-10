@@ -75,7 +75,7 @@ func scrub(text string) string {
 				break
 			}
 		}
-		if label == "" || (label == "card" && !luhn(text[m[0]:m[1]])) {
+		if label == "" || (label == "card" && !luhn(text[m[0]:m[1]])) || (label == "phone" && insideNumber(text, m[0])) {
 			continue
 		}
 		out.WriteString(text[last:m[0]])
@@ -111,6 +111,16 @@ func privateKeys(text string) string {
 		rest := tail[close+len(keyMark):]
 		text = text[:i] + "[redacted:key]" + rest
 	}
+}
+
+// insideNumber reports whether a phone match at i starts with 0 right after a "." or a digit, as the
+// fraction of 0.0123456789 does: the rest of a number, left as it is.
+func insideNumber(text string, i int) bool {
+	if i == 0 || text[i] != '0' {
+		return false
+	}
+	c := text[i-1]
+	return c == '.' || (c >= '0' && c <= '9')
 }
 
 func luhn(s string) bool {

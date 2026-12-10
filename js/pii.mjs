@@ -22,16 +22,21 @@ export const PII = [
   ["token", "[A-Za-z0-9_-]{32,}"],
 ];
 
-// A card number is one only if its digits pass the Luhn check; an order number is left alone.
-const VALID = { card: (match) => luhn(match.replace(/[^0-9]/g, "")) };
+// A card number is one only if its digits pass the Luhn check; an order number is left alone. A phone
+// number that starts with 0 right after a "." or a digit is the rest of a number, as in 0.0123456789.
+// Checked here rather than by lookbehind, which Go's expressions lack.
+const VALID = {
+  card: (match) => luhn(match.replace(/[^0-9]/g, "")),
+  phone: (match, text, index) => match[0] !== "0" || index === 0 || !/[.0-9]/.test(text[index - 1]),
+};
 const ANY = new RegExp(PII.map(([, p]) => `(${p})`).join("|"), "g");
+const valid = (label, match, text, index) => !VALID[label] || VALID[label](match, text, index);
 
 export function scrub(text) {
   if (typeof text !== "string" || text.length < 7) return text;
-  return text.replace(ANY, (match, ...groups) => {
-    const i = groups.findIndex((g) => g !== undefined);
-    const label = PII[i]?.[0];
-    if (!label || (VALID[label] && !VALID[label](match))) return match;
+  return text.replace(ANY, (match, ...rest) => {
+    const label = PII[rest.findIndex((g) => g !== undefined)]?.[0];
+    if (!label || !valid(label, match, text, rest[PII.length])) return match;
     return `[redacted:${label}]`;
   });
 }
@@ -49,7 +54,7 @@ export function personal(text) {
   if (typeof text !== "string") return found;
   for (const m of text.matchAll(ANY)) {
     const label = PII[m.slice(1).findIndex((g) => g !== undefined)]?.[0];
-    if (PERSONAL.has(label) && (!VALID[label] || VALID[label](m[0]))) found.push({ label, index: m.index });
+    if (PERSONAL.has(label) && valid(label, m[0], text, m.index)) found.push({ label, index: m.index });
   }
   return found;
 }

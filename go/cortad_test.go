@@ -829,6 +829,9 @@ func TestMasking(t *testing.T) {
 		"ssn 123-45-6789":                     "ssn [redacted:ssn]",
 		"call 0792004566 or 020 7946 0958":    "call [redacted:phone] or [redacted:phone]",
 		"date 01-02-2024, 0.123456789":        "date 01-02-2024, 0.123456789",
+		"p=0.0123456789":                      "p=0.0123456789",
+		"confidence 0.0123456789":             "confidence 0.0123456789",
+		"call 0792004566 now":                 "call [redacted:phone] now",
 		"-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after": "[redacted:key] after",
 	}
 	for in, want := range cases {
