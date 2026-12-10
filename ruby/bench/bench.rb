@@ -14,14 +14,17 @@ module Bench
     "turn" => "A whole request that calls a model, to its delivery at Cortad"
   }.freeze
   PAIRS = 3
-  # A side takes about 12 seconds on a CI runner. A stuck one is shown and ended well inside the test
-  # watchdog's 240 seconds.
-  SIDE_SECONDS = 60
+  # A side takes 12 to 45 seconds on a CI runner, as runners vary up to fourfold in speed.
+  SIDE_SECONDS = 120
   GDB_SECONDS = 30
   # How long a stuck side gets, after TERM, to print its Ruby threads.
   DUMP_SECONDS = 5
 
   module_function
+
+  # The longest Bench.added can run before a side's deadline ends it: every side but the last just inside its
+  # deadline, then the last shown and killed.
+  def longest = PAIRS * 2 * SIDE_SECONDS + GDB_SECONDS + DUMP_SECONDS
 
   def added
     runs = Array.new(PAIRS) { |pair| %w[bare with].to_h { |mode| [mode, run(mode, pair + 1)] } }

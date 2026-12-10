@@ -1,10 +1,19 @@
 require "minitest/autorun"
 require "rbconfig"
 require_relative "../bench/bench"
+require_relative "budget_test"
 
 # How the budget test runs a bench side: to its end, or to a deadline that shows where the side was stuck.
 class BenchTest < Minitest::Test
   STUCK = File.expand_path("../bench/stuck.rb", __dir__)
+
+  # A slow runner's bench ran past the test watchdog's 240s with every side still working, and the watchdog
+  # failed it as a hang.
+  def test_the_budget_test_waits_for_every_side_to_reach_its_deadline
+    every_side = Bench::PAIRS * 2 * Bench::SIDE_SECONDS + Bench::GDB_SECONDS + Bench::DUMP_SECONDS
+
+    assert_operator BudgetTest.new("test_overhead_stays_within_budget").watchdog_seconds, :>, every_side
+  end
 
   def test_a_side_past_its_deadline_says_where_it_stood
     probe = [RbConfig.ruby, "-r", STUCK, "-e", "puts 'started'; $stdout.flush; sleep"]
