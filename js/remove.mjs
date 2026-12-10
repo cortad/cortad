@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DIR, readSession } from "./api.mjs";
 import { allowed, listFiles } from "./files.mjs";
+import { withoutIdentify } from "./identify.mjs";
 import { managerOf, revealedOnly, servicesOf, shown, uninstallCommand, withoutLine } from "./project.mjs";
 import { pythonGroupOf, pythonManagerOf, pythonServicesOf, pythonUninstall, venvPython } from "./python.mjs";
 
@@ -22,6 +23,12 @@ export async function remove(root) {
     const file = join(root, path);
     let text;
     try { text = readFileSync(file, "utf8"); } catch { continue; }
+    const unnamed = withoutIdentify(text);
+    if (unnamed !== null) {
+      writeFileSync(file, unnamed);
+      done.edited.push(path);
+      text = unnamed;
+    }
     if (text.includes("cortad/register") || /import\s+cortad\.auto/.test(text)) {
       const out = withoutLine(text);
       if (out.empty || revealedOnly(root, path, out.text)) rmSync(file); else writeFileSync(file, out.text);

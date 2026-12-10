@@ -32,6 +32,16 @@ export function withIdentify(text) {
   return text;
 }
 
+// The lines withIdentify puts in, and its import once nothing else in the file uses deming.
+const PLACED = /^[ \t]*deming\.identify\((?:(\w+)\?\.user\?\.id \?\? \1\?\.user\?\.email|userId|\w+\?\.id)\);\n/gm;
+
+/** The file without the lines add put in for the person, or null when it has none. */
+export function withoutIdentify(text) {
+  const out = text.replace(PLACED, "");
+  if (out === text) return null;
+  return /\bdeming\./.test(out) ? out : out.replace(`${IMPORT}\n`, "");
+}
+
 /** Each source file of a service given the identify line, with the lines it gained. */
 export function identifyIn(dir) {
   const done = [];

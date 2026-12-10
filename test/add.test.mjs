@@ -178,4 +178,6 @@ test("where the app reads its signed-in user from a sign-in library, add names t
   assert.match(after, /const session = await auth\(\);\n {2}deming\.identify\(session\?\.user\?\.id \?\? session\?\.user\?\.email\);\n/);
   assert.doesNotMatch(readFileSync(join(dir, "app/page.tsx"), "utf8"), /deming/, "a client component is left alone");
   assert.deepEqual(identifyIn(dir), [], "running it again changes nothing");
+  const { withoutIdentify } = await import("../js/identify.mjs");
+  assert.equal(withoutIdentify(after), route, "remove takes out exactly what add put in");
 });
