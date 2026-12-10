@@ -38,6 +38,7 @@ final class Pii {
 
     private static final Pattern ANY = Pattern.compile(String.join("|",
             KINDS.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
+    private static final Pattern DATE = Pattern.compile("[0-9]{2}-[0-9]{2}-[0-9]{4}");
 
     private Pii() {}
 
@@ -71,6 +72,11 @@ final class Pii {
         }
         char c = text.charAt(at - 2);
         return c >= '0' && c <= '9';
+    }
+
+    /** Whether a phone match opens with dd-mm-yyyy, as a date and the hour after it do in 05-11-2026 09:15. */
+    static boolean opensWithDate(String match) {
+        return DATE.matcher(match).lookingAt();
     }
 
     /** A card number is one only if its digits pass the Luhn check; an order number is left alone. */

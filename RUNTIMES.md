@@ -70,7 +70,9 @@ another.
    call's traits over the ones before. Traits are held for at least the 10,000 people identified last,
    and a call costs the same however many people came before it.
 7. **Masking.** Before anything leaves the app: every string of words is masked with the patterns of
-   `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. JSON bodies are masked
+   `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. A phone match is kept
+   when it starts with 0 right after a digit and a "." (the fraction of `0.0123456789`), or opens
+   with `dd-mm-yyyy` (a date and the hour after it, as in `05-11-2026 09:15`). JSON bodies are masked
    value by value, the values of the keys in `go/mask.go`'s `keep` for email addresses alone; event
    streams and NDJSON line by line; anything else as text. Languages whose regular expressions have
    lookbehind port the patterns exactly. A key in `keep` covers a string, never an object under it;

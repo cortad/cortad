@@ -75,7 +75,7 @@ func scrub(text string) string {
 				break
 			}
 		}
-		if label == "" || (label == "card" && !luhn(text[m[0]:m[1]])) || (label == "phone" && insideNumber(text, m[0])) {
+		if label == "" || (label == "card" && !luhn(text[m[0]:m[1]])) || (label == "phone" && (insideNumber(text, m[0]) || opensWithDate(text[m[0]:m[1]]))) {
 			continue
 		}
 		out.WriteString(text[last:m[0]])
@@ -122,6 +122,20 @@ func insideNumber(text string, i int) bool {
 	}
 	c := text[i-2]
 	return c >= '0' && c <= '9'
+}
+
+// opensWithDate reports whether a phone match opens with dd-mm-yyyy, as a date and the hour after it
+// do in 05-11-2026 09:15, and is left as it is.
+func opensWithDate(match string) bool {
+	if len(match) < 10 || match[2] != '-' || match[5] != '-' {
+		return false
+	}
+	for _, i := range [...]int{0, 1, 3, 4, 6, 7, 8, 9} {
+		if match[i] < '0' || match[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func luhn(s string) bool {

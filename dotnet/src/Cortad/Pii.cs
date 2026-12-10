@@ -76,7 +76,7 @@ internal static class Pii
         {
             if (!match.Groups[i + 1].Success) continue;
             var label = Patterns[i].Label;
-            var kept = (label == "card" && !Luhn(match.Value)) || (label == "phone" && InsideNumber(text, match.Index));
+            var kept = (label == "card" && !Luhn(match.Value)) || (label == "phone" && (InsideNumber(text, match.Index) || OpensWithDate(match.Value)));
             return kept ? match.Value : $"[redacted:{label}]";
         }
         return match.Value;
@@ -86,6 +86,13 @@ internal static class Pii
     // does, is the rest of a number and is left as it is. Anything else, "Tel.0792004566" included, is masked.
     static bool InsideNumber(string text, int at) =>
         at >= 2 && text[at] == '0' && text[at - 1] == '.' && text[at - 2] is >= '0' and <= '9';
+
+    // A phone match that opens with dd-mm-yyyy is a date and the hour after it, as in 05-11-2026 09:15.
+    static bool OpensWithDate(string match) =>
+        match.Length >= 10 && match[2] == '-' && match[5] == '-'
+        && match.AsSpan(0, 2).IndexOfAnyExceptInRange('0', '9') < 0
+        && match.AsSpan(3, 2).IndexOfAnyExceptInRange('0', '9') < 0
+        && match.AsSpan(6, 4).IndexOfAnyExceptInRange('0', '9') < 0;
 
     static bool Luhn(string digits)
     {

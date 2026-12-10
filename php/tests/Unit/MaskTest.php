@@ -32,6 +32,10 @@ final class MaskTest extends TestCase
         yield 'a decimal after an equals sign' => ['p=0.0123456789', 'p=0.0123456789'];
         yield 'a decimal after a word' => ['confidence 0.0123456789', 'confidence 0.0123456789'];
         yield 'a local phone number after an abbreviation' => ['Tel.0792004566', 'Tel.[redacted:phone]'];
+        yield 'a date and the hour after it' => ['05-11-2026 09:15', '05-11-2026 09:15'];
+        yield 'a date and a time in a sentence' => ['on 01-02-2024 10:30 the call', 'on 01-02-2024 10:30 the call'];
+        yield 'a French number' => ['06-12-34-56-78', '[redacted:phone]'];
+        yield 'a Japanese number' => ['090-1234-5678', '[redacted:phone]'];
         yield 'a spaced local phone number after an abbreviation' => ['Tel.020 7946 0958', 'Tel.[redacted:phone]'];
         yield 'an iban' => ['pay GB82WEST12345698765432 now', 'pay [redacted:iban] now'];
         yield 'words that carry nothing' => ['Is my claim open?', 'Is my claim open?'];

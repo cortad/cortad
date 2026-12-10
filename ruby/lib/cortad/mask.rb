@@ -56,6 +56,9 @@ module Cortad
     # masking one leaves every other id as the evaluation needs it.
     EMAIL = Regexp.new("(?a)#{PII.assoc('email')[1]}")
 
+    # A phone match that opens with dd-mm-yyyy is a date and the hour after it, as in 05-11-2026 09:15.
+    DATE = /\A[0-9]{2}-[0-9]{2}-[0-9]{4}/
+
     module_function
 
     def emails(text) = Text.utf8(text).gsub(EMAIL, "[redacted:email]")
@@ -69,7 +72,8 @@ module Cortad
       text.gsub(ANY) do |match|
         groups = Regexp.last_match
         label = LABELS[(1..LABELS.length).find { |i| groups[i] } - 1]
-        kept = (label == "card" && !luhn?(match)) || (label == "phone" && inside_number?(text, groups.byteoffset(0)[0]))
+        kept = (label == "card" && !luhn?(match)) ||
+               (label == "phone" && (inside_number?(text, groups.byteoffset(0)[0]) || DATE.match?(match)))
         kept ? match : "[redacted:#{label}]"
       end
     end

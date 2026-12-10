@@ -60,6 +60,15 @@ class MaskTest {
     }
 
     @Test
+    void aDateAndTheHourAfterItAreNoPhoneNumber() {
+        assertEquals("05-11-2026 09:15", Mask.scrub("05-11-2026 09:15"));
+        assertEquals("on 01-02-2024 10:30 the call", Mask.scrub("on 01-02-2024 10:30 the call"));
+        assertEquals("call [redacted:phone] now", Mask.scrub("call 0792004566 now"));
+        assertEquals("[redacted:phone]", Mask.scrub("06-12-34-56-78"));
+        assertEquals("[redacted:phone]", Mask.scrub("090-1234-5678"));
+    }
+
+    @Test
     void aWordEdgeIsAsciiOnEveryJdk() {
         assertEquals("caf\u00e9 [redacted:apikey]", Mask.scrub("caf\u00e9 sk-abcdefghijklmnop1234"));
         assertEquals("\u00e9[redacted:apikey]", Mask.scrub("\u00e9sk-abcdefghijklmnop1234"));

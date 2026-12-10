@@ -50,6 +50,8 @@ final class Mask
         'system_fingerprint',
     ];
 
+    /** A phone match that opens with dd-mm-yyyy is a date and the hour after it, as in 05-11-2026 09:15. */
+    private const DATE = '/\A[0-9]{2}-[0-9]{2}-[0-9]{4}/';
     private const JSON_OUT = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION;
 
     private static ?string $pattern = null;
@@ -197,7 +199,8 @@ final class Mask
             if ($match[$i + 1][0] === null) {
                 continue;
             }
-            $kept = ($label === 'card' && !self::luhn($found)) || ($label === 'phone' && self::insideNumber($text, $at));
+            $kept = ($label === 'card' && !self::luhn($found))
+                || ($label === 'phone' && (self::insideNumber($text, $at) || preg_match(self::DATE, $found) === 1));
 
             return $kept ? $found : "[redacted:{$label}]";
         }

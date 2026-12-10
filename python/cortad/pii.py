@@ -42,6 +42,7 @@ def _as_python(pattern):
 
 
 _ANY = re.compile("|".join(f"({_as_python(p)})" for _, p in PII), re.ASCII)
+_DATE = re.compile("[0-9]{2}-[0-9]{2}-[0-9]{4}")
 
 
 # The one pattern a value under a kept name (an id, a name) still goes through: either can be an email
@@ -64,10 +65,12 @@ def _masked(m):
     # A card number is one only if its digits pass the Luhn check; an order number is left alone.
     if label == "card" and not _luhn(re.sub("[^0-9]", "", m.group())):
         return m.group()
-    # A phone number that starts with 0 right after a digit and a "." is a decimal's fraction; any other
-    # is masked, "Tel.0792004566" included.
+    # A phone number that starts with 0 right after a digit and a "." is a decimal's fraction, and one that
+    # opens with dd-mm-yyyy is a date and the hour after it; any other is masked, "Tel.0792004566" included.
     at = m.start()
     if label == "phone" and m.group()[0] == "0" and at >= 2 and m.string[at - 1] == "." and m.string[at - 2] in "0123456789":
+        return m.group()
+    if label == "phone" and _DATE.match(m.group()):
         return m.group()
     return f"[redacted:{label}]"
 

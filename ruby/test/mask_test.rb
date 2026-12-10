@@ -16,6 +16,10 @@ class MaskTest < Minitest::Test
     "call 0792004566 now" => "call [redacted:phone] now",
     "Tel.0792004566" => "Tel.[redacted:phone]",
     "Tel.020 7946 0958" => "Tel.[redacted:phone]",
+    "05-11-2026 09:15" => "05-11-2026 09:15",
+    "on 01-02-2024 10:30 the call" => "on 01-02-2024 10:30 the call",
+    "06-12-34-56-78" => "[redacted:phone]",
+    "090-1234-5678" => "[redacted:phone]",
     "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after" => "[redacted:key] after",
     "postgres://admin:hunter22@db.local/app" => "[redacted:url-cred]db.local/app",
     "caféAKIAIOSFODNN7EXAMPLE" => "café[redacted:aws]"
