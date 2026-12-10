@@ -61,15 +61,16 @@ final class Pii {
     }
 
     /**
-     * Whether a phone match at {@code at} starts with 0 right after a "." or a digit, as the fraction of
-     * 0.0123456789 does: the rest of a number, left as it is.
+     * Whether a phone match at {@code at} starts with 0 right after a digit and a ".", as the fraction of
+     * 0.0123456789 does: the rest of a number, left as it is. Anything else, "Tel.0792004566" included,
+     * is masked.
      */
     static boolean insideNumber(CharSequence text, int at) {
-        if (at == 0 || text.charAt(at) != '0') {
+        if (at < 2 || text.charAt(at) != '0' || text.charAt(at - 1) != '.') {
             return false;
         }
-        char c = text.charAt(at - 1);
-        return c == '.' || (c >= '0' && c <= '9');
+        char c = text.charAt(at - 2);
+        return c >= '0' && c <= '9';
     }
 
     /** A card number is one only if its digits pass the Luhn check; an order number is left alone. */

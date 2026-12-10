@@ -18,6 +18,8 @@ public class MaskingTests
     [InlineData("call 0792004566 now", "call [redacted:phone] now")]
     [InlineData("p=0.0123456789", "p=0.0123456789")]
     [InlineData("confidence 0.0123456789", "confidence 0.0123456789")]
+    [InlineData("Tel.0792004566", "Tel.[redacted:phone]")]
+    [InlineData("Tel.020 7946 0958", "Tel.[redacted:phone]")]
     [InlineData("from 10.0.0.12 today", "from [redacted:ip] today")]
     [InlineData("https://user:pass@db.local/x", "[redacted:url-cred]db.local/x")]
     [InlineData("-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after", "[redacted:key] after")]

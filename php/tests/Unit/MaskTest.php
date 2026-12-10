@@ -31,6 +31,8 @@ final class MaskTest extends TestCase
         yield 'a local phone number alone' => ['call 0792004566 now', 'call [redacted:phone] now'];
         yield 'a decimal after an equals sign' => ['p=0.0123456789', 'p=0.0123456789'];
         yield 'a decimal after a word' => ['confidence 0.0123456789', 'confidence 0.0123456789'];
+        yield 'a local phone number after an abbreviation' => ['Tel.0792004566', 'Tel.[redacted:phone]'];
+        yield 'a spaced local phone number after an abbreviation' => ['Tel.020 7946 0958', 'Tel.[redacted:phone]'];
         yield 'an iban' => ['pay GB82WEST12345698765432 now', 'pay [redacted:iban] now'];
         yield 'words that carry nothing' => ['Is my claim open?', 'Is my claim open?'];
         yield 'a bearer token after a no-break space' => ["Bearer\u{A0}abcdefghijklmnop", '[redacted:auth]'];

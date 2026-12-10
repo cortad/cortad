@@ -832,6 +832,8 @@ func TestMasking(t *testing.T) {
 		"p=0.0123456789":                      "p=0.0123456789",
 		"confidence 0.0123456789":             "confidence 0.0123456789",
 		"call 0792004566 now":                 "call [redacted:phone] now",
+		"Tel.0792004566":                      "Tel.[redacted:phone]",
+		"Tel.020 7946 0958":                   "Tel.[redacted:phone]",
 		"-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after": "[redacted:key] after",
 	}
 	for in, want := range cases {

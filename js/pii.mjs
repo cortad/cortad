@@ -23,11 +23,12 @@ export const PII = [
 ];
 
 // A card number is one only if its digits pass the Luhn check; an order number is left alone. A phone
-// number that starts with 0 right after a "." or a digit is the rest of a number, as in 0.0123456789.
-// Checked here rather than by lookbehind, which Go's expressions lack.
+// number that starts with 0 right after a digit and a "." is a decimal's fraction, as in 0.0123456789;
+// any other is masked, "Tel.0792004566" included. Checked here rather than by lookbehind, which Go's
+// expressions lack.
 const VALID = {
   card: (match) => luhn(match.replace(/[^0-9]/g, "")),
-  phone: (match, text, index) => match[0] !== "0" || index === 0 || !/[.0-9]/.test(text[index - 1]),
+  phone: (match, text, index) => !(match[0] === "0" && /[0-9]\.$/.test(text.slice(Math.max(0, index - 2), index))),
 };
 const ANY = new RegExp(PII.map(([, p]) => `(${p})`).join("|"), "g");
 const valid = (label, match, text, index) => !VALID[label] || VALID[label](match, text, index);

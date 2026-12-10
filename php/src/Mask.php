@@ -205,10 +205,10 @@ final class Mask
         return $found;
     }
 
-    /** A phone match that starts with 0 right after a "." or a digit, as the fraction of 0.0123456789 does, is the rest of a number. */
+    /** A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789 does, is the rest of a number. Anything else, "Tel.0792004566" included, is masked. */
     private static function insideNumber(string $text, int $at): bool
     {
-        return $at > 0 && $text[$at] === '0' && str_contains('.0123456789', $text[$at - 1]);
+        return $at >= 2 && $text[$at] === '0' && $text[$at - 1] === '.' && str_contains('0123456789', $text[$at - 2]);
     }
 
     private static function luhn(string $text): bool

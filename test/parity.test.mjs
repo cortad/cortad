@@ -92,14 +92,15 @@ sys.stdout.write(json.dumps({"pii": PII, "text": scrub(sys.argv[2])}))`, PYTHON,
 });
 
 test("a decimal's fraction is no phone number, in Node and in Python alike, and a local number still is", () => {
-  const texts = ["p=0.0123456789", "confidence 0.0123456789", "call 0792004566 now"];
+  const texts = ["p=0.0123456789", "confidence 0.0123456789", "call 0792004566 now", "Tel.0792004566", "Tel.020 7946 0958"];
   const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
 sys.path.insert(0, sys.argv[1])
 from cortad.pii import scrub
 sys.stdout.write(json.dumps([scrub(t) for t in json.loads(sys.argv[2])]))`, PYTHON, JSON.stringify(texts)], { encoding: "utf8" }));
-  assert.deepEqual(texts.map(scrub), ["p=0.0123456789", "confidence 0.0123456789", "call [redacted:phone] now"]);
+  assert.deepEqual(texts.map(scrub), ["p=0.0123456789", "confidence 0.0123456789", "call [redacted:phone] now", "Tel.[redacted:phone]", "Tel.[redacted:phone]"]);
   assert.deepEqual(python, texts.map(scrub));
-  assert.deepEqual(texts.map(personal), [[], [], [{ label: "phone", index: 5 }]], "describe reports the phone number alone");
+  const phoneAt = (index) => [{ label: "phone", index }];
+  assert.deepEqual(texts.map(personal), [[], [], phoneAt(5), phoneAt(4), phoneAt(4)], "describe reports the phone numbers alone");
 });
 
 // Random texts built from the pieces each pattern looks for, and the boundaries around them.

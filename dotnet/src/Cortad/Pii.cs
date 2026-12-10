@@ -82,10 +82,10 @@ internal static class Pii
         return match.Value;
     }
 
-    // A phone match that starts with 0 right after a "." or a digit, as the fraction of 0.0123456789
-    // does, is the rest of a number and is left as it is.
+    // A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789
+    // does, is the rest of a number and is left as it is. Anything else, "Tel.0792004566" included, is masked.
     static bool InsideNumber(string text, int at) =>
-        at > 0 && text[at] == '0' && text[at - 1] is '.' or (>= '0' and <= '9');
+        at >= 2 && text[at] == '0' && text[at - 1] == '.' && text[at - 2] is >= '0' and <= '9';
 
     static bool Luhn(string digits)
     {

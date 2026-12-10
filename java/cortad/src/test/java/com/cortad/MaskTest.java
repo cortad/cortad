@@ -55,6 +55,8 @@ class MaskTest {
         assertEquals("p=0.0123456789", Mask.scrub("p=0.0123456789"));
         assertEquals("confidence 0.0123456789", Mask.scrub("confidence 0.0123456789"));
         assertEquals("call [redacted:phone] now", Mask.scrub("call 0792004566 now"));
+        assertEquals("Tel.[redacted:phone]", Mask.scrub("Tel.0792004566"));
+        assertEquals("Tel.[redacted:phone]", Mask.scrub("Tel.020 7946 0958"));
     }
 
     @Test

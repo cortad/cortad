@@ -113,14 +113,15 @@ func privateKeys(text string) string {
 	}
 }
 
-// insideNumber reports whether a phone match at i starts with 0 right after a "." or a digit, as the
-// fraction of 0.0123456789 does: the rest of a number, left as it is.
+// insideNumber reports whether a phone match at i starts with 0 right after a digit and a ".", as the
+// fraction of 0.0123456789 does: the rest of a number, left as it is. Anything else, "Tel.0792004566"
+// included, is masked.
 func insideNumber(text string, i int) bool {
-	if i == 0 || text[i] != '0' {
+	if i < 2 || text[i] != '0' || text[i-1] != '.' {
 		return false
 	}
-	c := text[i-1]
-	return c == '.' || (c >= '0' && c <= '9')
+	c := text[i-2]
+	return c >= '0' && c <= '9'
 }
 
 func luhn(s string) bool {

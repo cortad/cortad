@@ -74,13 +74,12 @@ module Cortad
       end
     end
 
-    # A phone match that starts with 0 right after a "." or a digit, as the fraction of 0.0123456789
-    # does, is the rest of a number and is left as it is.
+    # A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789
+    # does, is the rest of a number and is left as it is. Anything else, "Tel.0792004566" included, is masked.
     def inside_number?(text, at)
-      return false if at.zero? || text.getbyte(at) != 0x30
+      return false if at < 2 || text.getbyte(at) != 0x30 || text.getbyte(at - 1) != 0x2E
 
-      before = text.getbyte(at - 1)
-      before == 0x2E || before.between?(0x30, 0x39)
+      text.getbyte(at - 2).between?(0x30, 0x39)
     end
 
     # Every private key block of up to MOST_KEY characters, masked.
