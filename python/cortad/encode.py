@@ -7,12 +7,15 @@ import datetime
 import json
 import math
 
+from .pii import emails
+
 _MOST_STRING = 64 * 1024
 _DEEPEST = 24
 
-# Ids, digests and names a mask must never touch; every other string a turn carries is words. A name
-# keeps a string or a list of strings, never what a dict under it holds, and `user` is the person's
-# digest on the turn itself alone: inside what the app sent a model it is words like any other.
+# Ids, digests and names a mask leaves as they are, but for an email address in one; every other string
+# a turn carries is words. A name keeps a string or a list of strings, never what a dict under it holds,
+# and `user` is the person's digest on the turn itself alone: inside what the app sent a model it is
+# words like any other.
 _KEEP = frozenset(("id", "conversation", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId"))
 
 
@@ -51,7 +54,7 @@ def plain(value, depth=0, stack=None, clean=None):
     stack.add(id(value))
     try:
         if isinstance(value, dict):
-            out = {str(k): plain(v, depth + 1, stack, None if _kept(str(k), v, depth) else clean) for k, v in value.items() if not callable(v)}
+            out = {str(k): plain(v, depth + 1, stack, clean and (emails if _kept(str(k), v, depth) else clean)) for k, v in value.items() if not callable(v)}
         elif isinstance(value, (list, tuple, set, frozenset)):
             out = [plain(v, depth + 1, stack, clean) for v in value]
         elif hasattr(value, "model_dump"):

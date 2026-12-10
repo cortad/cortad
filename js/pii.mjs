@@ -36,6 +36,11 @@ export function scrub(text) {
   });
 }
 
+// The one pattern a value under a kept name (an id, a name) still goes through: either can be an email
+// address, and masking one leaves every other id as the evaluation needs it.
+const EMAIL = new RegExp(PII.find(([label]) => label === "email")[1], "g");
+export const emails = (text) => (typeof text === "string" && text.length >= 7 ? text.replace(EMAIL, "[redacted:email]") : text);
+
 // Personal details in a text, by label and position: what describe reports and leaves in place, since an
 // app's own prompts may carry its support address or phone number on purpose.
 const PERSONAL = new Set(["email", "phone", "ssn", "card", "iban"]);

@@ -185,6 +185,18 @@ test("a captured call's bytes shape into the same turn in Node and in Python", (
   assert.doesNotMatch(JSON.stringify(node), /jo@example\.com/, "an end user's id the app gave the model, and what lies under a kept name, are masked");
 });
 
+test("an email address under a name the mask keeps is masked, in Node and in Python alike, and every other id stays", () => {
+  const value = { id: "chat:jo@example.com", conversation: "c_1", messages: [{ role: "user", name: "jo@example.com", content: "hi" }, { role: "tool", name: "lookup_policy", tool_call_id: "call_0123456789abcdefghijklmnopqrstuv", content: "{}" }], links: ["0123456789abcdef0123456789abcdef"] };
+  const node = encode(value, scrub);
+  const python = execFileSync("python3", ["-I", "-c", `import sys, json
+sys.path.insert(0, sys.argv[1])
+from cortad.encode import encode
+from cortad.pii import scrub
+sys.stdout.write(encode(json.loads(sys.argv[2]), scrub))`, PYTHON, JSON.stringify(value)], { encoding: "utf8" });
+  assert.equal(python, node);
+  assert.deepEqual(JSON.parse(node), { ...value, id: "chat:[redacted:email]", messages: [{ ...value.messages[0], name: "[redacted:email]" }, value.messages[1]] });
+});
+
 // Every provider protocol the capture reads (test/protocols.test.mjs), as its stand-in answers it.
 const user = [{ role: "user", content: "Is my claim open?" }];
 const PROTOCOLS = [
