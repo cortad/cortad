@@ -50,6 +50,7 @@ class HeldTest < CortadTest
     Thread.new do
       _, _, body = Cortad::Middleware.new(app).call(Rack::MockRequest.env_for("/"))
       body.each { _1 }
+      assert_operator Cortad::Held.bytes, :>, 0
     end.join
     assert collected?, "#{Cortad::Held.bytes} bytes still held while the thread lives"
 
