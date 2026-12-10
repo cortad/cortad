@@ -15,9 +15,13 @@ another.
 2. **Model calls.** A `POST` whose path ends as a model API's does (`go/match.go`; the cases every
    runtime must agree on are `test/fixtures/paths.json`). Keep the request body and the response body
    as the app sent and received them, up to 4 MiB each and 64 MiB held in the process, plus status,
-   content type, start, first byte and end. Compressed responses are decoded before sending.
-3. **Steps.** Any other outbound request made while a turn is open: method, host, path without query,
-   status, start, end. Never a body, a header or a query string.
+   content type, start, first byte and end. Compressed responses are decoded before sending. A call
+   whose request body no model API reads (`go/match.go`'s `modelBody`: a JSON object with what a
+   provider is asked, and on a path ending `/messages`, Anthropic's `messages` and `max_tokens`; the
+   cases are `test/fixtures/bodies.json`) is a step, its body never sent, and a turn left with no
+   model call is not sent. A turn is encoded once: a retried batch sends what it encoded the first time.
+3. **Steps.** Any other outbound request made while a turn is open: method, host, path without query
+   (masked, as a call's is), status, start, end. Never a body, a header or a query string.
 4. **Who and which conversation.** Read when the request ends, from what it already carries
    (`go/infer.go`): `x-user-id` header, a JSON body's `userId`/`user_id`/`user`, the subject of a bearer
    JWT (decoded, never verified), a session cookie; the conversation from a JSON body's
@@ -35,7 +39,8 @@ another.
    `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. JSON bodies are masked
    value by value, leaving the keys in `go/mask.go`'s `keep` untouched; event streams and NDJSON line
    by line; anything else as text. Languages whose regular expressions have lookbehind port the
-   patterns exactly.
+   patterns exactly. A key in `keep` leaves a string alone, never an object under it; `user` is not
+   one, since in a provider's body it is the app's own name for a person.
 8. **The person** leaves only as the SHA-256 hex of `cortad:user:<id>`.
 
 ## The wire

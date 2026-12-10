@@ -23,13 +23,24 @@ public class PathsTests
         Assert.True(count >= 30);
     }
 
-    static string Fixture()
+    [Fact]
+    public void BodiesAreReadAsNodeReadsThem()
+    {
+        using var cases = JsonDocument.Parse(File.ReadAllText(Fixture("bodies.json")));
+        foreach (var c in cases.RootElement.EnumerateArray())
+        {
+            var (urlPath, body, isModel) = (c.GetProperty("path").GetString()!, c.GetProperty("body").GetString()!, c.GetProperty("model").GetBoolean());
+            Assert.True(ModelPaths.IsModelBody(urlPath, System.Text.Encoding.UTF8.GetBytes(body)) == isModel, $"{urlPath} {body}: Node says model call {isModel}");
+        }
+    }
+
+    static string Fixture(string name = "paths.json")
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var file = Path.Combine(dir.FullName, "test", "fixtures", "paths.json");
+            var file = Path.Combine(dir.FullName, "test", "fixtures", name);
             if (File.Exists(file)) return file;
         }
-        throw new FileNotFoundException("test/fixtures/paths.json");
+        throw new FileNotFoundException("test/fixtures/" + name);
     }
 }

@@ -2,6 +2,7 @@ require "digest"
 require "json"
 require "zlib"
 require_relative "mask"
+require_relative "match"
 require_relative "text"
 require_relative "traits"
 
@@ -30,8 +31,10 @@ module Cortad
       out[:release] = Text.utf8(release) if release
       delivered(turn, out)
       turn.take_body
-      out[:calls] = turn.calls.map { call(_1) }
-      out[:steps] = turn.steps.map { step(_1) } unless turn.steps.empty?
+      calls, steps = turn.calls.map { call(_1) }.partition { _1.key?(:sent) }
+      steps = turn.steps.map { step(_1) } + steps
+      out[:calls] = calls
+      out[:steps] = steps unless steps.empty?
       out
     end
 
@@ -59,9 +62,14 @@ module Cortad
       out[:conversation_source] = turn.conversation_source
     end
 
+    # A call whose body no model API reads goes as a step, its body never leaving.
     def call(call)
       sent, got = call.take
       out = { host: Mask.bounded(call.host, MOST_HOST), path: Mask.bounded(call.path, MOST_PATH), status: call.status }
+      unless sent.empty? || Match.model_body?(call.path, sent)
+        return { kind: "http", method: "POST", **out, start: call.start, end: call.end }
+      end
+
       out[:type] = Text.utf8(call.type) unless call.type.empty?
       out[:sent] = Mask.body(sent, "application/json")
       out[:got] = Mask.body(decoded(got, call.encoding), call.type)

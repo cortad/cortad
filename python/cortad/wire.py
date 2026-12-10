@@ -164,12 +164,16 @@ class Wire:
         turns = []
         for t in batch["turns"]:
             try:
-                turns.append(t if isinstance(t, str) else _encoded(t))
+                encoded = t if isinstance(t, str) else _encoded(t)
+                if encoded is not None:
+                    turns.append(encoded)
             except Exception:
                 self.dropped += 1
             time.sleep(0)  # each turn is read, masked and encoded on its own, the app's threads let in between
         # A retry sends the turns as read the first time: a captured call's bytes are read once.
         batch["turns"][:] = turns
+        if not turns and not batch["signals"]:
+            return "sent"
         payload = {"sdk": self.sdk, "release": self.release, "dropped": dropped, "signals": batch["signals"]}
         try:
             status, headers, _ = deliver(self.endpoint, self.sign, payload, turns)
@@ -194,7 +198,13 @@ class Wire:
 
 
 def _encoded(turn):
+    """None for a turn Cortad opened whose every call sent a body that read as no model's (a chat app's
+    own /messages, a mail API's): it made no model call, and goes nowhere."""
+    calls = getattr(turn, "calls", None) or []
+    spoke = getattr(turn, "auto", False) and calls and all(getattr(c, "http", None) and c.http["sent"] for c in calls)
     s = shape(turn)
+    if spoke and not s["calls"]:
+        return None
     s["user"] = subject(getattr(turn, "user", None))
     gists = s.pop("gists", None)
     if gists is not None:

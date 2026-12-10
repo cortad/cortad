@@ -309,8 +309,9 @@ type rawTurn struct {
 	Steps              []step     `json:"steps,omitempty"`
 }
 
-// encodeTurn reads a finished turn into what crosses the wire: bodies decoded and masked, the
-// person as the digest every Cortad runtime makes of them.
+// encodeTurn reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked,
+// the person as the digest every Cortad runtime makes of them. A call whose body no model API reads
+// goes as a step, its body never leaving.
 func encodeTurn(t *turn) rawTurn {
 	t.mu.Lock()
 	if t.id == "" {
@@ -319,7 +320,11 @@ func encodeTurn(t *turn) rawTurn {
 	out := rawTurn{
 		ID: t.id, Conversation: t.conversation, ConversationSource: t.conversationSource, UserSource: t.userSource,
 		Start: ms(t.start), End: ms(t.end), Status: t.status, Aborted: t.aborted, Error: t.failure, Visit: t.visit,
-		Steps: append([]step(nil), t.steps...), Calls: []rawCall{},
+		Calls: []rawCall{},
+	}
+	for _, s := range t.steps {
+		s.Path = scrub(s.Path)
+		out.Steps = append(out.Steps, s)
 	}
 	if t.user != "" {
 		sum := sha256.Sum256([]byte("cortad:user:" + t.user))
@@ -346,9 +351,13 @@ func encodeTurn(t *turn) rawTurn {
 		c.mu.Lock()
 		c.taken = true
 		sent, got := c.sent.take(), c.got.take()
-		rc := rawCall{Host: c.host, Path: c.path, Status: c.status, Type: c.typ, Start: ms(c.start), First: ms(c.first), End: ms(c.end), Error: c.failure}
+		rc := rawCall{Host: c.host, Path: scrub(c.path), Status: c.status, Type: c.typ, Start: ms(c.start), First: ms(c.first), End: ms(c.end), Error: c.failure}
 		enc := c.enc
 		c.mu.Unlock()
+		if len(sent) > 0 && !modelBody(c.path, sent) {
+			out.Steps = append(out.Steps, step{Kind: "http", Method: http.MethodPost, Host: rc.Host, Path: rc.Path, Status: rc.Status, Start: rc.Start, End: rc.End})
+			continue
+		}
 		rc.Sent = maskBody(text(sent), "application/json")
 		rc.Got = maskBody(text(decoded(got, enc)), rc.Type)
 		out.Calls = append(out.Calls, rc)

@@ -42,4 +42,25 @@ final class ModelPath
 
         return (bool) preg_match('~(?:\A|\.)api-inference\.huggingface\.co\z~', $host);
     }
+
+    /**
+     * A request body a model API reads, as Cortad's reader decides (js/capture/read.mjs): a JSON object
+     * with what a provider is asked, and on a path ending /messages, Anthropic's messages and max_tokens,
+     * which no chat or mail API's message has. test/fixtures/bodies.json holds the cases.
+     */
+    public static function body(string $path, string $body): bool
+    {
+        $v = json_decode($body, true);
+        if (!is_array($v) || !str_starts_with(ltrim($body), '{')) {
+            return false;
+        }
+        $list = static fn (string $k): bool => is_array($v[$k] ?? null) && array_is_list($v[$k]);
+        if (str_ends_with($path, '/messages')) {
+            return $list('messages') && (is_int($v['max_tokens'] ?? null) || is_float($v['max_tokens'] ?? null));
+        }
+
+        return $list('messages') || $list('contents') || $list('input') || $list('prompt')
+            || is_string($v['input'] ?? null) || is_string($v['prompt'] ?? null)
+            || is_string($v['inputs'] ?? null) || is_string($v['inputText'] ?? null) || is_string($v['message'] ?? null);
+    }
 }

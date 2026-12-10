@@ -23,6 +23,7 @@ internal sealed class Delivery(string endpoint, string key, string release)
     {
         var body = Pack(batch, dropped, out taken);
         if (body is null) return Outcome.Drop;
+        if (body.Length == 0) return Outcome.Sent;
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new ByteArrayContent(body) };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         request.Content.Headers.ContentEncoding.Add("gzip");
@@ -54,14 +55,17 @@ internal sealed class Delivery(string endpoint, string key, string release)
     {
         var turns = new List<byte[]>();
         var size = 0;
+        taken = 0;
         foreach (var turn in batch)
         {
             var encoded = TurnWriter.Encode(turn, release);
             if (size + encoded.Length > MostBytes && turns.Count > 0) break;
+            taken++;
+            if (encoded.Length == 0) continue;
             size += encoded.Length;
             turns.Add(encoded);
         }
-        taken = turns.Count;
+        if (turns.Count == 0 && dropped == 0) return [];
         using var plain = new MemoryStream();
         using (var json = new Utf8JsonWriter(plain))
         {

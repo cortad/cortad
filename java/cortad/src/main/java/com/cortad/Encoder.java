@@ -1,21 +1,34 @@
 package com.cortad;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Reads a finished turn into what crosses the wire: bodies decoded and masked, the person as the
- * digest every Cortad runtime makes of them. A field that is empty is left out.
+ * Reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked, the person
+ * as the digest every Cortad runtime makes of them. A field that is empty is left out. A call whose body
+ * no model API reads goes as a step, its body never leaving.
  */
 final class Encoder {
     private Encoder() {}
 
-    /** The turn as one raw turn of the wire, JSON. */
+    /** The turn as one raw turn of the wire, JSON; empty for a turn none of whose calls was a model call. */
     static String raw(Turn turn, String release) {
         Turn.Sealed t = turn.seal();
-        List<Call.Sealed> calls = t.calls().stream().map(Call::seal).toList();
+        List<Call.Sealed> calls = new ArrayList<>();
+        List<Step> steps = new ArrayList<>(t.steps());
+        for (Call.Sealed c : t.calls().stream().map(Call::seal).toList()) {
+            if (c.sent().length == 0 || ModelPath.isModelBody(c.path(), c.sent())) {
+                calls.add(c);
+            } else {
+                steps.add(new Step("POST", c.host(), c.path(), c.status(), c.start(), c.end()));
+            }
+        }
+        if (calls.isEmpty()) {
+            return "";
+        }
         StringBuilder out = new StringBuilder(1024).append("{\"id\":");
         Json.quote(out, t.id());
         text(out, "conversation", t.conversation());
@@ -51,7 +64,7 @@ final class Encoder {
             call(out, calls.get(i));
         }
         out.append(']');
-        steps(out, t.steps());
+        steps(out, steps);
         return out.append('}').toString();
     }
 
@@ -59,7 +72,7 @@ final class Encoder {
         out.append("{\"host\":");
         Json.quote(out, c.host());
         out.append(",\"path\":");
-        Json.quote(out, c.path());
+        Json.quote(out, Mask.scrub(c.path()));
         out.append(",\"status\":").append(c.status());
         text(out, "type", c.type());
         out.append(",\"sent\":");

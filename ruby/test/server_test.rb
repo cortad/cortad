@@ -69,6 +69,18 @@ class ServerTest < CortadTest
     assert_equal 0, Cortad::Held.bytes
   end
 
+  def test_a_call_on_a_models_path_that_is_no_models_is_a_step_and_its_body_stays
+    notify = ->(_env) { Net::HTTP.post(URI("#{@model.url}/api/v10/channels/1234/messages"), '{"content":"Your order shipped, Ana."}', "content-type" => "application/json") && [200, {}, ["ok"]] }
+    serve(notify)
+    serve(->(env) { notify.call(env) && chat && [200, {}, ["ok"]] })
+    turn = turns(1).first
+    Cortad.flush(1)
+    assert_equal 1, @sink.snapshot.size
+    assert_equal [["POST", "/api/v10/channels/1234/messages"]], turn["steps"].map { _1.values_at("method", "path") }
+    assert_equal ["/v1/chat/completions"], turn["calls"].map { _1["path"] }
+    refute_includes JSON.generate(turn), "Ana"
+  end
+
   def test_the_app_names_the_person_and_the_conversation_with_what_it_knows
     app = lambda do |_env|
       Cortad.identify("member-42", plan: "pro", email: "ana@example.com", seats: 3, owner: false)

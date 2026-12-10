@@ -9,11 +9,12 @@ import http.client
 import json
 import threading
 import unittest
+import urllib.error
 import urllib.parse
 import urllib.request
 import wsgiref.simple_server
 
-from harness import ANSWER, CHAT, chat, deming, digest, post, turns_after
+from harness import ANSWER, CHAT, M, chat, deming, digest, post, turns_after
 
 
 def ask(model, stream=False):
@@ -26,6 +27,12 @@ def app(environ, start_response):
     json.loads(environ["wsgi.input"].read(int(environ.get("CONTENT_LENGTH") or 0)) or b"{}")
     if environ["PATH_INFO"] == "/pooled":
         concurrent.futures.ThreadPoolExecutor(1).submit(ask, "gpt-pooled").result()
+    elif environ["PATH_INFO"] == "/notify":
+        notice = urllib.request.Request(f"{M}/api/v10/channels/1234/messages", data=json.dumps({"content": "Your order shipped, Ana."}).encode(), headers={"content-type": "application/json"})
+        try:
+            urllib.request.urlopen(notice).read()
+        except urllib.error.HTTPError:
+            pass
     else:
         ask("gpt-test")
     start_response("200 OK", [("Content-Type", "text/event-stream")])
@@ -60,6 +67,9 @@ class Stdlib(unittest.TestCase):
         (turn,) = turns_after(lambda: post(f"{BASE}/chat", {"chatId": "chat-stdlib-1", "userId": "u_stdlib"}))
         self.assertEqual((turn["conversation"], turn["user"], turn["user_source"]), ("chat-stdlib-1", digest("u_stdlib"), "body"))
         self.assertEqual((turn["output"], turn["status"], turn["delivered"]["text"]), (ANSWER, 200, ANSWER))
+
+    def test_a_request_whose_only_call_on_a_models_path_is_not_a_model_call_sends_nothing(self):
+        self.assertEqual(turns_after(lambda: post(f"{BASE}/notify", {})), [])
 
     def test_work_handed_to_a_thread_pool_stays_in_the_turn(self):
         (turn,) = turns_after(lambda: post(f"{BASE}/pooled", {}))

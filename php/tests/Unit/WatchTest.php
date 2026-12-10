@@ -249,13 +249,16 @@ final class WatchTest extends TestCase
         $big = str_repeat('word ', 1_100_000);
         $stub = Stub::responding(new Response(200, ['Content-Type' => 'text/plain'], $big));
         $client = $this->client($stub);
-        $turn = $this->turnOf(function () use ($client, $big, &$read): void {
-            $read = (string) $client->post(self::MODEL, ['body' => $big])->getBody();
+        $turn = $this->turnOf(function () use ($client, &$read): void {
+            $read = (string) $client->post(self::MODEL, ['body' => self::QUESTION])->getBody();
         });
-
         $this->assertSame($big, $read);
-        $this->assertSame($big, $stub->received[0]['body']);
-        $this->assertSame([4 << 20, 4 << 20], [strlen($turn['calls'][0]['sent']), strlen($turn['calls'][0]['got'])]);
+        $this->assertSame(4 << 20, strlen($turn['calls'][0]['got']));
+
+        // A request cut at the limit is no longer JSON a model reads: it goes as a step, its body never leaving.
+        $served = Served::request(static fn () => $client->post(self::MODEL, ['body' => $big]));
+        $this->assertSame($big, $stub->received[1]['body']);
+        $this->assertSame([], $served['turns']);
         $this->assertSame(0, \Cortad\Buffer::held());
     }
 

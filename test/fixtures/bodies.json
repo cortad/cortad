@@ -1,0 +1,82 @@
+[
+ {
+  "path": "/v1/chat/completions",
+  "body": "{\"model\":\"gpt-4o\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",
+  "model": true
+ },
+ {
+  "path": "/v1/responses",
+  "body": "{\"model\":\"gpt-4o\",\"input\":\"hi\"}",
+  "model": true
+ },
+ {
+  "path": "/v1/messages",
+  "body": "{\"model\":\"claude-sonnet-4-5\",\"max_tokens\":64,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",
+  "model": true
+ },
+ {
+  "path": "/v1beta/models/gemini-2.5-flash:generateContent",
+  "body": "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"hi\"}]}]}",
+  "model": true
+ },
+ {
+  "path": "/model/amazon.nova-pro-v1%3A0/converse",
+  "body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"text\":\"hi\"}]}]}",
+  "model": true
+ },
+ {
+  "path": "/model/amazon.titan-text-express-v1/invoke",
+  "body": "{\"inputText\":\"hi\"}",
+  "model": true
+ },
+ {
+  "path": "/api/generate",
+  "body": "{\"model\":\"llama3\",\"prompt\":\"hi\"}",
+  "model": true
+ },
+ {
+  "path": "/models/gpt2",
+  "body": "{\"inputs\":\"hi\"}",
+  "model": true
+ },
+ {
+  "path": "/v1/chat",
+  "body": "{\"message\":\"hi\",\"chat_history\":[]}",
+  "model": true
+ },
+ {
+  "path": "/api/v10/channels/1234/messages",
+  "body": "{\"content\":\"Your order shipped, Ana.\"}",
+  "model": false
+ },
+ {
+  "path": "/v1.0/me/messages",
+  "body": "{\"subject\":\"Invoice\",\"body\":{\"contentType\":\"Text\",\"content\":\"Hi Ana\"},\"toRecipients\":[{\"emailAddress\":{\"address\":\"ana@example.com\"}}]}",
+  "model": false
+ },
+ {
+  "path": "/v3/mg.example.com/messages",
+  "body": "from=shop%40example.com&to=ana%40example.com&subject=Reset&text=https%3A%2F%2Fexample.com%2Freset",
+  "model": false
+ },
+ {
+  "path": "/v3/group_channels/support/messages",
+  "body": "{\"message_type\":\"MESG\",\"user_id\":\"ana\",\"message\":\"Where is my order?\"}",
+  "model": false
+ },
+ {
+  "path": "/api/invoices/generate",
+  "body": "{\"template\":\"invoice\",\"customer\":{\"name\":\"Ana\",\"email\":\"ana@example.com\"}}",
+  "model": false
+ },
+ {
+  "path": "/v1/chat/completions",
+  "body": "{\"model\":\"gpt-4o\",\"messages\":[{\"role\":\"user\",\"content\":\"cut he",
+  "model": false
+ },
+ {
+  "path": "/v1/chat/completions",
+  "body": "[{\"role\":\"user\",\"content\":\"hi\"}]",
+  "model": false
+ }
+]

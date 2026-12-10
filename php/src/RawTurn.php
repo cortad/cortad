@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Cortad;
 
 /**
- * Reads a finished turn into what crosses the wire: bodies decoded and masked, the person as the
- * digest every Cortad runtime makes of them.
+ * Reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked, the
+ * person as the digest every Cortad runtime makes of them. A call whose body no model API reads goes
+ * as a step, its body never leaving.
  *
  * @internal
  */
@@ -14,6 +15,7 @@ final class RawTurn
 {
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION;
 
+    /** The turn as JSON; '' for one none of whose calls was a model call, null for one that cannot be written. */
     public static function encode(Turn $turn, string $release): ?string
     {
         $raw = ['id' => $turn->id(), 'start' => $turn->start];
@@ -37,9 +39,22 @@ final class RawTurn
         if (($text = $turn->delivered->take()) !== '') {
             $raw['delivered'] = ['type' => $turn->deliveredType, 'text' => Mask::body($text, $turn->deliveredType)];
         }
-        $raw['calls'] = array_map(self::call(...), $turn->calls);
-        if ($turn->steps !== []) {
-            $raw['steps'] = $turn->steps;
+        $raw['calls'] = [];
+        $steps = array_map(static fn (array $step): array => array_replace($step, ['path' => Mask::scrub($step['path'])]), $turn->steps);
+        foreach ($turn->calls as $call) {
+            $sent = $call->sent->take();
+            if ($sent !== '' && !ModelPath::body($call->path, $sent)) {
+                $call->got->take();
+                $steps[] = ['kind' => 'http', 'method' => 'POST', 'host' => $call->host, 'path' => Mask::scrub($call->path), 'status' => $call->status, 'start' => $call->start, 'end' => $call->end];
+                continue;
+            }
+            $raw['calls'][] = self::call($call, $sent);
+        }
+        if ($raw['calls'] === []) {
+            return '';
+        }
+        if ($steps !== []) {
+            $raw['steps'] = $steps;
         }
         $json = json_encode($raw, self::JSON);
 
@@ -47,13 +62,12 @@ final class RawTurn
     }
 
     /** @return array<string, mixed> */
-    private static function call(Call $call): array
+    private static function call(Call $call, string $sent): array
     {
-        $sent = $call->sent->take();
         $got = self::decoded($call->got->take(), $call->encoding);
         $out = [
             'host' => $call->host,
-            'path' => $call->path,
+            'path' => Mask::scrub($call->path),
             'status' => $call->status,
             'sent' => Mask::body($sent, 'application/json'),
             'got' => Mask::body($got, $call->type),

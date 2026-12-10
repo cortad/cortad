@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { apiOf } from "../js/capture/match.mjs";
+import { readHttp } from "../js/capture/read.mjs";
 import { fromRaw } from "../js/raw.mjs";
 
 // Turns from the other runtimes carry each model call as the bytes that crossed the network. They
@@ -85,4 +88,12 @@ test("a turn with no conversation id carries the digests that join it to its con
   assert.equal(t.conversation_source, "inferred");
   assert.equal(t.links.length, 1);
   assert.match(t.links[0], /^[0-9a-f]{32}$/);
+});
+
+// The runtimes that send raw bytes send a call's body only when this reader would read it as a model's.
+test("each body in test/fixtures/bodies.json is a model call exactly when Cortad's reader reads it as one", () => {
+  for (const c of JSON.parse(readFileSync(new URL("fixtures/bodies.json", import.meta.url), "utf8"))) {
+    const read = readHttp({ api: apiOf("POST", c.path, "api-inference.huggingface.co"), path: c.path, http: { sent: [c.body], got: [""], status: 200, type: "application/json" } });
+    assert.equal(read !== null, c.model, `${c.path} ${c.body}`);
+  }
 });
