@@ -58,7 +58,7 @@ results["outbound"] = measure { Canned.get(http) }
 
 # The turn a request opens is the middleware's work, measured on its own path; here it is already open.
 step_turn = Cortad::Turn.new if with?
-Fiber[:cortad_turn] = step_turn&.weak
+Fiber[:cortad_turn] = step_turn&.holder
 results["step"] = measure do
   step_turn.steps.clear if step_turn && step_turn.steps.size >= Cortad::Turn::MOST_STEPS - 1
   Canned.get(http)
@@ -67,7 +67,7 @@ Fiber[:cortad_turn] = nil
 
 results["model"] = measure do
   turn = Cortad::Turn.new if with?
-  Fiber[:cortad_turn] = turn&.weak
+  Fiber[:cortad_turn] = turn&.holder
   Canned.post(http)
   turn&.release
 end

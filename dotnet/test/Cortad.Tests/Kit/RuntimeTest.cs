@@ -16,15 +16,18 @@ public abstract class RuntimeTest : IAsyncLifetime
     public async Task InitializeAsync()
     {
         Watching.End();
-        Runtime.Reset();
-        Environment.SetEnvironmentVariable("CORTAD_DISABLED", null);
-        Deming.Start();
         Sink = await Sink.Start();
         Model = await Upstream.Start();
+        // All the runtime reads is in place before it is reset: anything that reaches it from then on, such
+        // as the last test's wire posting late, opens it on this sink instead of finding no key and
+        // keeping Deming off for the second it waits to look again.
+        Environment.SetEnvironmentVariable("CORTAD_DISABLED", null);
         Environment.SetEnvironmentVariable("CORTAD_API_KEY", Sink.Key);
         Environment.SetEnvironmentVariable("CORTAD_URL", Sink.Url);
         // The header these apps' own gateway sets to the person it signed in, named to Cortad.
         Environment.SetEnvironmentVariable("CORTAD_USER_HEADER", "X-User-Id");
+        Runtime.Reset();
+        Deming.Start();
     }
 
     public async Task DisposeAsync()

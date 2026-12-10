@@ -63,7 +63,7 @@ public class Budgets(ITestOutputHelper output) : RuntimeTest
         output.WriteLine($"Round trip through a real server and connection, budgets scaled by {tripScale:F2}:");
         foreach (var (name, path, budget) in whole)
         {
-            var (added, with, bare) = Rig.Cost(path);
+            var (added, with, bare) = Settled(() => Rig.Cost(path), budget * tripScale);
             output.WriteLine($"  {name}: {added:F0} ns added ({with:F0} with, {bare:F0} bare)");
             if (added > budget * tripScale) over.Add($"round trip, {name} adds {added:F0} ns, over its {budget * tripScale:F0} ns budget");
         }
@@ -72,8 +72,17 @@ public class Budgets(ITestOutputHelper output) : RuntimeTest
 
     void Measure(string name, (Action With, Action Bare) path, double budget, List<string> over)
     {
-        var (added, with, bare) = Inline.Cost(path);
+        var (added, with, bare) = Settled(() => Inline.Cost(path), budget);
         output.WriteLine($"  {name}: {added:F0} ns added ({with:F0} with, {bare:F0} bare)");
         if (added > budget) over.Add($"{name} adds {added:F0} ns, over its {budget:F0} ns budget");
+    }
+
+    // A shared runner's noise lands on one reading, a regression on every one: a figure over its budget
+    // is measured again, up to twice, before it fails, as the npm and capture benches do.
+    static (double Added, double With, double Bare) Settled(Func<(double Added, double With, double Bare)> cost, double budget)
+    {
+        var reading = cost();
+        for (var again = 0; again < 2 && reading.Added > budget; again++) reading = cost();
+        return reading;
     }
 }

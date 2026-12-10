@@ -148,6 +148,62 @@ class ServletTest {
     }
 
     @Test
+    void aRequestTheServerRecycledStillEndsItsTurnAsAbandonedAndTheNextIsWatched() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            AtomicReference<Boolean> recycled = new AtomicReference<>(false);
+            // Tomcat recycles the request and the response together once a person who left mid-stream is gone.
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/ask") {
+                @Override
+                public java.util.Enumeration<String> getHeaders(String name) {
+                    if (recycled.get()) throw new IllegalStateException("The request object has been recycled");
+                    return super.getHeaders(name);
+                }
+
+                @Override
+                public String getRequestURI() {
+                    if (recycled.get()) throw new IllegalStateException("The request object has been recycled");
+                    return super.getRequestURI();
+                }
+            };
+            request.setContentType("application/json");
+            request.setContent("{\"chatId\":\"chat-gone-1\"}".getBytes(StandardCharsets.UTF_8));
+            request.setUserPrincipal(() -> "member-9");
+            request.setAsyncSupported(true);
+            MockHttpServletResponse response = new MockHttpServletResponse() {
+                @Override
+                public int getStatus() {
+                    if (recycled.get()) throw new IllegalStateException("The response object has been recycled");
+                    return super.getStatus();
+                }
+            };
+            filter.doFilter(request, response, chain((req, res) -> {
+                req.getInputStream().readAllBytes();
+                req.startAsync();
+                Requests.ask(client, model.url(), Requests.QUESTION);
+            }));
+            recycled.set(true);
+            res(request).complete();
+        }
+        List<Doc> turns = sink.wait(2);
+        assertEquals(2, turns.size());
+        for (Doc turn : turns) {
+            assertEquals(Sink.digest("user", "member-9"), turn.text("user"));
+            assertEquals("true", turn.text("aborted"));
+        }
+    }
+
+    @Test
+    void aResponseThatThrowsSomethingElseLetsTheRequestReturn() throws Exception {
+        MockHttpServletResponse broken = new MockHttpServletResponse() {
+            @Override
+            public String getContentType() {
+                throw new UnsupportedOperationException("a wrapper of another filter");
+            }
+        };
+        filter.doFilter(json("{}"), broken, chain((req, res) -> Requests.ask(client, model.url(), Requests.QUESTION)));
+    }
+
+    @Test
     void theUserTheAppsAuthenticationSignedInIsThePersonAndNothingAClientSendsIs() throws Exception {
         MockHttpServletRequest signedIn = json("{\"userId\":\"body-user\"}");
         signedIn.setUserPrincipal(() -> "member-42");
