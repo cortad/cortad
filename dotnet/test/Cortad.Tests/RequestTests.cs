@@ -32,6 +32,23 @@ public class RequestTests : RuntimeTest
     }
 
     [Fact]
+    public async Task ASignedInUserWithOnlyANameIsNoOne()
+    {
+        await using var app = Apps.Build();
+        app.Use(async (http, next) =>
+        {
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "Sam")], "cookies"));
+            await next(http);
+        });
+        app.MapGet("/", async () => await Chat(new HttpClient(), Model.Url));
+        await app.StartAsync();
+        using var response = await new HttpClient().GetAsync(app.Urls.First());
+
+        var turn = Assert.Single(await Sink.Wait(1));
+        Assert.False(turn.TryGetProperty("user", out _));
+    }
+
+    [Fact]
     public async Task NothingAClientSendsNamesAPersonUnlessTheAppNamesItsHeader()
     {
         Environment.SetEnvironmentVariable("CORTAD_USER_HEADER", null);

@@ -31,9 +31,10 @@ outside any request is a turn of its own. No middleware is added and nothing is 
 host.
 
 Nothing is kept or sent until `CORTAD_API_KEY` is set. The user ASP.NET Core authentication signed in
-(`HttpContext.User`, by its `NameIdentifier` or `sub` claim) is the request's person with no line. Where
-your app knows who signed in some other way, one line after authentication names them, with plain
-traits Deming groups people by:
+(`HttpContext.User`, by its `NameIdentifier` or `sub` claim) is the request's person with no line. Its
+name is not read, since under cookie auth that is often a display name two people can share. Where your
+app knows who signed in some other way, one line after authentication names them, with plain traits
+Deming groups people by:
 
 ```csharp
 Cortad.Deming.Identify(user.Id, new Dictionary<string, object?> { ["plan"] = user.Plan });

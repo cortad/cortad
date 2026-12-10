@@ -90,9 +90,10 @@ internal static class Served
     // copy ahead of its own.
     static string? Only(StringValues values) => values.Count == 1 ? values[0] : null;
 
-    // The user the app's own authentication already put on the request: its id claim, else its name.
+    // The user the app's own authentication already put on the request, by its id claim only. Under cookie
+    // auth the name is often a display name, which two different people can share.
     static string? SignedIn(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true
-            ? user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value ?? user.Identity.Name
+            ? user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value
             : null;
 }
