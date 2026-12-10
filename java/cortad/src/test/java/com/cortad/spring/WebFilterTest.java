@@ -15,11 +15,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.JdkClientHttpConnector;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpResponseDecorator;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
@@ -67,6 +70,27 @@ class WebFilterTest {
         assertEquals("Your claim is open.", turn.at("delivered").text("text"));
         assertEquals(200, turn.number("status"));
         assertTrue(Cortad.flush(java.time.Duration.ofSeconds(1)));
+    }
+
+    @Test
+    void aResponseTheServerRecycledStillEndsItsTurnAndTheNextRequestIsWatched() throws Exception {
+        WebClient client = WebClient.builder().baseUrl(model.url())
+                .clientConnector(new JdkClientHttpConnector(java.net.http.HttpClient.newBuilder().version(java.net.http.HttpClient.Version.HTTP_1_1).build()))
+                .filter(new ClientFilter()).build();
+        for (int i = 0; i < 2; i++) {
+            MockServerWebExchange mock = MockServerWebExchange.from(MockServerHttpRequest.get("/chat"));
+            // Tomcat recycles the response once a person who left mid-stream is gone.
+            ServerWebExchange exchange = mock.mutate().response(new ServerHttpResponseDecorator(mock.getResponse()) {
+                @Override
+                public HttpStatusCode getStatusCode() {
+                    throw new IllegalStateException("The response object has been recycled and is no longer associated with this facade");
+                }
+            }).build();
+            WebFilterChain chain = served -> client.post().uri("/v1/chat/completions").contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Requests.QUESTION).retrieve().bodyToMono(String.class).then();
+            new CortadWebFilter().filter(exchange, chain).block();
+        }
+        assertEquals(2, sink.wait(2).size());
     }
 
     @Test

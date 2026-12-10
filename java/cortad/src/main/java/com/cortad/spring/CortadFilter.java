@@ -85,9 +85,15 @@ public final class CortadFilter implements Filter, Ordered {
     }
 
     private static void finish(Turn turn, HttpServletRequest request, HttpServletResponse response, Throwable thrown, String signedIn) {
+        int status = 0;
         try {
             turn.deliveredType(response.getContentType());
-            turn.finish(turn.called() ? incoming(request, signedIn) : null, response.getStatus(), thrown);
+            status = response.getStatus();
+        } catch (IllegalStateException recycled) {
+            // The server recycled the response once its person had gone: the turn still ends, its status unknown.
+        }
+        try {
+            turn.finish(turn.called() ? incoming(request, signedIn) : null, status, thrown);
         } catch (RuntimeException | LinkageError fault) {
             Turn.stopWatching(fault);
         }
