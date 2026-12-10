@@ -113,7 +113,7 @@ async function runRemove(root) {
 
 async function runVerify(root) {
   const W = WORDS.verify;
-  const { lines, unwrapped, capture, typechecks, builds = [], goUnwired = [] } = await verify(root);
+  const { lines, unwrapped, capture, typechecks, builds = [], goUnwired = [], goUnjoined = [] } = await verify(root);
   out(W.found);
   for (const l of lines.slice(0, 8)) out(`  ${l.path}:${l.line}  ${l.what}`);
   for (const c of capture) out(say(W.capture, { dir: c.dir, libraries: c.libraries.join(", "), delivered: c.delivered ? W.yes : W.no }));
@@ -123,6 +123,11 @@ async function runVerify(root) {
     out();
     out(W.goUnwired);
     for (const c of goUnwired.slice(0, 8)) out(`  ${c.path}:${c.line}  ${c.what}: ${c.fix}`);
+  }
+  if (goUnjoined.length) {
+    out();
+    out(W.goUnjoined);
+    for (const c of goUnjoined.slice(0, 8)) out(`  ${c.path}:${c.line}  ${c.what}: ${c.fix}`);
   }
   if (unwrapped.length) {
     out();

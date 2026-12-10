@@ -5,23 +5,28 @@ import { Stop } from "./api.mjs";
 import { GO_VERSION } from "./version.mjs";
 
 // A Go service: the module pinned with go get, the blank import of its auto package in the file whose
-// main starts the server, and each model client that makes its own HTTP client named with the line it
-// takes (go/README.md), since Go has no way to watch a client it was not handed.
+// main starts the server, and cortad.Client() handed to each model client that makes its own HTTP
+// client, since Go has no way to watch a client it was not handed. A client add cannot wire is named
+// with the line it takes (go/README.md), and verify names a model call made with a context that is
+// not its request's, which Go cannot join to the request's turn.
 
 export const GO_MODULE = "github.com/cortad/cortad/go";
 const GO_IMPORT = `_ "${GO_MODULE}/auto"`;
+const CORTAD_IMPORT = `cortad "${GO_MODULE}"`;
 const SERVES = /\b(?:http\.ListenAndServe(?:TLS)?\(|\.ListenAndServe(?:TLS)?\(|\.Run\(|\.Start\(|\.Listen\(|http\.Serve\()/;
 const SKIP = /(?:^|\/)(?:vendor|testdata|node_modules|\.[^/]+)(?:\/|$)/;
 const MOST_DEPTH = 5;
 
 // Clients that build their own HTTP client, by the import that brings them and the call that makes one.
+// wire: how add hands one cortad.Client(): as the first of its options, from the SDK's option package
+// or its own, or as the HTTPClient of the config literal it is given.
 const CLIENTS = [
-  { from: /"github\.com\/openai\/openai-go(?:\/v\d+)?"/, call: /\bopenai\.NewClient\(/g, fix: "option.WithHTTPClient(cortad.Client())" },
-  { from: /"github\.com\/anthropics\/anthropic-sdk-go"/, call: /\banthropic\.NewClient\(/g, fix: "option.WithHTTPClient(cortad.Client())" },
+  { from: /"(github\.com\/openai\/openai-go(?:\/v\d+)?)"/, call: /\bopenai\.NewClient\(/g, fix: "option.WithHTTPClient(cortad.Client())", wire: "option" },
+  { from: /"(github\.com\/anthropics\/anthropic-sdk-go)"/, call: /\banthropic\.NewClient\(/g, fix: "option.WithHTTPClient(cortad.Client())", wire: "option" },
   { from: /"github\.com\/sashabaranov\/go-openai"/, call: /\bopenai\.NewClient\(/g, fix: "build it from openai.DefaultConfig(key) with config.HTTPClient = cortad.Client(), through openai.NewClientWithConfig", never: true },
   { from: /"github\.com\/sashabaranov\/go-openai"/, call: /\bopenai\.(?:DefaultConfig|DefaultAzureConfig)\(/g, fix: "config.HTTPClient = cortad.Client() on the config it returns", after: /\.HTTPClient\s*=\s*cortad\.Client\(/ },
-  { from: /"google\.golang\.org\/genai"/, call: /\bgenai\.NewClient\(/g, fix: "HTTPClient: cortad.Client() in its ClientConfig" },
-  { from: /"github\.com\/tmc\/langchaingo\/llms\/(?:openai|anthropic|googleai|ollama)"/, call: /\b(?:openai|anthropic|googleai|ollama)\.New\(/g, fix: "openai.WithHTTPClient(cortad.Client())" },
+  { from: /"google\.golang\.org\/genai"/, call: /\bgenai\.NewClient\(/g, fix: "HTTPClient: cortad.Client() in its ClientConfig", wire: "config" },
+  { from: /"github\.com\/tmc\/langchaingo\/llms\/(?:openai|anthropic|googleai|ollama)"/, call: /\b(?:openai|anthropic|googleai|ollama)\.New\(/g, fix: "openai.WithHTTPClient(cortad.Client())", wire: "own" },
   // A client the app builds itself, as hand-written API wrappers do. Watching one that never calls a
   // model costs nothing: outside a turn nothing is kept.
   { from: /"net\/http"/, call: /&?http\.Client\{/g, fix: "cortad.Client(), or Transport: cortad.Transport(its transport)" },
@@ -62,14 +67,72 @@ export function goMainOf(dir) {
 }
 
 /** The file with the blank import, or null when it has it already. */
-export function withGoLine(text) {
-  if (text.includes(`"${GO_MODULE}/auto"`)) return null;
+export const withGoLine = (text) => withGoImport(text, `"${GO_MODULE}/auto"`, GO_IMPORT);
+
+// The file with spec imported, or null when path is imported already.
+function withGoImport(text, path, spec) {
+  if (text.includes(path)) return null;
   const block = /^import\s*\(\s*$/m.exec(text);
-  if (block) return `${text.slice(0, block.index + block[0].length)}\n\t${GO_IMPORT}${text.slice(block.index + block[0].length)}`;
+  if (block) return `${text.slice(0, block.index + block[0].length)}\n\t${spec}${text.slice(block.index + block[0].length)}`;
   const single = /^import\s+((?:\w+\s+)?"[^"]+")[ \t]*$/m.exec(text);
-  if (single) return `${text.slice(0, single.index)}import (\n\t${single[1]}\n\t${GO_IMPORT}\n)${text.slice(single.index + single[0].length)}`;
+  if (single) return `${text.slice(0, single.index)}import (\n\t${single[1]}\n\t${spec}\n)${text.slice(single.index + single[0].length)}`;
   const pkg = /^package\s+\w+.*$/m.exec(text);
-  return pkg ? `${text.slice(0, pkg.index + pkg[0].length)}\n\nimport ${GO_IMPORT}${text.slice(pkg.index + pkg[0].length)}` : null;
+  return pkg ? `${text.slice(0, pkg.index + pkg[0].length)}\n\nimport ${spec}${text.slice(pkg.index + pkg[0].length)}` : null;
+}
+
+// The name a file imports path under, or null when it does not import it.
+function importedAs(text, path) {
+  const m = new RegExp(`^\\s*(?:import\\s+)?(\\w+\\s+)?"${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "m").exec(text);
+  return m ? (m[1]?.trim() ?? path.split("/").at(-1)) : null;
+}
+
+/** The file with cortad.Client() handed to each model client add knows how to wire; the lines it put in. */
+export function wiredGo(text) {
+  const added = [];
+  const edits = [];
+  for (const c of CLIENTS) {
+    const module = c.wire && c.from.exec(text);
+    if (!module) continue;
+    for (const m of text.matchAll(c.call)) {
+      const open = m.index + m[0].length - 1;
+      if (/cortad\.(?:Client|Transport)\(/.test(enclosed(text, open))) continue;
+      const rest = text.slice(open + 1);
+      if (c.wire === "config") {
+        const literal = /^\s*\w+\s*,\s*&genai\.ClientConfig\{/.exec(rest);
+        if (literal) edits.push({ at: open + 1 + literal[0].length, line: "HTTPClient: cortad.Client(), " });
+        continue;
+      }
+      const pkg = c.wire === "own" ? m[0].slice(0, m[0].indexOf(".")) : importedAs(text, `${module[1]}/option`) ?? "option";
+      if (c.wire === "option" && !importedAs(text, `${module[1]}/option`) && new RegExp(`\\b${pkg}\\.`).test(text)) continue;
+      edits.push({ at: open + 1, line: `${pkg}.WithHTTPClient(cortad.Client())${/^\s*\)/.test(rest) ? "" : ", "}`, option: c.wire === "option" && `${module[1]}/option` });
+    }
+  }
+  if (!edits.length) return { text, added };
+  edits.sort((a, b) => b.at - a.at);
+  for (const e of edits) {
+    text = `${text.slice(0, e.at)}${e.line}${text.slice(e.at)}`;
+    added.push(e.line.replace(/,\s*$/, ""));
+  }
+  for (const path of new Set(edits.map((e) => e.option).filter(Boolean))) text = withGoImport(text, `"${path}"`, `"${path}"`) ?? text;
+  text = withGoImport(text, `"${GO_MODULE}"`, CORTAD_IMPORT) ?? text;
+  return { text, added: added.reverse() };
+}
+
+// The request a handler serves, by its parameters: net/http's, gin's, echo's and fiber's.
+const SERVING = /\*http\.Request\b|\*gin\.Context\b|\becho\.Context\b|\*fiber\.Ctx\b/;
+
+/** Model calls a handler makes with a context that is not its request's, so they join no request's turn. */
+export function goDetached(dir) {
+  const found = [];
+  for (const path of goFiles(dir)) {
+    const text = readFileSync(join(dir, path), "utf8");
+    if (!CLIENTS.some((c) => c.wire && c.from.test(text)) && !/"github\.com\/sashabaranov\/go-openai"/.test(text)) continue;
+    for (const m of text.matchAll(/\bcontext\.(?:Background|TODO)\(\)/g)) {
+      const head = [...text.slice(0, m.index).matchAll(/^func\b[^{]*/gm)].at(-1)?.[0] ?? "";
+      if (SERVING.test(head)) found.push({ path, line: text.slice(0, m.index).split("\n").length, what: m[0], fix: "the request's context, such as r.Context()" });
+    }
+  }
+  return found;
 }
 
 /** The model clients in a module that make their own HTTP client, each with whether it has cortad.Client(). */
@@ -118,6 +181,13 @@ export function addToGo(root, dir) {
     writeFileSync(join(dir, main.path), edited);
     spawnSync("gofmt", ["-w", main.path], { cwd: dir, timeout: 30_000 });
     Object.assign(done, { edited: true, added: [GO_IMPORT] });
+  }
+  for (const path of goFiles(dir)) {
+    const { text, added } = wiredGo(readFileSync(join(dir, path), "utf8"));
+    if (!added.length) continue;
+    writeFileSync(join(dir, path), text);
+    spawnSync("gofmt", ["-w", path], { cwd: dir, timeout: 30_000 });
+    Object.assign(done, { edited: true, added: [...(done.added ?? []), ...added.map((line) => `${path}: ${line}`)] });
   }
   done.clients = goClients(dir).filter((c) => !c.ok);
   return done;

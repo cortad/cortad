@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { Stop, readSession } from "./api.mjs";
-import { goBuild, goClients, goServicesOf } from "./golang.mjs";
+import { goBuild, goClients, goDetached, goServicesOf } from "./golang.mjs";
 import { managerOf } from "./project.mjs";
 import { nearest, venvPython } from "./python.mjs";
 import { allowed, extOf, listFiles, readText } from "./files.mjs";
@@ -35,7 +35,9 @@ export async function verify(root) {
   const builds = goModules.map((dir) => goBuild(root, dir, registered.map((l) => l.path)));
   const goBroken = builds.find((b) => !b.passed && b.ours);
   if (goBroken) throw new Stop("goBuildFailed", goBroken);
-  const goUnwired = goModules.flatMap((dir) => goClients(dir).filter((c) => !c.ok).map((c) => ({ ...c, path: join(relative(root, dir) || ".", c.path).replace(/^\.\//, "") })));
+  const inRoot = (dir) => (c) => ({ ...c, path: join(relative(root, dir) || ".", c.path).replace(/^\.\//, "") });
+  const goUnwired = goModules.flatMap((dir) => goClients(dir).filter((c) => !c.ok).map(inRoot(dir)));
+  const goUnjoined = goModules.flatMap((dir) => goDetached(dir).map(inRoot(dir)));
   const t = Date.now();
   const capture = tests.map((x) => ({ dir: x.dir, libraries: x.libraries.map((l) => l.name), delivered: x.delivered }));
   const turn = { id: crypto.randomUUID(), conversation: "cortad-verify", user: "cortad-verify", start: t, end: t, input: "Sample turn from cortad verify.", output: "Received.", properties: capture.length ? { capture } : undefined, calls: [], tool_calls: [] };
@@ -50,7 +52,7 @@ export async function verify(root) {
     const data = await res.json().catch(() => ({}));
     throw new Stop("refused", { status: res.status, reason: typeof data.error === "string" ? data.error : res.statusText });
   }
-  return { lines, unwrapped: registered.length ? [] : unwrapped, capture, typechecks, builds, goUnwired };
+  return { lines, unwrapped: registered.length ? [] : unwrapped, capture, typechecks, builds, goUnwired, goUnjoined };
 }
 
 // The service's own typecheck, where it has one: its typecheck script, or tsc on its tsconfig. It fails

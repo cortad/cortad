@@ -134,7 +134,7 @@ test("a library's example app gets the package in the example's own group, and r
   assert.match(readFileSync(said, "utf8"), /^remove --group example cortad$/m);
 });
 
-test("a Go service gets the blank import in the main that serves, the module pinned, and each client that makes its own HTTP client named", async () => {
+test("a Go service gets the blank import in the main that serves, the module pinned, and cortad.Client() handed to each client that makes its own HTTP client", async () => {
   const root = await copyOf("go-server");
   process.env.CORTAD_GO_LOCAL = new URL("../go", import.meta.url).pathname;
   try {
@@ -144,7 +144,13 @@ test("a Go service gets the blank import in the main that serves, the module pin
     assert.match(readFileSync(join(root, "main.go"), "utf8"), /^\t_ "github\.com\/cortad\/cortad\/go\/auto"$/m);
     assert.doesNotMatch(readFileSync(join(root, "cmd/tool/main.go"), "utf8"), /cortad/);
     assert.match(readFileSync(join(root, "go.mod"), "utf8"), /replace github\.com\/cortad\/cortad\/go => /);
-    assert.deepEqual(done.clients.map((c) => [c.path, c.what, c.fix]), [["llm.go", "openai.NewClient", "option.WithHTTPClient(cortad.Client())"]]);
+    const llm = readFileSync(join(root, "llm.go"), "utf8");
+    assert.match(llm, /openai\.NewClient\(option\.WithHTTPClient\(cortad\.Client\(\)\), option\.WithAPIKey\("sk-test"\)\)/);
+    assert.match(llm, /^\tcortad "github\.com\/cortad\/cortad\/go"$/m);
+    assert.deepEqual(done.clients, [], "every client add can wire is wired");
+    assert.ok(done.added.includes("llm.go: option.WithHTTPClient(cortad.Client())"), done.added.join("\n"));
+    const { goDetached } = await import("../js/golang.mjs");
+    assert.deepEqual(goDetached(root).map((c) => [c.path, c.line, c.what]), [["llm.go", 15, "context.Background()"]], "a handler's call with a context of its own is named");
     assert.deepEqual(add(root).map((d) => d.edited), [undefined], "running it again changes nothing");
   } finally {
     delete process.env.CORTAD_GO_LOCAL;
