@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -31,9 +32,15 @@ public sealed class Served : IAsyncLifetime
         Origin = (await _node.StandardOutput.ReadLineAsync())!.Trim();
         Environment.SetEnvironmentVariable("CORTAD_API_KEY", Key);
         Environment.SetEnvironmentVariable("CORTAD_URL", Origin);
+        // The header the app's own gateway sets to the person it signed in, named to Cortad.
+        Environment.SetEnvironmentVariable("CORTAD_USER_HEADER", "X-User-Id");
         Deming.Start();
         _client = new HttpClient();
     }
+
+    // What the app's id for a person or a conversation leaves as: an HMAC keyed with the API key.
+    static string Digest(string kind, string id) =>
+        Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(Key), Encoding.UTF8.GetBytes($"cortad:{kind}:{id}"))).ToLowerInvariant();
 
     public Task DisposeAsync()
     {
@@ -94,8 +101,8 @@ public sealed class Served : IAsyncLifetime
         }
         Assert.Equal(Asked, turn.GetProperty("input").GetString());
         Assert.Equal("Your claim is open.", turn.GetProperty("output").GetString());
-        Assert.Equal("conv-dotnet-1", turn.GetProperty("conversation").GetString());
-        Assert.True(turn.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.String);
+        Assert.Equal(Digest("conversation", "conv-dotnet-1"), turn.GetProperty("conversation").GetString());
+        Assert.Equal(Digest("user", "person-1"), turn.GetProperty("user").GetString());
     }
 
     async Task<List<JsonElement>> Turns()

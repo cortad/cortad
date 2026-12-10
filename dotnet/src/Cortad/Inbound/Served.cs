@@ -74,8 +74,7 @@ internal static class Served
         }
         return new RequestFacts
         {
-            UserHeader = First(request.Headers["X-User-Id"]),
-            Authorization = First(request.Headers.Authorization),
+            UserHeader = Runtime.Wire?.UserHeader is { } header ? First(request.Headers[header]) : null,
             Cookie = First(request.Headers.Cookie),
             VisitHeader = First(request.Headers["X-Cortad-Visit"]),
             Path = request.Path.Value ?? "",

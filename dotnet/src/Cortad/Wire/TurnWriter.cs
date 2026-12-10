@@ -7,7 +7,7 @@ namespace Cortad;
 
 /// <summary>
 /// Reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked, the
-/// person as the digest every Cortad runtime makes of them. A call whose body no model API reads goes
+/// person and the conversation as the digests every Cortad runtime makes of them. A call whose body no model API reads goes
 /// as a step, its body never leaving. Runs on the sender's thread, never the app's.
 /// </summary>
 internal static class TurnWriter
@@ -17,7 +17,7 @@ internal static class TurnWriter
     /// bytes, since reading it empties what the app held. Empty for a turn none of whose calls was a
     /// model call.
     /// </summary>
-    public static byte[] Encode(Turn turn, string release)
+    public static byte[] Encode(Turn turn, string release, string key)
     {
         lock (turn.Gate)
         {
@@ -25,13 +25,20 @@ internal static class TurnWriter
         }
         using var stream = new MemoryStream();
         bool any;
-        using (var json = new Utf8JsonWriter(stream)) any = Write(json, turn, release);
+        using (var json = new Utf8JsonWriter(stream)) any = Write(json, turn, release, key);
         var encoded = any ? stream.ToArray() : [];
         lock (turn.Gate) turn.Encoded = encoded;
         return encoded;
     }
 
-    static bool Write(Utf8JsonWriter json, Turn turn, string release)
+    /// <summary>
+    /// What the app's id for a person or a conversation leaves as: an HMAC keyed with the API key, of
+    /// which Cortad keeps only the SHA-256, so no one there can test a guessed id (an email, a phone number).
+    /// </summary>
+    internal static string Digest(string key, string kind, string id) =>
+        Hex.Lower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes($"cortad:{kind}:{id}")));
+
+    static bool Write(Utf8JsonWriter json, Turn turn, string release, string key)
     {
         Call[] calls;
         Step[] steps;
@@ -64,11 +71,14 @@ internal static class TurnWriter
         if (models.Count == 0) return false;
         json.WriteStartObject();
         json.WriteString("id", id);
-        Optional(json, "conversation", turn.Conversation);
-        if (turn.Conversation.Length > 0) json.WriteString("conversation_source", turn.ConversationSource);
+        if (turn.Conversation.Length > 0)
+        {
+            json.WriteString("conversation", Digest(key, "conversation", turn.Conversation));
+            json.WriteString("conversation_source", turn.ConversationSource);
+        }
         if (user.Length > 0)
         {
-            json.WriteString("user", Hex.Lower(SHA256.HashData(Encoding.UTF8.GetBytes("cortad:user:" + user))));
+            json.WriteString("user", Digest(key, "user", user));
             json.WriteString("user_source", turn.UserSource);
         }
         json.WriteNumber("start", turn.Start);

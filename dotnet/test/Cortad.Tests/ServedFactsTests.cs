@@ -26,8 +26,8 @@ public class ServedFactsTests : RuntimeTest
 
         var turn = Assert.Single(await Sink.Wait(1));
 
-        Assert.Equal(Convert.ToHexString(SHA256.HashData("cortad:user:user-1"u8)).ToLowerInvariant(), turn.GetProperty("user").GetString());
-        Assert.Equal("first", turn.GetProperty("conversation").GetString());
+        Assert.Equal(Digest("user", "user-1"), turn.GetProperty("user").GetString());
+        Assert.Equal(Digest("conversation", "first"), turn.GetProperty("conversation").GetString());
         Assert.Equal("0f0e0d0c-aaaa", turn.GetProperty("visit").GetString());
     }
 

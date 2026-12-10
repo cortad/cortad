@@ -7,8 +7,8 @@ namespace Cortad;
 /// <summary>What an incoming request already carries, read when it ends.</summary>
 internal sealed record RequestFacts
 {
+    /// <summary>The header CORTAD_USER_HEADER names, as the request carried it.</summary>
     public string? UserHeader { get; init; }
-    public string? Authorization { get; init; }
     public string? Cookie { get; init; }
     public string? VisitHeader { get; init; }
     public string Path { get; init; } = "";
@@ -17,8 +17,10 @@ internal sealed record RequestFacts
 }
 
 /// <summary>
-/// Who is talking and in which conversation, as the npm package reads it (js/infer.mjs). The body was
-/// kept only for this and is never sent.
+/// Who is talking and in which conversation, as the npm package reads it (js/infer.mjs). The person is
+/// the header the app's own gateway sets, where CORTAD_USER_HEADER names it: nothing else a client sends
+/// names anyone. The body was kept only for
+/// the conversation and is never sent.
 /// </summary>
 internal static partial class Infer
 {
@@ -29,9 +31,6 @@ internal static partial class Infer
 
     [GeneratedRegex(@"/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|\z)", RegexOptions.CultureInvariant)]
     private static partial Regex InPath();
-
-    [GeneratedRegex(@"(?:^|;\s*)(__session|__Secure-authjs\.session-token|authjs\.session-token|__Secure-next-auth\.session-token|next-auth\.session-token|sb-access-token|connect\.sid|sessionid|session|sid)=([^;]{8,})", RegexOptions.CultureInvariant)]
-    private static partial Regex SessionCookie();
 
     [GeneratedRegex(@"\A[0-9a-f-]{8,64}\z", RegexOptions.CultureInvariant)]
     private static partial Regex VisitId();
@@ -45,7 +44,7 @@ internal static partial class Infer
         var body = document?.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement : default;
         lock (turn.Gate)
         {
-            if (turn.User.Length == 0) (turn.User, turn.UserSource) = Person(request, body);
+            if (turn.User.Length == 0) (turn.User, turn.UserSource) = Person(request);
             if (turn.Conversation.Length == 0) (turn.Conversation, turn.ConversationSource) = Conversation(request, body);
             if (Visit(request) is { } visit) turn.Visit = visit;
         }
@@ -59,20 +58,8 @@ internal static partial class Infer
         return cookie.Success && VisitId().IsMatch(cookie.Groups[1].Value) ? cookie.Groups[1].Value : null;
     }
 
-    internal static (string, string) Person(RequestFacts request, JsonElement body)
-    {
-        if (IdOk(request.UserHeader)) return (request.UserHeader!, "header");
-        var fromBody = FirstId(Property(body, "userId"), Property(body, "user_id"), StringOnly(Property(body, "user")));
-        if (fromBody.Length > 0) return (fromBody, "body");
-        var subject = TokenSubject(request.Authorization);
-        if (subject.Length > 0) return (subject, "token");
-        var cookie = request.Cookie is { Length: > 0 } header ? SessionCookie().Match(header) : null;
-        if (cookie is not { Success: true } || cookie.Groups[2].Value.Length > 4096) return ("", "");
-        var value = cookie.Groups[2].Value;
-        try { value = Uri.UnescapeDataString(value); } catch (UriFormatException) { }
-        subject = TokenSubject("Bearer " + value);
-        return subject.Length > 0 ? (subject, "token") : (cookie.Groups[1].Value + ":" + value, "session");
-    }
+    internal static (string, string) Person(RequestFacts request) =>
+        IdOk(request.UserHeader) ? (request.UserHeader!, "header") : ("", "");
 
     internal static (string, string) Conversation(RequestFacts request, JsonElement body)
     {
@@ -94,29 +81,6 @@ internal static partial class Infer
         return inPath.Success ? (inPath.Groups[1].Value, "request") : ("", "");
     }
 
-    /// <summary>The subject of a bearer JSON Web Token, read without verifying it: it names a person for grouping only.</summary>
-    static string TokenSubject(string? header)
-    {
-        if (header is not { Length: >= 8 and <= 8192 } || !header.StartsWith("bearer ", StringComparison.OrdinalIgnoreCase)) return "";
-        var parts = header[7..].Trim().Split('.');
-        if (parts.Length != 3) return "";
-        try
-        {
-            var payload = parts[1].TrimEnd('=').Replace('-', '+').Replace('_', '/');
-            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
-            var decoded = Convert.FromBase64String(payload);
-            using var claims = JsonDocument.Parse(JsonBytes.Repair(decoded) ?? decoded);
-            var root = claims.RootElement;
-            return root.ValueKind == JsonValueKind.Object
-                ? FirstId(Property(root, "sub"), Property(root, "user_id"), Property(root, "uid"), Property(root, "id"))
-                : "";
-        }
-        catch (Exception e) when (e is FormatException or JsonException)
-        {
-            return "";
-        }
-    }
-
     static JsonDocument? ParseBody(ReadOnlyMemory<byte> body)
     {
         if (body.IsEmpty) return null;
@@ -126,8 +90,6 @@ internal static partial class Infer
 
     static JsonElement? Property(JsonElement from, string name) =>
         from.ValueKind == JsonValueKind.Object && from.TryGetProperty(name, out var value) ? value : null;
-
-    static JsonElement? StringOnly(JsonElement? value) => value?.ValueKind == JsonValueKind.String ? value : null;
 
     static string FirstId(params JsonElement?[] values)
     {

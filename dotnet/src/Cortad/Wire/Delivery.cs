@@ -58,7 +58,7 @@ internal sealed class Delivery(string endpoint, string key, string release)
         taken = 0;
         foreach (var turn in batch)
         {
-            var encoded = TurnWriter.Encode(turn, release);
+            var encoded = TurnWriter.Encode(turn, release, key);
             if (size + encoded.Length > MostBytes && turns.Count > 0) break;
             taken++;
             if (encoded.Length == 0) continue;

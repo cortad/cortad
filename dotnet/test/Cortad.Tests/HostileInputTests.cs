@@ -113,9 +113,8 @@ public class HostileRequestTests : RuntimeTest
         await client.GetStringAsync(app.Urls.First() + "/ok");
         var turns = await Sink.Wait(2);
 
-        Assert.Equal(Convert.ToHexString(SHA256.HashData("cortad:user:\uFFFD"u8)).ToLowerInvariant(), first.GetProperty("user").GetString());
-        Assert.Equal("body", first.GetProperty("user_source").GetString());
-        Assert.Equal("\uFFFD", first.GetProperty("conversation").GetString());
+        Assert.False(first.TryGetProperty("user", out _));
+        Assert.Equal(Digest("conversation", "\uFFFD"), first.GetProperty("conversation").GetString());
         Assert.Equal("""{"reply":"\ufffd"}""", first.GetProperty("delivered").GetProperty("text").GetString());
         Assert.False(Watching.Inbound.IsOff);
         Assert.False(Watching.Sending.IsOff);
@@ -144,7 +143,7 @@ public class HostileRequestTests : RuntimeTest
     }
 
     [Fact]
-    public async Task ABodyWithInvalidUtf8InAnIdCostsTheTurnItsPersonAndNothingElse()
+    public async Task ABodyWithInvalidUtf8InAnIdCostsTheTurnNothing()
     {
         await using var app = Apps.Build();
         app.MapPost("/", async (HttpContext http) =>
@@ -155,15 +154,14 @@ public class HostileRequestTests : RuntimeTest
             return "ok";
         });
         await app.StartAsync();
-        var bytes = Encoding.UTF8.GetBytes("""{"userId":"a""").Concat(new byte[] { 0xff, 0xfe }).Concat("\"}"u8.ToArray()).ToArray();
+        var bytes = Encoding.UTF8.GetBytes("""{"chatId":"a""").Concat(new byte[] { 0xff, 0xfe }).Concat("\"}"u8.ToArray()).ToArray();
         using var content = new ByteArrayContent(bytes);
         content.Headers.ContentType = new("application/json");
         await new HttpClient().PostAsync(app.Urls.First(), content);
 
         var turn = Assert.Single(await Sink.Wait(1));
 
-        Assert.Equal("body", turn.GetProperty("user_source").GetString());
-        Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("cortad:user:a\uFFFD\uFFFD"))).ToLowerInvariant(), turn.GetProperty("user").GetString());
+        Assert.Equal(Digest("conversation", "a\uFFFD\uFFFD"), turn.GetProperty("conversation").GetString());
     }
 
     [Fact]
