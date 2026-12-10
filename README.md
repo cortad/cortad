@@ -1,14 +1,48 @@
-# Cortad
+<p align="center">
+  <a href="https://cortad.com"><img src="https://raw.githubusercontent.com/cortad/cortad/main/assets/cortad.png" width="64" height="64" alt="Cortad"></a>
+</p>
 
-Add Cortad Deming to your AI application.
+<h1 align="center">Cortad</h1>
+
+<p align="center">Add Cortad Deming to your AI application.</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/cortad"><img src="https://img.shields.io/npm/v/cortad?label=npm&color=0A97D5" alt="npm version"></a>
+  <a href="https://pypi.org/project/cortad/"><img src="https://img.shields.io/pypi/v/cortad?label=pypi&color=0A97D5" alt="PyPI version"></a>
+  <img src="https://img.shields.io/badge/node-22%2B-0A97D5" alt="Node.js 22 or later">
+  <img src="https://img.shields.io/badge/python-3.9%2B-0A97D5" alt="Python 3.9 or later">
+  <img src="https://img.shields.io/badge/dependencies-none-0A97D5" alt="No dependencies">
+</p>
+
+<p align="center">
+  <a href="https://cortad.com/docs">Docs</a> &middot;
+  <a href="https://cortad.com/skill.md">Setup</a> &middot;
+  <a href="RUNTIMES.md">Runtimes</a> &middot;
+  <a href="SECURITY.md">Security</a>
+</p>
 
 Cortad v3 has no dependencies. It supports Node.js 22 or later and Python 3.9 or later. On an older Node, `require("cortad")` and `require("cortad/register")` turn Deming off instead of failing.
+
+## Contents
+
+- [Setup](#setup)
+- [Commands](#commands): [describe](#describe), [send](#send), [add](#add), [verify](#verify), [remove](#remove), [session replay](#session-replay), [past conversations](#past-conversations)
+- [JavaScript](#javascript)
+- [Python](#python)
+- [Environment variables](#environment-variables)
+- [Runtime](#runtime) and [performance](#performance)
+- [Identity and authentication](#identity-and-authentication)
+- [OpenTelemetry](#opentelemetry)
+- [Local files](#local-files)
+- [Licence](#licence)
 
 ## Setup
 
 Give your coding agent the following page and the setup code from your Cortad account:
 
+```
 https://cortad.com/skill.md
+```
 
 The agent will follow the setup instructions for this project.
 
@@ -16,7 +50,9 @@ The agent will follow the setup instructions for this project.
 
 ### Describe
 
-`npx -y cortad@latest describe <setup code>`
+```sh
+npx -y cortad@latest describe <setup code>
+```
 
 For Python projects, use `uvx cortad@latest describe <setup code>`.
 
@@ -26,13 +62,17 @@ The command writes a local preview to `.cortad/deming.json` and masks values tha
 
 ### Send
 
-`npx -y cortad@latest send [--site <domain>]`
+```sh
+npx -y cortad@latest send [--site <domain>]
+```
 
 Scans the preview for secrets again and submits it to Cortad. `--site` corrects the product's own website where describe read another.
 
 ### Add
 
-`npx -y cortad@latest add [--entry <file>]`
+```sh
+npx -y cortad@latest add [--entry <file>]
+```
 
 Installs `cortad`, pinned, with the project's own package manager, in each server that calls a model, and puts one line first in the file that server starts from: `import "cortad/register";`, or `require("cortad/register");` in CommonJS. Where a framework runs the server itself, the line goes in the file it loads at startup:
 
@@ -55,29 +95,39 @@ In a Go service, add pins `github.com/cortad/cortad/go` with `go get`, puts its 
 
 ### Verify
 
-`npx -y cortad@latest verify`
+```sh
+npx -y cortad@latest verify
+```
 
 Lists the Deming lines in the project. Where the register line is in, it tests capture inside the project with its own installed client libraries, against a local stand-in for a model and for Cortad. Then it sends one sample conversation.
 
 ### Remove
 
-`npx -y cortad@latest remove`
+```sh
+npx -y cortad@latest remove
+```
 
 Takes out the register line and the `deming.identify` lines add put in, uninstalls `cortad` where nothing else uses it, removes `CORTAD_API_KEY` from the example env file, deletes the project description stored in Cortad, and removes `.cortad`.
 
 ### Session replay
 
-`npx -y cortad@latest replay [the app's address]`
+```sh
+npx -y cortad@latest replay [the app's address]
+```
 
 Prints the session replay tag. Add it once to the app's shared HTML. The tag records what people see and do on screen, masks every input and links recordings to conversations.
 
 ### Past conversations
 
-`<export> | npx -y cortad@latest send-history --preview`
+```sh
+<export> | npx -y cortad@latest send-history --preview
+```
 
 Preview the app's past conversations locally without transmitting them.
 
-`<export> | npx -y cortad@latest send-history <setup code>`
+```sh
+<export> | npx -y cortad@latest send-history <setup code>
+```
 
 Import the conversations into Cortad. The command needs `CORTAD_API_KEY` in its environment, set to the key the deployed app runs with. Each person's and conversation's id is digested with that key, so a development or staging key sends ids that never join the app's own turns. Export instructions are available at https://cortad.com/skills/history.md.
 
@@ -85,7 +135,9 @@ Import the conversations into Cortad. The command needs `CORTAD_API_KEY` in its 
 
 `npx -y cortad@latest add` is the whole integration. It adds this line first in the file the server starts from:
 
-`import "cortad/register"`
+```js
+import "cortad/register"
+```
 
 Each request the server answers is a turn, and every model call made while answering is in it, whichever client makes it. A turn carries the app's instructions, the messages, tool calls, the answer the person received, and the app's other requests on the way, with timing and status. The conversation is read from an id in the route, body or query, and a conversation with no id is joined by what was said. The person is the user the app's own sign-in left on the request (Passport's `req.user`, express-jwt's `req.auth`, a server-side session's user, an API Gateway authorizer's), or the one `deming.identify` names; an app behind its own gateway can name the header that gateway sets in `CORTAD_USER_HEADER`. Nothing else a request carries names anyone, and a turn with no person is anonymous.
 
@@ -108,7 +160,9 @@ Astro loads its middleware on the first request a server answers. To watch that 
 
 For what a request does not show, import Deming:
 
-`import { deming } from "cortad"`
+```js
+import { deming } from "cortad"
+```
 
 | Method | Usage |
 |---|---|
@@ -137,7 +191,9 @@ For the OpenAI Agents SDK, use `setDefaultOpenAIClient(deming.wrap(new OpenAI())
 
 `uvx cortad@latest add` is the whole integration for a Python app, as `npx -y cortad@latest add` is for Node. It installs `cortad` with the project's own manager (uv, Poetry, Pipenv or pip) and puts this line first in the module the server starts from:
 
-`import cortad.auto  # noqa: F401  # isort: skip`
+```python
+import cortad.auto  # noqa: F401  # isort: skip
+```
 
 Django gets it in `wsgi.py` and `asgi.py`; FastAPI, Starlette, Flask and the others in the module that builds the app. An example app inside a library's repository takes the package in its own dependency group.
 
@@ -149,7 +205,9 @@ Django gets it in `wsgi.py` and `asgi.py`; FastAPI, Starlette, Flask and the oth
 
 For what a request does not show, import Deming:
 
-`from cortad import deming`
+```python
+from cortad import deming
+```
 
 The Python package exposes the same methods as the Node one, using keyword arguments. Without the line, `deming.wrap(client)` supports OpenAI, AsyncOpenAI, AzureOpenAI, Anthropic, AsyncAnthropic and `genai.Client()`.
 
