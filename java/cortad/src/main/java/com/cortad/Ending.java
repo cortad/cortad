@@ -2,8 +2,6 @@ package com.cortad;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Set;
-import java.util.function.UnaryOperator;
 
 /** Whether a response body, closed by the app before its end, had reached an end of its own. */
 final class Ending {
@@ -24,7 +22,7 @@ final class Ending {
 
     private static boolean isJson(String text) {
         try {
-            JsonMask.of(text, Set.of(), UnaryOperator.identity());
+            JsonMask.of(text, (key, value) -> value);
             return true;
         } catch (IllegalArgumentException partial) {
             return false;

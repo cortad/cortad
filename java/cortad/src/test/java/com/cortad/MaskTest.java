@@ -9,6 +9,33 @@ import org.junit.jupiter.api.Test;
 
 class MaskTest {
     @Test
+    void anEmailUnderAKeptNameIsMaskedAndEveryOtherIdStays() {
+        String body = Mask.json("{\"id\":\"chat:ana@example.com\",\"messages\":[{\"role\":\"user\",\"name\":\"ana@example.com\",\"content\":\"hi\"},"
+                + "{\"role\":\"tool\",\"tool_call_id\":\"call_0123456789abcdefghijklmnopqrstuv\",\"name\":\"lookup\",\"content\":\"ok\"}]}");
+        for (String kept : new String[] {"\"id\":\"chat:[redacted:email]\"", "\"name\":\"[redacted:email]\"", "\"name\":\"lookup\"",
+                "\"tool_call_id\":\"call_0123456789abcdefghijklmnopqrstuv\""}) {
+            assertTrue(body.contains(kept), body);
+        }
+    }
+
+    @Test
+    void anImageOrASoundSentInlineLeavesAsItsSize() {
+        String image = "iVBORw0KGgo".repeat(400);
+        String body = Mask.json("{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + image + "\"}}]}],"
+                + "\"contents\":[{\"parts\":[{\"inlineData\":{\"mimeType\":\"audio/wav\",\"data\":\"" + image + "\"}}]}],\"note\":{\"data\":\"" + image + "\"}}");
+        assertTrue(!body.contains("iVBORw0KGgo"), body);
+        assertEquals(3, body.split("\"\\[inline 3 KB]\"", -1).length - 1, body);
+    }
+
+    @Test
+    void idsLeaveAsTheDigestsEveryRuntimeMakes() throws Exception {
+        Sink.Doc fixture = new Sink.Doc(Json.parse(java.nio.file.Files.readString(java.nio.file.Path.of("..", "..", "test", "fixtures", "ids.json"))));
+        for (Sink.Doc id : fixture.at("ids").items()) {
+            assertEquals(id.text("digest"), Signing.digest(fixture.text("key"), id.text("kind"), id.text("id")), id.text("id"));
+        }
+    }
+
+    @Test
     void secretsAndPersonalIdentifiersAreMaskedAndOrderNumbersAreNot() {
         Map<String, String> cases = Map.of(
                 "mail ana@example.com now", "mail [redacted:email] now",
