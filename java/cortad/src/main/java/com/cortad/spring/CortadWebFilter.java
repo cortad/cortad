@@ -78,18 +78,19 @@ public final class CortadWebFilter implements WebFilter, Ordered {
 
     private static void finish(Turn turn, Incoming incoming, ServerHttpResponse response, Throwable thrown) {
         try {
-            turn.finish(turn.called() ? incoming : null, status(response), thrown);
+            turn.finish(turn.called() ? incoming : null, status(turn, response), thrown);
         } catch (RuntimeException | LinkageError fault) {
             Turn.stopWatching(fault);
         }
     }
 
     // A server recycles the response once its person has gone, and reading it then throws: the turn
-    // still ends, its status unknown.
-    private static int status(ServerHttpResponse response) {
+    // still ends, marked as one its person left.
+    private static int status(Turn turn, ServerHttpResponse response) {
         try {
             return response.getStatusCode() == null ? 0 : response.getStatusCode().value();
         } catch (IllegalStateException recycled) {
+            turn.abort();
             return 0;
         }
     }

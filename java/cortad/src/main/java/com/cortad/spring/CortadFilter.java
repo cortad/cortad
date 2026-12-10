@@ -65,12 +65,13 @@ public final class CortadFilter implements Filter, Ordered {
             // Read on the request's own thread, where Spring Security still holds who it authenticated.
             String signedIn = signedIn(request);
             if (thrown == null && request.isAsyncStarted()) {
-                request.getAsyncContext().addListener(new Settle(turn, request, response, signedIn));
+                // Read now: the server recycles the request with the response once its person has gone.
+                request.getAsyncContext().addListener(new Settle(turn, incoming(turn, request, signedIn), response));
             } else {
                 if (thrown == null) {
                     response.settle();
                 }
-                finish(turn, request, response, thrown, signedIn);
+                finish(turn, turn.called() ? incoming(turn, request, signedIn) : null, response, thrown);
             }
         }
     }
@@ -84,25 +85,31 @@ public final class CortadFilter implements Filter, Ordered {
         }
     }
 
-    private static void finish(Turn turn, HttpServletRequest request, HttpServletResponse response, Throwable thrown, String signedIn) {
-        int status = 0;
+    private static void finish(Turn turn, Incoming incoming, HttpServletResponse response, Throwable thrown) {
         try {
-            turn.deliveredType(response.getContentType());
-            status = response.getStatus();
-        } catch (IllegalStateException recycled) {
-            // The server recycled the response once its person had gone: the turn still ends, its status unknown.
-        }
-        try {
-            turn.finish(turn.called() ? incoming(request, signedIn) : null, status, thrown);
+            int status = 0;
+            try {
+                turn.deliveredType(response.getContentType());
+                status = response.getStatus();
+            } catch (IllegalStateException recycled) {
+                // The server recycled the response once its person had gone.
+                turn.abort();
+            }
+            turn.finish(turn.called() ? incoming : null, status, thrown);
         } catch (RuntimeException | LinkageError fault) {
             Turn.stopWatching(fault);
         }
     }
 
-    private static Incoming incoming(HttpServletRequest request, String signedIn) {
-        String cookies = String.join("; ", headers(request, "Cookie"));
-        return Incoming.of(signedIn, name -> headers(request, name),
-                cookies.isEmpty() ? null : cookies, request.getQueryString(), request.getRequestURI());
+    private static Incoming incoming(Turn turn, HttpServletRequest request, String signedIn) {
+        try {
+            String cookies = String.join("; ", headers(request, "Cookie"));
+            return Incoming.of(signedIn, name -> headers(request, name),
+                    cookies.isEmpty() ? null : cookies, request.getQueryString(), request.getRequestURI());
+        } catch (RuntimeException | LinkageError fault) {
+            Turn.stopWatching(fault);
+            return null;
+        }
     }
 
     // A container may refuse a header's values to the app, and then gives none.
@@ -114,21 +121,19 @@ public final class CortadFilter implements Filter, Ordered {
     /** Settles the turn when a request that went asynchronous completes. */
     private static final class Settle implements AsyncListener {
         private final Turn turn;
-        private final HttpServletRequest request;
+        private final Incoming incoming;
         private final HttpServletResponse response;
-        private final String signedIn;
         private final AtomicReference<Throwable> thrown = new AtomicReference<>();
 
-        Settle(Turn turn, HttpServletRequest request, HttpServletResponse response, String signedIn) {
+        Settle(Turn turn, Incoming incoming, HttpServletResponse response) {
             this.turn = turn;
-            this.request = request;
+            this.incoming = incoming;
             this.response = response;
-            this.signedIn = signedIn;
         }
 
         @Override
         public void onComplete(AsyncEvent event) {
-            finish(turn, request, response, thrown.get(), signedIn);
+            finish(turn, incoming, response, thrown.get());
         }
 
         @Override
