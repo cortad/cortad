@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cortad\Tests\Unit;
 
 use Cortad\Mask;
+use Cortad\RawTurn;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -47,6 +48,30 @@ final class MaskTest extends TestCase
         $body = Mask::body('{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"empty":{},"user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}', 'application/json');
         foreach (['"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"', '"seed":4111111111111111', '"empty":{}', '"user":"[redacted:email]"', '"content":"[redacted:email]"', '"role":"user"'] as $want) {
             $this->assertStringContainsString($want, $body);
+        }
+    }
+
+    public function testAnEmailUnderAKeptNameIsMaskedAndEveryOtherIdStays(): void
+    {
+        $body = json_decode(Mask::body('{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}', 'application/json'), true);
+        $this->assertSame('chat:[redacted:email]', $body['id']);
+        $this->assertSame(['[redacted:email]', 'lookup'], array_column($body['messages'], 'name'));
+        $this->assertSame('call_0123456789abcdefghijklmnopqrstuv', $body['messages'][1]['tool_call_id']);
+    }
+
+    public function testAnImageOrASoundSentInlineLeavesAsItsSize(): void
+    {
+        $image = str_repeat('iVBORw0KGgo', 400);
+        $body = Mask::body('{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,' . $image . '"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"' . $image . '"}}]}],"note":{"data":"' . $image . '"}}', 'application/json');
+        $this->assertStringNotContainsString('iVBORw0KGgo', $body);
+        $this->assertSame(3, substr_count($body, '"[inline 3 KB]"'));
+    }
+
+    public function testIdsLeaveAsTheDigestsEveryRuntimeMakes(): void
+    {
+        $fixture = json_decode((string) file_get_contents(__DIR__ . '/../../../test/fixtures/ids.json'), true);
+        foreach ($fixture['ids'] as $case) {
+            $this->assertSame($case['digest'], RawTurn::digest($fixture['key'], $case['kind'], $case['id']), $case['id']);
         }
     }
 
