@@ -17,7 +17,7 @@ from .files import allowed, ext_of, list_files, read_text
 from .project import MANIFESTS, NODE_FILE, nearest, shown, venv_python
 from .rules import CLIENTS, EVALS, TESTS, TOOLING, family
 from .version import VERSION
-from .wire import bearer, deliver
+from .wire import bearer, deliver, digester
 
 _LINES = re.compile(r"\bdeming\.(begin|wrap|otlp|signal|identify|flush|context|run|handler|lambda)\s*\(|cortad\.com/api/v1/(traces|turns)\b|([\"']cortad/register[\"']|import\s+cortad\.auto)")
 _SELFTEST_S = 60
@@ -36,7 +36,9 @@ def verify(root):
         raise Stop("captureFailed", failed=failed)
     t = round(time.time() * 1000)
     capture = [{"dir": x["dir"], "libraries": [l["name"] for l in x["libraries"]], "delivered": x["delivered"]} for x in tests]
-    turn = {"id": str(uuid.uuid4()), "conversation": "cortad-verify", "user": "cortad-verify", "start": t, "end": t,
+    # Verify runs before the app has its API key, so the sample's ids are keyed with the setup session.
+    digest = digester(session["session"])
+    turn = {"id": str(uuid.uuid4()), "conversation": digest("conversation", "cortad-verify"), "user": digest("user", "cortad-verify"), "start": t, "end": t,
             "input": "Sample turn from cortad verify.", "output": "Received.", "calls": [], "tool_calls": []}
     if capture:
         turn["properties"] = {"capture": capture}

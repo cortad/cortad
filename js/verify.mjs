@@ -8,7 +8,7 @@ import { nearest, venvPython } from "./python.mjs";
 import { allowed, extOf, listFiles, readText } from "./files.mjs";
 import { CLIENTS, EVALS, TESTS, TOOLING, family } from "./rules.mjs";
 import { VERSION } from "./version.mjs";
-import { bearer, deliver } from "./wire.mjs";
+import { bearer, deliver, digester } from "./wire.mjs";
 
 // verify: the Deming lines in this project; where the register line is in, a self-test of capture
 // with the project's own client libraries; else the model clients still created without deming.wrap;
@@ -42,7 +42,9 @@ export async function verify(root) {
   const goUnjoined = goModules.flatMap((dir) => goDetached(dir).map(inRoot(dir)));
   const t = Date.now();
   const capture = tests.map((x) => ({ dir: x.dir, libraries: x.libraries.map((l) => l.name), delivered: x.delivered }));
-  const turn = { id: crypto.randomUUID(), conversation: "cortad-verify", user: "cortad-verify", start: t, end: t, input: "Sample turn from cortad verify.", output: "Received.", properties: capture.length ? { capture } : undefined, calls: [], tool_calls: [] };
+  // Verify runs before the app has its API key, so the sample's ids are keyed with the setup session.
+  const digest = digester(session.session);
+  const turn = { id: crypto.randomUUID(), conversation: await digest("conversation", "cortad-verify"), user: await digest("user", "cortad-verify"), start: t, end: t, input: "Sample turn from cortad verify.", output: "Received.", properties: capture.length ? { capture } : undefined, calls: [], tool_calls: [] };
   let res;
   try {
     res = await deliver(`${session.api}/v1/setup/verify`, bearer(session.session), { sdk: `cortad-js/${VERSION}`, lines, turns: [turn] });

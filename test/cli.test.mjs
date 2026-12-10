@@ -93,6 +93,10 @@ test("verify: no Deming lines yet, then the lines found and a sample turn delive
   assert.equal(sample.auth, "Bearer ss_test");
   assert.equal(sample.gzip, true);
   assert.equal(sample.body.turns.length, 1);
+  const [turn] = sample.body.turns;
+  assert.match(turn.user, /^[0-9a-f]{64}$/, "the sample's person goes as a digest, as any turn's does");
+  assert.match(turn.conversation, /^[0-9a-f]{64}$/, "and its conversation");
+  assert.notEqual(turn.user, turn.conversation);
 });
 
 test("replay: the page tag for this account, asked for the app's address when one is given", async () => {
