@@ -133,6 +133,10 @@ type turn struct {
 	answering                                          atomic.Bool
 	delivered, body                                    buffer
 	deliveredType                                      string
+	// encoded is the turn as it crosses the wire, made once by the sender: encoding takes the turn's
+	// bytes, so a retried or carried-over turn sends what it encoded the first time.
+	encoded []byte
+	sealed  bool
 }
 
 func newTurn() *turn { return &turn{start: time.Now()} }

@@ -181,8 +181,14 @@ func (w *wire) post(batch []*turn) string {
 	raws := make([]json.RawMessage, 0, len(batch))
 	size := 0
 	for i, t := range batch {
-		b, err := json.Marshal(encodeTurn(t))
-		if err != nil {
+		if !t.sealed {
+			t.sealed = true
+			if out := encodeTurn(t); len(out.Calls) > 0 {
+				t.encoded, _ = json.Marshal(out)
+			}
+		}
+		b := t.encoded
+		if b == nil {
 			continue
 		}
 		if size+len(b) > batchBytes && len(raws) > 0 {
@@ -194,6 +200,9 @@ func (w *wire) post(batch []*turn) string {
 		}
 		size += len(b)
 		raws = append(raws, b)
+	}
+	if len(raws) == 0 {
+		return "sent"
 	}
 	w.mu.Lock()
 	dropped := w.dropped
