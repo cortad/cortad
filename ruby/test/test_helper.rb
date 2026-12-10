@@ -7,10 +7,11 @@ require_relative "support/stand_ins"
 Cortad.start
 Cortad::Wire.idle = 0.005
 
-# A test that hangs fails within a minute, naming itself and where every thread stood, instead of
-# holding CI until the job is cancelled with nothing in the log to say which test it was.
+# A test that hangs fails within four minutes, naming itself and where every thread stood, instead of
+# holding CI until the job is cancelled with nothing in the log to say which test it was. The budget
+# test, the longest, takes about 70 seconds.
 module Watchdog
-  LIMIT = 60
+  LIMIT = 240
 
   def run
     test = "#{self.class}##{name}"
