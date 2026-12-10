@@ -158,14 +158,27 @@ class WireTest < CortadTest
       finished_turn
       exit!(wire.flush(5) ? 0 : 1)
     end
-    _, status = Process.wait2(pid)
-    assert_predicate status, :success?
+    status = wait_or_kill(pid, 15)
+    assert status&.success?, "the forked child did not finish in 15 seconds"
     assert_equal 1, @sink.snapshot.size, "the child sent only what it made itself"
     Cortad::Wire.idle = 0.005
     assert wire.flush(5)
     assert_equal 2, turns(2).map { _1["id"] }.uniq.size
   ensure
     Cortad::Wire.idle = 0.005
+  end
+
+  def wait_or_kill(pid, seconds)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+    while Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+      _, status = Process.wait2(pid, Process::WNOHANG)
+      return status if status
+
+      sleep 0.05
+    end
+    Process.kill(:KILL, pid)
+    Process.wait(pid)
+    nil
   end
 
   def test_a_sink_on_an_ipv6_loopback_address_is_reached
