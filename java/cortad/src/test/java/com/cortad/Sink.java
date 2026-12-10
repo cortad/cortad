@@ -40,8 +40,20 @@ public final class Sink implements AutoCloseable {
         Wire.idleMillis = 5;
         Wire.backoffMillis = 1000;
         Wire.reader = Encoder::raw;
-        Config.environment = Map.of("CORTAD_API_KEY", KEY, "CORTAD_URL", sink.url())::get;
+        // The header these apps' own gateway sets to the person it signed in, named to Cortad.
+        Config.environment = Map.of("CORTAD_API_KEY", KEY, "CORTAD_URL", sink.url(), "CORTAD_USER_HEADER", "X-User-Id")::get;
         return sink;
+    }
+
+    /** What the app's id for a person or a conversation leaves as: an HMAC keyed with the API key. */
+    public static String digest(String kind, String id) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(KEY.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(("cortad:" + kind + ":" + id).getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private Sink() throws IOException {

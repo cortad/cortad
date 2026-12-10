@@ -32,12 +32,12 @@ class HostileInputTest {
         sink.close();
     }
 
-    private static Incoming with(String authorization, String cookie) {
-        return new Incoming(null, authorization, cookie, null, null, "/chat");
+    private static Incoming with(String cookie) {
+        return new Incoming(null, null, cookie, null, null, "/chat");
     }
 
     private static Infer.Reading read(String body) {
-        return Infer.read(with(null, null), body.getBytes(StandardCharsets.UTF_8));
+        return Infer.read(with(null), body.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String token(String claims) {
@@ -57,26 +57,22 @@ class HostileInputTest {
     }
 
     @Test
-    void aTokenOrASessionWhoseSubjectIsSuchANumberNamesNobody() {
-        for (String exponent : EXPONENTS) {
-            String jwt = token("{\"sub\":" + exponent + "}");
-            assertEquals("", Infer.read(with("Bearer " + jwt, null), null).person().id(), exponent);
-            assertEquals("session", Infer.read(with(null, "session=" + jwt), null).person().source(), exponent);
-        }
+    void aSessionOrABodyThatNamesSomeoneNamesNobody() {
+        assertEquals("", Infer.read(with("session=" + token("{\"sub\":\"u-7\"}") + "; connect.sid=s%3Aabcdefgh"), null).person().id());
+        assertEquals("", read("{\"userId\":\"u-8\",\"user\":\"ana\"}").person().id());
     }
 
     @Test
     void ordinaryNumbersAreStillIds() {
-        assertEquals("1000", read("{\"userId\":1e3}").person().id());
-        assertEquals("42", read("{\"user_id\":42}").person().id());
-        assertEquals("12345678901234567890", read("{\"userId\":12345678901234567890}").person().id());
-        assertEquals("0.5", read("{\"userId\":0.50}").person().id());
-        assertEquals("7", Infer.read(with("Bearer " + token("{\"sub\":7}"), null), null).person().id());
+        assertEquals("1000", read("{\"chatId\":1e3}").conversation().id());
+        assertEquals("42", read("{\"chat_id\":42}").conversation().id());
+        assertEquals("12345678901234567890", read("{\"chatId\":12345678901234567890}").conversation().id());
+        assertEquals("0.5", read("{\"chatId\":0.50}").conversation().id());
     }
 
     @Test
     void aRequestThatCarriesOneIsServedAndTheNextOneIsStillWatched() throws Exception {
-        Incoming hostile = new Incoming(null, "Bearer " + token("{\"sub\":1e999999999}"), null, null, null, "/chat");
+        Incoming hostile = with("session=" + token("{\"sub\":1e999999999}"));
         for (int i = 0; i < 2; i++) {
             Requests.serving(hostile, 200, turn -> {
                 assertNotNull(turn);

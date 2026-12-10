@@ -60,7 +60,7 @@ class WebFilterTest {
         Doc turn = sink.wait(1).get(0);
         assertEquals("app", turn.text("user_source"));
         assertEquals("pro", turn.at("properties").text("plan"));
-        assertEquals("conv-12345", turn.text("conversation"));
+        assertEquals(Sink.digest("conversation", "conv-12345"), turn.text("conversation"));
         assertEquals(1, turn.at("calls").items().size());
         assertTrue(turn.at("calls").at(0).text("got").contains("Your claim is open."));
         assertEquals("Your claim is open.", turn.at("delivered").text("text"));

@@ -86,9 +86,7 @@ public final class CortadWebFilter implements WebFilter, Ordered {
     private static Incoming incoming(ServerHttpRequest request) {
         HttpHeaders headers = request.getHeaders();
         URI uri = request.getURI();
-        return new Incoming(headers.getFirst("X-User-Id"), headers.getFirst(HttpHeaders.AUTHORIZATION),
-                headers.getFirst(HttpHeaders.COOKIE), headers.getFirst("X-Cortad-Visit"),
-                uri.getRawQuery(), uri.getRawPath());
+        return Incoming.of(null, headers::getFirst, headers.getFirst(HttpHeaders.COOKIE), uri.getRawQuery(), uri.getRawPath());
     }
 
     private static final class Request extends ServerHttpRequestDecorator {

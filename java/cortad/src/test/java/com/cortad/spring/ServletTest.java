@@ -86,7 +86,7 @@ class ServletTest {
 
         Doc turn = sink.wait(1).get(0);
         assertEquals("header", turn.text("user_source"));
-        assertEquals("conv-12345", turn.text("conversation"));
+        assertEquals(Sink.digest("conversation", "conv-12345"), turn.text("conversation"));
         assertEquals("0f0e0d0c-aaaa", turn.text("visit"));
         assertEquals(200, turn.number("status"));
         assertEquals("Your claim is open.", turn.at("delivered").text("text"));
@@ -128,7 +128,8 @@ class ServletTest {
 
     @Test
     void aRequestThatGoesAsynchronousIsSettledWhenItCompletes() throws Exception {
-        MockHttpServletRequest request = json("{\"userId\":\"member-9\"}");
+        MockHttpServletRequest request = json("{\"chatId\":\"chat-async-1\"}");
+        request.addHeader("X-User-Id", "member-9");
         request.setAsyncSupported(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(request, response, chain((req, res) -> {
@@ -140,7 +141,8 @@ class ServletTest {
         assertEquals(0, sink.turns().size());
         res(request).complete();
         Doc turn = sink.wait(1).get(0);
-        assertEquals("body", turn.text("user_source"));
+        assertEquals(Sink.digest("user", "member-9"), turn.text("user"));
+        assertEquals("header", turn.text("user_source"));
         assertEquals(1, turn.at("calls").items().size());
     }
 

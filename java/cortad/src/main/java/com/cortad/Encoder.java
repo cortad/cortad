@@ -15,7 +15,7 @@ final class Encoder {
     private Encoder() {}
 
     /** The turn as one raw turn of the wire, JSON; empty for a turn none of whose calls was a model call. */
-    static String raw(Turn turn, String release) {
+    static String raw(Turn turn, String release, String key) {
         Turn.Sealed t = turn.seal();
         List<Call.Sealed> calls = new ArrayList<>();
         List<Step> steps = new ArrayList<>(t.steps());
@@ -31,11 +31,13 @@ final class Encoder {
         }
         StringBuilder out = new StringBuilder(1024).append("{\"id\":");
         Json.quote(out, t.id());
-        text(out, "conversation", t.conversation());
-        text(out, "conversation_source", t.conversation().isEmpty() ? "" : t.conversationSource());
+        if (!t.conversation().isEmpty()) {
+            text(out, "conversation", Signing.digest(key, "conversation", t.conversation()));
+            text(out, "conversation_source", t.conversationSource());
+        }
         Map<String, Object> traits = null;
         if (!t.user().isEmpty()) {
-            text(out, "user", digest(t.user()));
+            text(out, "user", Signing.digest(key, "user", t.user()));
             text(out, "user_source", t.userSource());
             traits = Traits.of(t.user());
         }
@@ -126,10 +128,6 @@ final class Encoder {
             out.append(",\"status\":").append(p.status());
         }
         out.append('}');
-    }
-
-    private static String digest(String user) {
-        return HexFormat.of().formatHex(Signing.sha256(("cortad:user:" + user).getBytes(StandardCharsets.UTF_8)));
     }
 
     private static void text(StringBuilder out, String name, String value) {

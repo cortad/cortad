@@ -77,9 +77,8 @@ public final class CortadFilter implements Filter, Ordered {
 
     private static Incoming incoming(HttpServletRequest request) {
         String cookies = String.join("; ", Collections.list(request.getHeaders("Cookie")));
-        return new Incoming(request.getHeader("X-User-Id"), request.getHeader("Authorization"),
-                cookies.isEmpty() ? null : cookies, request.getHeader("X-Cortad-Visit"),
-                request.getQueryString(), request.getRequestURI());
+        return Incoming.of(null, request::getHeader,
+                cookies.isEmpty() ? null : cookies, request.getQueryString(), request.getRequestURI());
     }
 
     /** Settles the turn when a request that went asynchronous completes. */
