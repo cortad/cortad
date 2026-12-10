@@ -46,9 +46,11 @@ class HeldTest < CortadTest
       chat
       [200, { "content-type" => "text/plain" }, ["Your claim is open."]]
     end
-    _, _, body = Cortad::Middleware.new(app).call(Rack::MockRequest.env_for("/"))
-    body.each { _1 }
-    body = nil
+    # Served on a thread of its own, so nothing of the request is left on this stack for the collector to see.
+    Thread.new do
+      _, _, body = Cortad::Middleware.new(app).call(Rack::MockRequest.env_for("/"))
+      body.each { _1 }
+    end.join
     assert collected?, "#{Cortad::Held.bytes} bytes still held while the thread lives"
 
     go << true
