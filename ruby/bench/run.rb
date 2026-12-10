@@ -12,20 +12,11 @@ ITERATIONS = 20_000
 # A whole request that calls a model costs a hundred times the other paths, so it needs fewer runs to settle.
 TURN_ITERATIONS = 5_000
 
-sink = nil
-# A side that hangs says where every thread stood and ends, so the budget test fails with the answer
-# instead of waiting on it. Each side takes about ten seconds.
-Thread.new do
-  sleep 120
-  STDERR.puts "bench #{MODE} still running after 120s; every thread:"
-  Thread.list.each { |thread| STDERR.puts "#{thread.inspect}\n  #{Array(thread.backtrace).join("\n  ")}" }
-  Process.kill("KILL", sink.pid) if sink
-  exit!(1)
-end
-
 if MODE == "with"
   $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
-  sink = IO.popen([RbConfig.ruby, File.expand_path("sink.rb", __dir__)])
+  # The sink must not hold this side's output open, or bench.rb waits on a side that already died.
+  sink = IO.popen([RbConfig.ruby, File.expand_path("sink.rb", __dir__)], err: File::NULL)
+  at_exit { Process.kill("KILL", sink.pid) }
   ENV["CORTAD_API_KEY"] = "ct_ing_TESTKEY1abcdefghijklmnopqrstuvwx"
   ENV["CORTAD_URL"] = "http://127.0.0.1:#{sink.gets.to_i}"
   require "cortad/auto"
@@ -97,4 +88,3 @@ results["turn"] = measure(TURN_ITERATIONS) do
 end
 
 puts JSON.generate(results)
-Process.kill("KILL", sink.pid) if sink
