@@ -25,6 +25,8 @@ WORDS = json.loads(_words_path.read_text(encoding="utf-8"))
 # The next command at this same version: a bare `uvx cortad` can run an older copy uvx kept.
 RUN = f"uvx cortad@{VERSION}"
 _CODE = re.compile(r"[A-Z2-9]{8}")
+# The WHATWG URL standard's forbidden domain code points.
+_FORBIDDEN_HOST = re.compile(r"[\x00-\x20#%/:<>?@\[\\\]^|\x7f]")
 
 
 def say(template, **vars):
@@ -222,13 +224,14 @@ def run_replay(root, site):
 
 
 def site_of(given):
-    """The app's address as the person wrote it, with https:// when they left it out."""
+    """The app's address as the person wrote it, with https:// when they left it out. A host the WHATWG URL
+    parser would refuse, as Node's CLI does, is refused here too."""
     url = urlsplit(given if re.match(r"[a-z][a-z0-9+.-]*://", given, re.I) else f"https://{given}")
     try:
-        host, port = url.hostname or "", url.port
-    except ValueError:
+        host, port = (url.hostname or "").encode("idna").decode("ascii"), url.port
+    except (ValueError, UnicodeError):
         raise Stop("replaySite") from None
-    if url.scheme not in ("http", "https") or "." not in host:
+    if url.scheme not in ("http", "https") or "." not in host or _FORBIDDEN_HOST.search(host):
         raise Stop("replaySite")
     return f"{url.scheme}://{host}{f':{port}' if port else ''}"
 
