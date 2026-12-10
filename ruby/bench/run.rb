@@ -6,6 +6,8 @@ require "rbconfig"
 require "rack"
 require_relative "canned"
 
+require_relative "traced"
+
 MODE = ARGV.fetch(0)
 ROUNDS = 7
 ITERATIONS = 20_000
