@@ -6,6 +6,7 @@ the event's first object, and what the app emits back to that client as what the
 import json
 from ..infer import person_of
 from ..state import context, on
+from .server import merged
 from .socket_turns import Turns
 
 
@@ -96,7 +97,7 @@ def _turn(server, eio_sid, namespace, data):
     turns = state["turns"].get(sid)
     if turns is None:
         header = wire.user_header
-        given = (server.environ.get(eio_sid) or {}).get("HTTP_" + header.upper().replace("-", "_")) if header else None
+        given = merged(header, (server.environ.get(eio_sid) or {}).get("HTTP_" + header.upper().replace("-", "_"))) if header else None
         turns = state["turns"][sid] = Turns(lambda: person_of({header: given}, header))
     found = next((a for a in (data[1:] if isinstance(data, list) else []) if isinstance(a, dict)), None)
     return turns.begin(json.dumps(found) if found is not None else None)

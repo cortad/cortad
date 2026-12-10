@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import Koa from "koa";
 import bodyParser from "koa-bodyparser";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { after, before, test } from "node:test";
 import { KEY, fake, idDigest } from "./fake.mjs";
 
@@ -109,6 +109,24 @@ test("the header the app names in CORTAD_USER_HEADER names the person; a user it
     turns.push(server.batches.flatMap((b) => b.body.turns ?? []).find((x) => !seen.has(x.id)));
   }
   assert.deepEqual(turns.map((t) => [t.user, t.user_source]), [[digest("u_gateway"), "header"], [digest("u_verified"), "request"]]);
+});
+
+test("the header the app names in CORTAD_USER_HEADER sent twice names no one", async () => {
+  const s = createServer((req, res) => { req.resume(); req.on("end", async () => { await ask(); res.end("ok"); }); });
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  servers.push(s);
+  const seen = new Set(server.batches.flatMap((b) => (b.body.turns ?? []).map((t) => t.id)));
+  // An array goes out as one header line per value, as a gateway that appends sends it.
+  await new Promise((resolve, reject) => {
+    const headers = { "x-forwarded-user": ["client-user", "gateway-user"] };
+    request({ host: "127.0.0.1", port: s.address().port, path: "/conversations/conv-twice-1", method: "POST", headers }, (res) => res.resume().on("end", resolve)).on("error", reject).end("{}");
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  await deming.flush();
+  const t = server.batches.flatMap((b) => b.body.turns ?? []).find((x) => !seen.has(x.id));
+  assert.equal(t.conversation, idDigest("conversation", "conv-twice-1"));
+  assert.equal(t.user, undefined);
+  assert.equal(t.user_source, undefined);
 });
 
 test("node:http server-sent events, headers given to writeHead before the model is called", async () => {

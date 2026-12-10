@@ -24,8 +24,17 @@ export function personOf(req) {
   const fromUser = u && typeof u === "object" ? firstId(u.id, u._id?.toString?.(), u.userId, u.user_id, u.sub, u.uid) : u;
   if (id(fromUser)) return { value: String(fromUser), source: "request" };
   const header = on()?.userHeader;
-  const given = header ? req.headers?.[header] : undefined;
+  const given = header ? once(req, header) : undefined;
   return id(given) ? { value: given, source: "header" } : null;
+}
+
+// A header's value where it arrived once. Node joins a repeated header in req.headers, and a gateway
+// that appends leaves the client's copy in the join, so one sent more than once names no one. A request
+// that keeps no copies apart (a fetch Request, a Lambda event) is read as it is.
+function once(req, name) {
+  const each = req.headersDistinct?.[name];
+  if (!each) return req.headers?.[name];
+  return each.length === 1 ? each[0] : undefined;
 }
 
 // Who opened a socket: the user the server's own middleware verified and left on it (Socket.IO's

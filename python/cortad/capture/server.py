@@ -120,10 +120,24 @@ def _visit_of(headers):
 
 
 def wanted(pairs):
-    """The headers a turn reads, a repeated one joined as Node joins it."""
+    """The headers a turn reads, from each (lowercase name, value) the request carried, a repeated one
+    joined. The person's header sent more than once names no one: a gateway that appends leaves the
+    client's copy ahead of its own."""
     out = {}
     names = header_names()
+    person = getattr(on(), "user_header", None)
     for name, value in pairs:
-        if name in names:
-            out[name] = f"{out[name]}{'; ' if name == 'cookie' else ', '}{value}" if name in out else value
+        if name in out:
+            out[name] = None if name == person else f"{out[name]}{'; ' if name == 'cookie' else ', '}{value}"
+        elif name in names:
+            out[name] = value
     return out
+
+
+def merged(name, value):
+    """A header as a WSGI server left it in environ, where it joins a repeated one with commas. The
+    person's header with a comma in it may hold a client's copy beside the gateway's, so it names no
+    one."""
+    if value is None or "," not in value or name != getattr(on(), "user_header", None):
+        return value
+    return None

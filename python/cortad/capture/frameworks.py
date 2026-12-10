@@ -7,7 +7,7 @@ read where the framework keeps it, once the app's own code has loaded it."""
 from ..scope import Scope
 from ..state import context
 from .asgi import asgi_method
-from .server import header_names, opened
+from .server import opened, wanted
 from .wsgi import wsgi_method
 
 
@@ -107,8 +107,10 @@ async def _watched(watch, run, done, guard):
     return out
 
 
-def _headers(get):
-    return {name: value for name, value in ((name, get(name)) for name in header_names()) if value is not None}
+def _headers(pairs):
+    """Every header line as the framework keeps it: its get() gives the first copy of a repeated one,
+    or joins them."""
+    return wanted((name.lower(), value) for name, value in pairs)
 
 
 def sanic(module, guard):
@@ -117,7 +119,7 @@ def sanic(module, guard):
     protocol calls it."""
 
     def asked(request):
-        return request.path, request.query_string, _headers(request.headers.get), request.match_info
+        return request.path, request.query_string, _headers(request.headers.items()), request.match_info
 
     def done(watch, request):
         response = getattr(getattr(request, "stream", None), "response", None)
@@ -170,7 +172,7 @@ def tornado(module, guard):
 
     def asked(handler):
         request = handler.request
-        return request.path, request.query, _headers(request.headers.get), getattr(handler, "path_kwargs", None)
+        return request.path, request.query, _headers(request.headers.get_all()), getattr(handler, "path_kwargs", None)
 
     def done(watch, handler):
         watch.started(handler.get_status(), handler._headers.get("Content-Type"))
@@ -206,7 +208,7 @@ def aiohttp_web(module, guard):
     StreamResponse.write, a whole answer's body is on the response it returns."""
 
     def asked(request):
-        return request.path, request.query_string, _headers(request.headers.get), dict(request.match_info)
+        return request.path, request.query_string, _headers(request.headers.items()), dict(request.match_info)
 
     def done(watch, request, response):
         watch.started(response.status, response.content_type)

@@ -153,6 +153,35 @@ class Capture(unittest.TestCase):
             (turn,) = turns_after(run)
             self.assertEqual((turn["conversation"], turn["user"], turn["status"], turn["output"]), (chat_id(conversation), digest(user), 200, "Your claim is open."))
 
+    def test_the_gateways_header_sent_twice_names_no_one(self):
+        """ASGI keeps each copy; a WSGI server joins them with a comma before the app sees them."""
+        from django.core.handlers.asgi import ASGIHandler
+        from django.core.handlers.wsgi import WSGIHandler
+
+        def wsgi():
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-2345678/ask", "HTTP_X_FORWARDED_USER": "client-user,gateway-user"}
+            wsgiref.util.setup_testing_defaults(environ)
+            body = WSGIHandler()(environ, lambda *args: None)
+            b"".join(body)
+            body.close()
+
+        async def asgi():
+            asked = [{"type": "http.request", "body": b""}]
+
+            async def receive():
+                return asked.pop() if asked else await asyncio.Future()
+
+            async def send(message):
+                pass
+
+            headers = [(b"x-forwarded-user", b"client-user"), (b"x-forwarded-user", b"gateway-user")]
+            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-8765432/ask", "raw_path": b"/conversations/conv-8765432/ask", "query_string": b"", "headers": headers}
+            await ASGIHandler()(scope, receive, send)
+
+        for run, conversation in ((wsgi, "conv-2345678"), (lambda: asyncio.run(asgi()), "conv-8765432")):
+            (turn,) = turns_after(run)
+            self.assertEqual((turn["conversation"], turn.get("user"), turn.get("user_source")), (chat_id(conversation), None, None))
+
     def test_the_user_a_frameworks_own_auth_verified_names_the_person(self):
         from django.core.handlers.asgi import ASGIHandler
         from django.core.handlers.wsgi import WSGIHandler
