@@ -62,11 +62,10 @@ export function shape(turn) {
 // A turn Cortad opened itself: the call that answered the person, what they said and received, and
 // for a conversation the app did not name, the words that let Cortad join it to the turns around it.
 function inferred(out, turn, said, texts) {
-  // Ids the request's JSON body carried, where nothing earlier named them.
-  if (turn.body && (!turn.conversation || !turn.user)) {
+  // The conversation the request's JSON body carried, where nothing earlier named it.
+  if (turn.body && !turn.conversation) {
     const found = fromBody(turn.body);
-    if (!turn.conversation && found.conversation) Object.assign(turn, { conversation: found.conversation, conversation_source: "request" });
-    if (!turn.user && found.user) Object.assign(turn, { user: found.user, user_source: "body" });
+    if (found.conversation) Object.assign(turn, { conversation: found.conversation, conversation_source: "request" });
     out.conversation = turn.conversation;
   }
   const delivered = turn.delivered ? deliveredText(turn.delivered.type, joined(turn.delivered.parts)) : "";

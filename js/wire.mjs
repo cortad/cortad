@@ -17,11 +17,12 @@ export const KEY_PREFIX = "ct_ing_";
 const KEY_ID_LENGTH = KEY_PREFIX.length + 8;
 
 export class Wire {
-  constructor({ endpoint, key, sdk, release }) {
+  constructor({ endpoint, key, sdk, release, userHeader }) {
     this.endpoint = endpoint;
     this.key = key;
     this.sdk = sdk;
     this.release = release;
+    this.userHeader = userHeader;
     this.turns = [];
     this.signals = [];
     this.dropped = 0;

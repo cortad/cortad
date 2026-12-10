@@ -66,7 +66,7 @@ export function socketIo(Socket) {
     try {
       const args = Array.isArray(packet?.data) ? packet.data.slice(1) : [];
       const hand = this.handshake ?? {};
-      if (on()) scope = turn(this, "disconnect", () => bodyOf(args), () => socketPersonOf({ headers: hand.headers ?? {}, url: hand.url }, hand.auth));
+      if (on()) scope = turn(this, "disconnect", () => bodyOf(args), () => socketPersonOf(this.request ?? { headers: hand.headers ?? {} }, this.data?.user));
     } catch {}
     return scope ? context.run(scope, () => onevent.apply(this, arguments)) : onevent.apply(this, arguments);
   };

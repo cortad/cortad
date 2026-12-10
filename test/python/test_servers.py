@@ -86,14 +86,14 @@ class Servers(unittest.TestCase):
         conversation = f"conv-{name}-01"
         url = f"{base}/chat/{conversation}"
         if own_process:
-            post(url, {**ASKED, "userId": f"u_{name}"})
+            post(url, ASKED, {"x-forwarded-user": f"u_{name}"})
             until(lambda: any(t.get("conversation") == conversation for t in sent_turns()), 10)
             turns = [t for t in sent_turns() if t.get("conversation") == conversation]
         else:
-            turns = [t for t in turns_after(lambda: post(url, {**ASKED, "userId": f"u_{name}"})) if t.get("conversation") == conversation]
+            turns = [t for t in turns_after(lambda: post(url, ASKED, {"x-forwarded-user": f"u_{name}"})) if t.get("conversation") == conversation]
         self.assertEqual(len(turns), 1, f"{name}: one turn for the request")
         turn = turns[0]
-        self.assertEqual((turn["user"], turn["user_source"]), (digest(f"u_{name}"), "body"), f"{name}: the person, from the body the app read")
+        self.assertEqual((turn["user"], turn["user_source"]), (digest(f"u_{name}"), "header"), f"{name}: the person, from the gateway's header")
         self.assertEqual((turn["input"], turn["output"], turn["status"], len(turn["calls"])), ("Is my claim open?", ANSWER, 200, 1), name)
         self.assertEqual((turn["delivered"]["type"][:16], turn["delivered"]["text"]), ("application/json", ANSWER), f"{name}: what the person received")
         return turn
@@ -212,11 +212,11 @@ class Servers(unittest.TestCase):
 
         for name, app in (("quart", quart), ("litestar", Litestar([litestar_chat]))):
             conversation = f"conv-{name}-01"
-            turns = turns_after(lambda: asyncio.run(_call(app, f"/chat/{conversation}", {**ASKED, "userId": f"u_{name}"})))
+            turns = turns_after(lambda: asyncio.run(_call(app, f"/chat/{conversation}", ASKED, f"u_{name}")))
             self.assertEqual([(t["conversation"], t["user"], t["output"]) for t in turns], [(conversation, digest(f"u_{name}"), ANSWER)], name)
 
 
-async def _call(app, path, body):
+async def _call(app, path, body, user):
     """One request straight into an ASGI app, as a server it has no hook for would make it."""
     raw = json.dumps(body).encode()
     asked = [{"type": "http.request", "body": raw, "more_body": False}]
@@ -234,7 +234,7 @@ async def _call(app, path, body):
         if message["type"] == "http.response.body" and not message.get("more_body"):
             done.set()
 
-    headers = [(b"host", b"testserver"), (b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]
+    headers = [(b"host", b"testserver"), (b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode()), (b"x-forwarded-user", user.encode())]
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "", "headers": headers, "client": ("127.0.0.1", 1), "server": ("testserver", 80)}
     await app(scope, receive, send)
     return sent

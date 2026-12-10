@@ -37,7 +37,16 @@ export function on() {
     console.warn("cortad: CORTAD_URL is not Cortad, so Deming is off.");
     return (wire = null);
   }
-  return (wire = new Wire({ endpoint: `${api}/v1/turns`, key: env.CORTAD_API_KEY, sdk: `cortad-js/${VERSION}`, release: RELEASE.map((k) => env[k]).find(Boolean) }));
+  return (wire = new Wire({ endpoint: `${api}/v1/turns`, key: env.CORTAD_API_KEY, sdk: `cortad-js/${VERSION}`, release: RELEASE.map((k) => env[k]).find(Boolean), userHeader: userHeader(env.CORTAD_USER_HEADER) }));
+}
+
+// The header the app's own gateway sets to the person it signed in, where the app names one in
+// CORTAD_USER_HEADER. A client can send any header, so none is read unless the app says so.
+function userHeader(name = "") {
+  name = name.trim().toLowerCase();
+  if (!name || /^[a-z0-9-]{1,64}$/.test(name)) return name || undefined;
+  console.warn("cortad: CORTAD_USER_HEADER is not a header name, so no person is read from requests.");
+  return undefined;
 }
 
 // Set once the register line has run: the network layer then sees every model call, and wrap only

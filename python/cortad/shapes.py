@@ -86,13 +86,11 @@ def _inferred(out, turn, said, texts):
     """A turn Cortad opened itself: the call that answered the person, what they said and received, and
     for a conversation the app did not name, the words that let Cortad join it to the turns around it."""
     body = getattr(turn, "body", None)
-    if body and not (turn.conversation and turn.user):
-        # Ids the request's JSON body carried, where nothing earlier named them.
+    if body and not turn.conversation:
+        # The conversation the request's JSON body carried, where nothing earlier named it.
         found = infer.from_body(body)
-        if not turn.conversation and found.get("conversation"):
+        if found.get("conversation"):
             turn.conversation, turn.conversation_source = found["conversation"], "request"
-        if not turn.user and found.get("user"):
-            turn.user, turn.user_source = found["user"], "body"
         out["conversation"] = turn.conversation
     given = getattr(turn, "delivered", None)
     delivered = infer.delivered_text(given["type"], _joined(given["parts"])) if given else ""

@@ -64,8 +64,8 @@ class Stdlib(unittest.TestCase):
         self.assertEqual([(c["model"], ANSWER in json.dumps(c["output"]), c["usage"]["output"]) for c in turn["calls"]], [("gpt-test", True, 5)] * 3)
 
     def test_a_wsgiref_request_is_a_turn_with_the_ids_in_its_body(self):
-        (turn,) = turns_after(lambda: post(f"{BASE}/chat", {"chatId": "chat-stdlib-1", "userId": "u_stdlib"}))
-        self.assertEqual((turn["conversation"], turn["user"], turn["user_source"]), ("chat-stdlib-1", digest("u_stdlib"), "body"))
+        (turn,) = turns_after(lambda: post(f"{BASE}/chat", {"chatId": "chat-stdlib-1", "userId": "u_body"}, {"x-forwarded-user": "u_stdlib"}))
+        self.assertEqual((turn["conversation"], turn["user"], turn["user_source"]), ("chat-stdlib-1", digest("u_stdlib"), "header"))
         self.assertEqual((turn["output"], turn["status"], turn["delivered"]["text"]), (ANSWER, 200, ANSWER))
 
     def test_a_request_whose_only_call_on_a_models_path_is_not_a_model_call_sends_nothing(self):

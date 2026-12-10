@@ -77,8 +77,8 @@ def _digests(texts):
 
 
 class Wire:
-    def __init__(self, endpoint, key, sdk, release):
-        self.endpoint, self.key, self.sdk, self.release = endpoint, key, sdk, release
+    def __init__(self, endpoint, key, sdk, release, user_header=None):
+        self.endpoint, self.key, self.sdk, self.release, self.user_header = endpoint, key, sdk, release, user_header
         self.sign = signer(key)
         self.queues = {k: deque() for k in _KINDS}
         self.dropped = 0

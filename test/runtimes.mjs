@@ -1,7 +1,8 @@
 // Bun and Deno, run as `bun test/runtimes.mjs` and `deno run -A test/runtimes.mjs`: a turn per request
 // through node:http and through the runtime's own server (Bun.serve's fetch and routes, Deno.serve's
-// forms), with the conversation and person from the request and what the person received; and a
-// model called over node:http2. Exits 1 on the first wrong figure.
+// forms), with the conversation from the request, the person from the header the app names in
+// CORTAD_USER_HEADER, and what the person received; and a model called over node:http2. Exits 1 on the
+// first wrong figure.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import http from "node:http";
@@ -11,10 +12,10 @@ import { KEY, fake } from "./fake.mjs";
 const api = await fake();
 process.env.CORTAD_API_KEY = KEY;
 process.env.CORTAD_URL = api.origin;
+process.env.CORTAD_USER_HEADER = "X-User-Id";
 await import("../js/register.mjs");
 const { deming } = await import("../js/deming.mjs");
 const digest = (id) => createHash("sha256").update(`cortad:user:${id}`).digest("hex");
-const jwt = (sub) => `Bearer ${btoa(JSON.stringify({ alg: "none" }))}.${btoa(JSON.stringify({ sub })).replace(/=+$/, "")}.sig`;
 const ask = (who) => fetch(`${api.origin}/openai/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "gpt-test", messages: [{ role: "user", content: `question from ${who}` }] }) }).then((r) => r.json());
 const answer = async (who) => { const r = await ask(who); return new Response(JSON.stringify({ answer: r.choices[0].message.content }), { headers: { "content-type": "application/json" } }); };
 const servers = [];
@@ -59,7 +60,7 @@ session.close();
 
 for (const [who, port, path, conversation] of cases) {
   const body = path === "/api/chat" ? { id: conversation, messages: [{ role: "user", content: "hi" }] } : { text: "hi" };
-  await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: jwt(`u_${who}`) }, body: JSON.stringify(body) }).then((r) => r.text());
+  await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", headers: { "content-type": "application/json", "x-user-id": `u_${who}` }, body: JSON.stringify(body) }).then((r) => r.text());
 }
 await new Promise((r) => setTimeout(r, 150));
 await deming.flush();

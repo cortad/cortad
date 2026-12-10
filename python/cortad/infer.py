@@ -1,12 +1,12 @@
 """What a request shows about who is talking and in which conversation, as js/infer.mjs, read when the
-response closes from what the request carried: its path, its query, its headers and cookies, the path
-parameters the app's framework already matched, and, on the flush, the JSON body the framework read.
-And the answer the person received, read back from what the app sent them."""
+response closes from what the request carried: its path, its query, the path parameters the app's
+framework already matched, and, on the flush, the JSON body the framework read. The person is the user
+the app's own auth verified, or the header its own gateway sets where CORTAD_USER_HEADER names it;
+nothing else a client sends names anyone. And the answer the person received, read back from what the
+app sent them."""
 
-import base64
 import math
 import re
-from urllib.parse import unquote
 
 from .capture.body import parse
 
@@ -17,7 +17,6 @@ _NOT_TEXT = re.compile(r"reason|think|tool|status|progress|title|citation|image|
 _TEXT_EVENT = re.compile(r"delta|chunk|text|done|message|end", re.I)
 _TEXT_KEYS = ("delta", "content", "text", "token", "message", "answer", "response", "output", "reply", "chunk")
 _MOST_TEXT = 32 * 1024
-_BEARER = re.compile(r"Bearer\s", re.I)
 _DATA_LINE = re.compile(r"^data:", re.M)
 _BLOCK = re.compile(r"\r?\n\r?\n")
 _LINE = re.compile(r"\r?\n")
@@ -34,68 +33,37 @@ def _text(v):
     return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
 
 
-def person_of(headers):
-    """headers: the request's, by lowercase name."""
-    given = headers.get("x-user-id")
-    if _id(given):
-        return {"value": given, "source": "header"}
-    sub = _token_subject(headers.get("authorization"))
-    return {"value": _text(sub), "source": "token"} if _id(sub) else _session_of(headers.get("cookie"))
+def person_of(headers, user_header=None, user=None):
+    """headers: the request's, by lowercase name; user_header: the one CORTAD_USER_HEADER names; user:
+    the user object the app's own auth left on the request (Django's, Starlette's, Flask-Login's)."""
+    verified = _verified(user)
+    if verified is not None:
+        return {"value": verified, "source": "request"}
+    given = headers.get(user_header) if user_header else None
+    return {"value": given, "source": "header"} if _id(given) else None
 
 
-# A signed-in session the request carries as a cookie: a session token that is a JWT names its user
-# (Clerk's __session, Supabase's); an opaque one (Auth.js, express-session) stands for the person as
-# itself, and like every id leaves the app only as a digest.
-_SESSIONS = re.compile(r"(?:^|;\s*)(__session|__Secure-authjs\.session-token|authjs\.session-token|__Secure-next-auth\.session-token|next-auth\.session-token|sb-access-token|connect\.sid|sessionid|session|sid)=([^;]{8,4096})")
-
-
-def _session_of(cookie):
-    m = _SESSIONS.search(cookie) if isinstance(cookie, str) else None
-    if not m:
+def _verified(user):
+    """The id of a user the app's own auth verified, read from what it already loaded; None for an
+    anonymous one."""
+    try:
+        if getattr(user, "is_authenticated", False) is not True:
+            return None
+        return next((_text(v) for v in (getattr(user, n, None) for n in ("pk", "id", "username", "identity")) if _id(v)), None)
+    except Exception:  # a user class of the app's own may raise from any property
         return None
-    value = unquote(m.group(2))
-    sub = _token_subject(f"Bearer {value}")
-    return {"value": _text(sub), "source": "token"} if _id(sub) else {"value": f"{m.group(1)}:{value}", "source": "session"}
-
-
-_TOKEN_KEYS = ("token", "accessToken", "access_token", "jwt", "authorization")
-
-
-def socket_person_of(headers, query, auth=None):
-    """Who opened a socket, as js/infer.mjs's socketPersonOf: what a Socket.IO client sent when it
-    connected (its auth), else the upgrade request's headers, else a token in its query, where browsers
-    put one. query: the parsed query string, by name."""
-    if isinstance(auth, dict):
-        user = next((auth[k] for k in ("userId", "user_id") if _id(auth.get(k))), None)
-        if user is not None:
-            return {"value": _text(user), "source": "body"}
-        for key in _TOKEN_KEYS:
-            value = auth.get(key)
-            sub = _token_subject(value if _BEARER.match(value) else f"Bearer {value}") if isinstance(value, str) else None
-            if _id(sub):
-                return {"value": _text(sub), "source": "token"}
-    found = person_of(headers)
-    if found is not None:
-        return found
-    for key in _TOKEN_KEYS:
-        for value in query.get(key) or ():
-            sub = _token_subject(value if _BEARER.match(value) else f"Bearer {value}")
-            if _id(sub):
-                return {"value": _text(sub), "source": "token"}
-    return None
 
 
 def from_body(parts):
-    """The ids in a JSON body the app's framework read: a conversation field, the Vercel AI SDK's chat
-    id beside its messages, and a person field."""
+    """The conversation in a JSON body the app's framework read: a conversation field, or the Vercel AI
+    SDK's chat id beside its messages."""
     body = parse(b"".join(p.encode("utf-8") if isinstance(p, str) else p for p in parts).decode("utf-8", "replace")) if parts else None
     if not isinstance(body, dict):
         return {}
     conversation = next((body[k] for k in _CONVERSATION if _id(body.get(k))), None)
     if conversation is None and _id(body.get("id")) and isinstance(body.get("messages"), list):
         conversation = body["id"]
-    user = next((v for v in (body.get("userId"), body.get("user_id"), body.get("user") if isinstance(body.get("user"), str) else None) if _id(v)), None)
-    return {"conversation": None if conversation is None else _text(conversation), "user": None if user is None else _text(user)}
+    return {"conversation": None if conversation is None else _text(conversation)}
 
 
 def conversation_of(params, query, path):
@@ -110,24 +78,6 @@ def conversation_of(params, query, path):
             return {"value": values[0], "source": "request"}
     m = _IN_PATH.search(path)
     return {"value": m.group(1), "source": "request"} if m else None
-
-
-def _token_subject(header):
-    """The subject of a bearer JSON Web Token, read without verifying it: it names a person for grouping
-    only, so it is sent marked as the token's word."""
-    if not isinstance(header, str) or len(header) > 8192 or not _BEARER.match(header):
-        return None
-    parts = header[7:].strip().split(".")
-    if len(parts) != 3:
-        return None
-    payload = parts[1].replace("-", "+").replace("_", "/")
-    try:
-        claims = parse(base64.b64decode(payload + "=" * (-len(payload) % 4), validate=True).decode("latin-1"))
-    except ValueError:
-        return None
-    if not isinstance(claims, dict):
-        return None
-    return next((v for v in (claims.get(k) for k in ("sub", "user_id", "uid", "id")) if _id(v)), None)
 
 
 def delivered_text(kind, raw):

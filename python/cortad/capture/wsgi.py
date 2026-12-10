@@ -5,9 +5,7 @@ request body it reads from wsgi.input."""
 import functools
 
 from ..state import context
-from .server import HEADERS, opened
-
-_WSGI_HEADERS = [(name, "HTTP_" + name.upper().replace("-", "_")) for name in HEADERS]
+from .server import header_names, opened
 
 
 def wsgi_method(original, guard):
@@ -167,5 +165,5 @@ class _InputInto(_Input):
 
 
 def _wsgi_asked(environ):
-    headers = {name: environ[key] for name, key in _WSGI_HEADERS if key in environ}
+    headers = {name: environ[key] for name, key in ((n, "HTTP_" + n.upper().replace("-", "_")) for n in header_names()) if key in environ}
     return environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", ""), environ.get("QUERY_STRING", ""), headers, None

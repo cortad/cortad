@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 
 from ..infer import conversation_of, person_of
 from ..scope import Scope
-from ..state import context
+from ..state import context, on
 
 _MOST_BODY = 256 * 1024
 _MOST_DELIVERED = 128 * 1024
@@ -21,7 +21,14 @@ _JSON = re.compile(r"json", re.I)
 # page's own server, or its cookie (up to the first dot) on another host of the same site.
 _VISIT = re.compile(r"[0-9a-f-]{8,64}")
 _COOKIE = re.compile(r"(?:^|;\s*)cortad_visit=([^;.]+)")
-HEADERS = ("x-user-id", "authorization", "x-cortad-visit", "cookie")
+_VISIT_HEADERS = ("x-cortad-visit", "cookie")
+
+
+def header_names():
+    """The headers a turn reads: the page tag's visit, and the person's where the app names its header
+    in CORTAD_USER_HEADER."""
+    wire = on()
+    return _VISIT_HEADERS + (wire.user_header,) if wire is not None and wire.user_header else _VISIT_HEADERS
 
 
 class Watch:
@@ -92,7 +99,8 @@ class Watch:
         return {
             "status": status, "aborted": not self.finished, "error": error,
             "delivered": {"type": self.type, "parts": self.parts} if self.parts else None,
-            "user": person_of(headers), "conversation": conversation_of(params or self.params, parse_qs(query), path),
+            "user": person_of(headers, getattr(on(), "user_header", None), self.scope.verified() if self.scope.verified else None),
+            "conversation": conversation_of(params or self.params, parse_qs(query), path),
             "visit": _visit_of(headers), "body": self.body or None,
         }
 
@@ -114,7 +122,8 @@ def _visit_of(headers):
 def wanted(pairs):
     """The headers a turn reads, a repeated one joined as Node joins it."""
     out = {}
+    names = header_names()
     for name, value in pairs:
-        if name in HEADERS:
+        if name in names:
             out[name] = f"{out[name]}{'; ' if name == 'cookie' else ', '}{value}" if name in out else value
     return out

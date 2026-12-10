@@ -6,7 +6,7 @@ send it. A request a server already watches is left to it."""
 from ..scope import Scope
 from ..state import context
 from .asgi import asgi_method
-from .server import HEADERS, opened
+from .server import header_names, opened
 from .wsgi import wsgi_method
 
 
@@ -64,7 +64,7 @@ async def _watched(watch, run, done, guard):
 
 
 def _headers(get):
-    return {name: value for name, value in ((name, get(name)) for name in HEADERS) if value is not None}
+    return {name: value for name, value in ((name, get(name)) for name in header_names()) if value is not None}
 
 
 def sanic(module, guard):

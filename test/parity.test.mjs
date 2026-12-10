@@ -258,7 +258,7 @@ test("realtime answers and a request body's ids shape alike in Node and in Pytho
   const [rt, live, body] = node;
   assert.deepEqual([rt.calls[0].output[0].content, rt.calls[0].usage.output, rt.calls[0].model], ["Your claim is open.", 4, "gpt-realtime"]);
   assert.deepEqual([live.calls[0].output[0].content, live.calls[0].usage.output, live.tool_calls.length], ["Your claim is open.", 4, 1]);
-  assert.deepEqual([body.conversation, body.conversation_source, body.user_source], ["chat-k9", "request", "body"]);
+  assert.deepEqual([body.conversation, body.conversation_source, body.user, body.user_source], ["chat-k9", "request", undefined, undefined], "a body's userId names no one");
 });
 
 test("the Python package's version and the npm release it pairs with are the ones js/version.mjs names", () => {

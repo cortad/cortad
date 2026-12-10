@@ -29,7 +29,7 @@ class Requests(unittest.TestCase):
     def test_ids_in_the_json_body_as_the_app_read_it(self):
         turn = one("/chat", {"chatId": "chat-body-1", "userId": "u_body", "message": "Is my claim open?"})
         self.assertEqual((turn["conversation"], turn["conversation_source"]), ("chat-body-1", "request"))
-        self.assertEqual((turn["user"], turn["user_source"]), (digest("u_body"), "body"))
+        self.assertEqual(turn.get("user"), None, "a userId in the body names no one")
         vercel = one("/chat", {"id": "chat-vercel-1", "messages": [{"role": "user", "content": "Is my claim open?"}]}, base=WSGI)
         self.assertEqual(vercel["conversation"], "chat-vercel-1", "the Vercel AI SDK's chat id beside its messages, read through wsgi.input")
 
@@ -37,11 +37,10 @@ class Requests(unittest.TestCase):
         turn = one("/noread", {"chatId": "chat-unread-1", "userId": "u_unread"})
         self.assertEqual((turn["conversation_source"], turn.get("user")), ("inferred", None))
 
-    def test_a_signed_in_session_cookie_names_the_person(self):
+    def test_a_session_cookie_names_no_one(self):
         clerk = one("/chat", {"message": "Is my claim open?"}, {"cookie": f"theme=dark; __session={jwt({'sub': 'user_clerk'})}"})
-        self.assertEqual((clerk["user"], clerk["user_source"]), (digest("user_clerk"), "token"))
         opaque = one("/chat", {"message": "Is my claim open?"}, {"cookie": "authjs.session-token=opaque-session-value-123"})
-        self.assertEqual((opaque["user"], opaque["user_source"]), (digest("authjs.session-token:opaque-session-value-123"), "session"))
+        self.assertEqual([(t.get("user"), t.get("user_source")) for t in (clerk, opaque)], [(None, None)] * 2)
 
     def test_work_handed_to_a_thread_pool_stays_in_the_turn(self):
         turn = one("/pooled", {"message": "Is my claim open?"})

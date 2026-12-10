@@ -23,6 +23,8 @@ SERVER = subprocess.Popen(["node", str(ROOT / "test/serve.mjs")], stdout=subproc
 M = SERVER.stdout.readline().strip()
 os.environ["CORTAD_URL"] = M
 os.environ["CORTAD_API_KEY"] = KEY
+# The header these apps' gateway sets to the person it signed in, which the app names to Cortad.
+os.environ["CORTAD_USER_HEADER"] = "X-Forwarded-User"
 CHAT = f"{M}/openai/v1/chat/completions"
 ANSWER = "Your claim is open."
 
@@ -40,7 +42,7 @@ def digest(user):
 
 
 def token(claims):
-    """A bearer token naming the person, unsigned: Cortad reads its subject without verifying it."""
+    """A bearer token claiming a person, unsigned: what a client sends, which names no one."""
     return f"Bearer {jwt(claims)}"
 
 

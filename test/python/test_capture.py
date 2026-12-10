@@ -34,12 +34,12 @@ class Capture(unittest.TestCase):
 
     def test_a_request_is_one_turn_with_who_asked_the_conversation_and_what_they_received(self):
         got = {}
-        turns = turns_after(lambda: got.update(text=post(f"{self.base}/chat/c-123", {"message": "Is my claim open? Reply to jo@example.com"}, {"authorization": token({"sub": "u_7"}), "x-cortad-visit": VISIT})))
+        turns = turns_after(lambda: got.update(text=post(f"{self.base}/chat/c-123", {"message": "Is my claim open? Reply to jo@example.com"}, {"x-forwarded-user": "u_7", "authorization": token({"sub": "u_someone_else"}), "x-cortad-visit": VISIT})))
         self.assertEqual(len(turns), 1, "one turn for the request")
         turn = turns[0]
         self.assertIn("Your claim is open.", got["text"], "the person got the answer as before")
         self.assertEqual((turn["conversation"], turn["conversation_source"]), ("c-123", "request"))
-        self.assertEqual((turn["user"], turn["user_source"]), (digest("u_7"), "token"))
+        self.assertEqual((turn["user"], turn["user_source"]), (digest("u_7"), "header"), "the gateway's header, never the token's own claim")
         self.assertEqual(len(turn["calls"]), 2, "the title call and the answer")
         self.assertEqual(turn["primary"], 1, "the answer is the call that read the conversation")
         self.assertEqual(turn["calls"][1]["messages"][0]["content"], "You are the claims assistant.")
@@ -116,7 +116,7 @@ class Capture(unittest.TestCase):
             with client.post(path, **kwargs) as r:
                 got[path] = r.get_data(as_text=True)
 
-        (turn,) = turns_after(lambda: call("/threads/t-12345678/reply", json={"message": "Is my claim open?"}, headers={"x-user-id": "u_3"}))
+        (turn,) = turns_after(lambda: call("/threads/t-12345678/reply", json={"message": "Is my claim open?"}, headers={"x-forwarded-user": "u_3", "x-user-id": "u_other"}))
         self.assertEqual(json.loads(got["/threads/t-12345678/reply"]), {"answer": "Your claim is open."})
         self.assertEqual((turn["conversation"], turn["user"], turn["user_source"]), ("t-12345678", digest("u_3"), "header"))
         self.assertEqual((turn["input"], turn["output"], turn["status"]), ("Is my claim open?", "Your claim is open.", 200))
@@ -130,7 +130,7 @@ class Capture(unittest.TestCase):
         from django.core.handlers.wsgi import WSGIHandler
 
         def wsgi():
-            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-1234567/ask", "HTTP_X_USER_ID": "u_5"}
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-1234567/ask", "HTTP_X_FORWARDED_USER": "u_5"}
             wsgiref.util.setup_testing_defaults(environ)
             body = WSGIHandler()(environ, lambda *args: None)
             b"".join(body)
@@ -146,12 +146,18 @@ class Capture(unittest.TestCase):
             async def send(message):
                 sent.append(message)
 
-            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-7654321/ask", "raw_path": b"/conversations/conv-7654321/ask", "query_string": b"", "headers": [(b"x-user-id", b"u_6")]}
+            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-7654321/ask", "raw_path": b"/conversations/conv-7654321/ask", "query_string": b"", "headers": [(b"x-forwarded-user", b"u_6")]}
             await ASGIHandler()(scope, receive, send)
 
         for run, conversation, user in ((wsgi, "conv-1234567", "u_5"), (lambda: asyncio.run(asgi()), "conv-7654321", "u_6")):
             (turn,) = turns_after(run)
             self.assertEqual((turn["conversation"], turn["user"], turn["status"], turn["output"]), (conversation, digest(user), 200, "Your claim is open."))
+
+    def test_nothing_a_client_sends_names_a_person(self):
+        (turn,) = turns_after(lambda: post(f"{self.base}/chat/c-456", {"message": "Is my claim open?", "userId": "u_body", "user": "u_named"}, {
+            "x-user-id": "u_header", "authorization": token({"sub": "u_token"}), "cookie": "connect.sid=s%3Aopaque-session-value; __session=" + token({"sub": "u_clerk"})[7:],
+        }))
+        self.assertEqual((turn.get("user"), turn.get("user_source")), (None, None), "a turn with no verified person is anonymous")
 
     def test_bytes_kept_for_a_call_are_given_back_once_read_or_dropped(self):
         from cortad.capture import budget
