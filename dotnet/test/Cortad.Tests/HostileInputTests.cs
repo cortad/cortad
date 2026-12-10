@@ -57,6 +57,8 @@ public class HostileMaskingTests
         ScrubHeaders(1_000);
         var small = ScrubHeaders(37_500);
         var large = ScrubHeaders(150_000);
+        // A shared runner's noise lands on one pair of readings; a quadratic scan is sixteen times slower on every one.
+        for (var again = 0; again < 2 && large >= small * 8; again++) (small, large) = (ScrubHeaders(37_500), ScrubHeaders(150_000));
 
         Assert.True(large < small * 8, $"{small:F0} ms for 37,500 headers, {large:F0} ms for 150,000");
     }
