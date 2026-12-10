@@ -31,6 +31,26 @@ final class Settings
         return '';
     }
 
+    /**
+     * The header the app's own gateway sets to the person it signed in, where the app names one in
+     * CORTAD_USER_HEADER, as $_SERVER keys it. A client can send any header, so none is read unless the
+     * app says so.
+     */
+    public static function userHeader(): string
+    {
+        $name = trim(self::env('CORTAD_USER_HEADER'));
+        if ($name === '') {
+            return '';
+        }
+        if (!preg_match('/\A[A-Za-z0-9-]{1,64}\z/', $name)) {
+            Guard::warn('user header', 'CORTAD_USER_HEADER is not a header name, so no person is read from requests.');
+
+            return '';
+        }
+
+        return 'HTTP_' . strtoupper(str_replace('-', '_', $name));
+    }
+
     public static function truthy(string $value): bool
     {
         return in_array(strtolower($value), ['1', 'true', 'yes'], true);

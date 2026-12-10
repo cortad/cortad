@@ -241,7 +241,7 @@ final class OverheadTest extends TestCase
                     $watched(new Request('POST', self::MODEL, ['Content-Type' => 'application/json'], self::QUESTION), [])->wait();
                     Runtime::get()->finish(200);
                     foreach ($ready->getValue(Runtime::get()) as $turn) {
-                        $encode && RawTurn::encode($turn, '');
+                        $encode && RawTurn::encode($turn, '', Sink::KEY);
                     }
                     $ready->setValue(Runtime::get(), []);
                     Buffer::reset();

@@ -26,7 +26,7 @@ final class LaravelTest extends TestCase
     {
         Fpm::require();
         LaravelApp::install();
-        self::$fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()], 4);
+        self::$fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()], 4);
         self::$fpm->start();
     }
 
@@ -84,7 +84,7 @@ final class LaravelTest extends TestCase
     public function testTheResponseIsFinishedBeforeTheSendBegins(): void
     {
         $api = new SlowCortad(1500);
-        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => $api->origin, 'PROVIDER_ORIGIN' => Sink::origin()], 2);
+        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => $api->origin, 'PROVIDER_ORIGIN' => Sink::origin()], 2);
         $fpm->start();
         try {
             $response = $fpm->request(LaravelApp::ROOT . '/public/index.php', 'POST', ['X-User-Id' => 'person-1'], '', '/http');

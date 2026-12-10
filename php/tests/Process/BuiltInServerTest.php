@@ -21,7 +21,7 @@ final class BuiltInServerTest extends TestCase
     public function testAHealthySendDelaysTheResponseByLittleAndTheTurnArrives(): void
     {
         $before = count(Sink::raw());
-        $server = new BuiltIn(__DIR__ . '/../Apps', ['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
+        $server = new BuiltIn(__DIR__ . '/../Apps', ['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
         try {
             $response = $server->get(self::APP);
         } finally {
@@ -36,7 +36,7 @@ final class BuiltInServerTest extends TestCase
     public function testACortadThatDoesNotAnswerHoldsTheResponseNoLongerThanTheSendTimeout(): void
     {
         $cortad = new SlowCortad(10_000);
-        $server = new BuiltIn(__DIR__ . '/../Apps', ['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => $cortad->origin, 'PROVIDER_ORIGIN' => Sink::origin()]);
+        $server = new BuiltIn(__DIR__ . '/../Apps', ['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => $cortad->origin, 'PROVIDER_ORIGIN' => Sink::origin()]);
         try {
             $response = $server->get(self::APP);
         } finally {

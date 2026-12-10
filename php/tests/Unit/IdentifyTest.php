@@ -51,7 +51,7 @@ final class IdentifyTest extends TestCase
             $this->chat($client, 'hi');
         })['turns'][0];
 
-        $this->assertSame([hash('sha256', 'cortad:user:uuid-7'), 'app', '12'], [$turn['user'], $turn['user_source'], $turn['conversation']]);
+        $this->assertSame([Sink::digest('user', 'uuid-7'), 'app', Sink::digest('conversation', '12')], [$turn['user'], $turn['user_source'], $turn['conversation']]);
     }
 
     public function testATraitJsonCannotHoldIsLeftOutAndTheTurnIsStillSent(): void

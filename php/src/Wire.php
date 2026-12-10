@@ -42,7 +42,7 @@ final class Wire
     public function deliver(array $turns): void
     {
         foreach ($turns as $turn) {
-            $json = RawTurn::encode($turn, $this->release);
+            $json = RawTurn::encode($turn, $this->release, $this->key);
             if ($json !== '') {
                 $json === null ? $this->lose(1) : $this->wait($json);
             }
