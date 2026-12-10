@@ -22,6 +22,7 @@ public class ServedFactsTests : RuntimeTest
         request.Headers.Add("X-User-Id", "user-1");
         request.Headers.Add("X-Cortad-Visit", "NOT A VISIT");
         request.Headers.Add("Cookie", "theme=dark; cortad_visit=1111bbbb.w.p");
+        request.Headers.Add("Sec-Fetch-Site", "same-site");
         request.Content = new StringContent("");
         request.Content.Headers.TryAddWithoutValidation("Content-Language", "x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc");
         using var response = await new HttpClient().SendAsync(request);

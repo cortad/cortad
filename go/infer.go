@@ -50,13 +50,16 @@ func inferRequest(t *turn, r *http.Request, userHeader string) {
 // The Cortad page tag's visit, which links the turn to its recording: its header on a request to the
 // page's own server; on the app's other hosts a Content-Language entry x-cortad- and its 32 hex digits
 // in four groups of 8, a valid BCP 47 tag CORS lets through unasked; or its cookie, up to the first
-// dot, where the app sends credentials.
+// dot, where the app sends credentials. Any site's page can send that Content-Language unasked too, so
+// it counts only on a request the browser marks as from the app's own site, which page script cannot fake.
 func visitOf(r *http.Request) string {
 	if v := r.Header.Get("X-Cortad-Visit"); visitID.MatchString(v) {
 		return v
 	}
-	if m := visitLanguage.FindStringSubmatch(r.Header.Get("Content-Language")); m != nil {
-		return m[1] + "-" + m[2] + "-" + m[3] + "-" + m[4] + "-" + m[5] + m[6]
+	if sameSite(r) {
+		if m := visitLanguage.FindStringSubmatch(r.Header.Get("Content-Language")); m != nil {
+			return m[1] + "-" + m[2] + "-" + m[3] + "-" + m[4] + "-" + m[5] + m[6]
+		}
 	}
 	if c, err := r.Cookie("cortad_visit"); err == nil {
 		if v, _, _ := strings.Cut(c.Value, "."); visitID.MatchString(v) {
@@ -66,6 +69,11 @@ func visitOf(r *http.Request) string {
 	return ""
 }
 
+func sameSite(r *http.Request) bool {
+	v := r.Header.Values("Sec-Fetch-Site")
+	return len(v) == 1 && (v[0] == "same-origin" || v[0] == "same-site")
+}
+
 // askedOf is the part of r its ids are read from, copied when the handler returns: r shares its
 // Header with the handler's request, which a goroutine the handler left running may still write.
 func askedOf(r *http.Request, w *wire) *http.Request {
@@ -73,7 +81,7 @@ func askedOf(r *http.Request, w *wire) *http.Request {
 		return nil
 	}
 	h := http.Header{}
-	for _, name := range [...]string{w.userHeader, "X-Cortad-Visit", "Content-Language", "Cookie"} {
+	for _, name := range [...]string{w.userHeader, "X-Cortad-Visit", "Content-Language", "Sec-Fetch-Site", "Cookie"} {
 		if v := r.Header.Values(name); len(v) > 0 {
 			h[http.CanonicalHeaderKey(name)] = append([]string(nil), v...)
 		}

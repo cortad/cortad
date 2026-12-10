@@ -131,7 +131,7 @@ class Capture(unittest.TestCase):
         from django.core.handlers.wsgi import WSGIHandler
 
         def wsgi():
-            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-1234567/ask", "HTTP_X_FORWARDED_USER": "u_5", "HTTP_CONTENT_LANGUAGE": LANGUAGE}
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-1234567/ask", "HTTP_X_FORWARDED_USER": "u_5", "HTTP_CONTENT_LANGUAGE": LANGUAGE, "HTTP_SEC_FETCH_SITE": "same-site"}
             wsgiref.util.setup_testing_defaults(environ)
             body = WSGIHandler()(environ, lambda *args: None)
             b"".join(body)
@@ -147,7 +147,7 @@ class Capture(unittest.TestCase):
             async def send(message):
                 sent.append(message)
 
-            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-7654321/ask", "raw_path": b"/conversations/conv-7654321/ask", "query_string": b"", "headers": [(b"x-forwarded-user", b"u_6"), (b"content-language", f"ar, {LANGUAGE}".encode())]}
+            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-7654321/ask", "raw_path": b"/conversations/conv-7654321/ask", "query_string": b"", "headers": [(b"x-forwarded-user", b"u_6"), (b"content-language", f"ar, {LANGUAGE}".encode()), (b"sec-fetch-site", b"same-origin")]}
             await ASGIHandler()(scope, receive, send)
 
         for run, conversation, user in ((wsgi, "conv-1234567", "u_5"), (lambda: asyncio.run(asgi()), "conv-7654321", "u_6")):
@@ -158,9 +158,20 @@ class Capture(unittest.TestCase):
     def test_content_language_carries_a_visit_only_as_four_groups_of_8(self):
         from cortad.capture.server import _visit_of
 
-        self.assertEqual(_visit_of({"content-language": f"ar, {LANGUAGE}"}), VISIT)
+        self.assertEqual(_visit_of({"content-language": f"ar, {LANGUAGE}", "sec-fetch-site": "same-site"}), VISIT)
         for language in (f"x-cortad-{VISIT}", "x-cortad-01938F2A-7B3C7D4E-9F001234-56789ABC", f"{LANGUAGE}-0"):
-            self.assertIsNone(_visit_of({"content-language": language}), language)
+            self.assertIsNone(_visit_of({"content-language": language, "sec-fetch-site": "same-site"}), language)
+
+    def test_content_language_carries_a_visit_only_from_the_apps_own_site(self):
+        """Any site's page can send Content-Language unasked; only the browser can mark where it came from."""
+        from cortad.capture.server import _visit_of
+
+        self.assertEqual(_visit_of({"content-language": LANGUAGE, "sec-fetch-site": "same-origin"}), VISIT)
+        for site in ("cross-site", "none", "same-site, cross-site", None):
+            headers = {"content-language": LANGUAGE, "cookie": "cortad_visit=1111bbbb.w.p"}
+            if site is not None:
+                headers["sec-fetch-site"] = site
+            self.assertEqual(_visit_of(headers), "1111bbbb", site)
 
     def test_the_gateways_header_sent_twice_names_no_one(self):
         """ASGI keeps each copy; a WSGI server joins them with a comma before the app sees them."""

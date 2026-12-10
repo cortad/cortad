@@ -54,7 +54,10 @@ another.
      private-use tag: visit `01937c4e-7b3c-7d4e-9f00-123456789abc` is
      `x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc`. A runtime takes only an entry of the
      comma-separated value, spaces trimmed, that is exactly `x-cortad-[0-9a-f]{8}(-[0-9a-f]{8}){3}`,
-     rebuilds the visit in its 8-4-4-4-12 form from the 32 digits, and ignores anything else.
+     rebuilds the visit in its 8-4-4-4-12 form from the 32 digits, and ignores anything else. Any
+     site's page can send that header unasked, so a runtime reads it only when the request carries
+     `Sec-Fetch-Site` once, as `same-origin` or `same-site`, which the browser sets and page script
+     cannot. A request without it falls back to the cookie.
    - **The incoming body** is kept (JSON only, 256 KiB) only as the app reads it, only for these ids,
      and is never sent.
    - **Late calls.** A model call made with a request's context after the response went out joins

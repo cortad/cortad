@@ -929,13 +929,17 @@ func TestTraitsKeepThePeopleIdentifiedLastAndMergeEachCall(t *testing.T) {
 
 func TestVisitFromHeaderLanguageOrCookie(t *testing.T) {
 	const visit, language = "01937c4e-7b3c-7d4e-9f00-123456789abc", "x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc"
-	for _, c := range []struct{ header, language, cookie, want string }{
-		{header: visit, language: "x-cortad-00000000-00000000-00000000-00000000", cookie: "1111bbbb.w.p", want: visit},
-		{language: "ar, " + language + " ,en", want: visit},
-		{language: "x-cortad-" + visit, want: ""},
-		{language: "x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC", cookie: visit + ".w1.p1", want: visit},
-		{language: language + "-0", want: ""},
-		{language: "en", want: ""},
+	for _, c := range []struct{ header, language, site, cookie, want string }{
+		{header: visit, language: "x-cortad-00000000-00000000-00000000-00000000", site: "same-site", cookie: "1111bbbb.w.p", want: visit},
+		{language: "ar, " + language + " ,en", site: "same-site", want: visit},
+		{language: language, site: "same-origin", want: visit},
+		{language: language, site: "cross-site", cookie: "1111bbbb.w.p", want: "1111bbbb"},
+		{language: language, site: "none", want: ""},
+		{language: language, cookie: "1111bbbb.w.p", want: "1111bbbb"},
+		{language: "x-cortad-" + visit, site: "same-site", want: ""},
+		{language: "x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC", site: "same-site", cookie: visit + ".w1.p1", want: visit},
+		{language: language + "-0", site: "same-site", want: ""},
+		{language: "en", site: "same-site", want: ""},
 	} {
 		r, _ := http.NewRequest(http.MethodGet, "/", nil)
 		if c.header != "" {
@@ -943,6 +947,9 @@ func TestVisitFromHeaderLanguageOrCookie(t *testing.T) {
 		}
 		if c.language != "" {
 			r.Header.Set("Content-Language", c.language)
+		}
+		if c.site != "" {
+			r.Header.Set("Sec-Fetch-Site", c.site)
 		}
 		if c.cookie != "" {
 			r.AddCookie(&http.Cookie{Name: "cortad_visit", Value: c.cookie})

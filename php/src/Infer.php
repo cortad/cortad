@@ -30,8 +30,11 @@ final class Infer
         }
         // The page tag's visit: its header on the page's own server; on the app's other hosts a
         // Content-Language entry x-cortad- and its 32 hex digits in four groups of 8, a valid BCP 47 tag
-        // CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials.
-        $language = preg_match(self::VISIT_LANGUAGE, $in->language, $m) === 1 ? "$m[1]-$m[2]-$m[3]-$m[4]-$m[5]$m[6]" : '';
+        // CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials. Any
+        // site's page can send that Content-Language unasked too, so it counts only on a request the browser
+        // marks as from the app's own site, which page script cannot fake.
+        $sameSite = in_array($in->site, ['same-origin', 'same-site'], true);
+        $language = $sameSite && preg_match(self::VISIT_LANGUAGE, $in->language, $m) === 1 ? "$m[1]-$m[2]-$m[3]-$m[4]-$m[5]$m[6]" : '';
         foreach ([$in->visit, $language, explode('.', $in->cookie('cortad_visit'), 2)[0]] as $visit) {
             if (preg_match(self::VISIT, $visit)) {
                 $turn->visit = $visit;

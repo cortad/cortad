@@ -104,5 +104,18 @@ public class InferTests
     [InlineData("x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC", "")]
     [InlineData("x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc-0", "")]
     public void ContentLanguageCarriesAVisitOnlyAsFourGroupsOf8(string language, string visit) =>
-        Assert.Equal(visit, Read(new() { ContentLanguage = language }).Visit);
+        Assert.Equal(visit, Read(new() { ContentLanguage = language, SecFetchSite = "same-site" }).Visit);
+
+    [Theory]
+    [InlineData("same-origin", "01937c4e-7b3c-7d4e-9f00-123456789abc")]
+    [InlineData("cross-site", "1111bbbb")]
+    [InlineData("none", "1111bbbb")]
+    [InlineData(null, "1111bbbb")]
+    public void ContentLanguageCarriesAVisitOnlyFromTheAppsOwnSite(string? site, string visit) =>
+        Assert.Equal(visit, Read(new()
+        {
+            ContentLanguage = "x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc",
+            SecFetchSite = site,
+            Cookie = "cortad_visit=1111bbbb.w.p",
+        }).Visit);
 }

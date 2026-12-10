@@ -14,6 +14,8 @@ internal sealed record RequestFacts
     public string? Cookie { get; init; }
     public string? VisitHeader { get; init; }
     public string? ContentLanguage { get; init; }
+    /// <summary>Where the browser says the request came from; page script cannot set it.</summary>
+    public string? SecFetchSite { get; init; }
     public string Path { get; init; } = "";
     public Func<string, string?> Query { get; init; } = _ => null;
     public ReadOnlyMemory<byte> Body { get; init; }
@@ -58,11 +60,15 @@ internal static partial class Infer
 
     // The page tag's visit: its header on the page's own server; on the app's other hosts a
     // Content-Language entry x-cortad- and its 32 hex digits in four groups of 8, a valid BCP 47 tag
-    // CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials.
+    // CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials. Any
+    // site's page can send that Content-Language unasked too, so it counts only on a request the browser
+    // marks as from the app's own site, which page script cannot fake.
     static string? Visit(RequestFacts request)
     {
         if (request.VisitHeader is { } header && VisitId().IsMatch(header)) return header;
-        var language = VisitLanguage().Match(request.ContentLanguage ?? "");
+        var language = request.SecFetchSite is "same-origin" or "same-site"
+            ? VisitLanguage().Match(request.ContentLanguage ?? "")
+            : Match.Empty;
         if (language.Success)
         {
             var g = language.Groups;

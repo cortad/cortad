@@ -22,7 +22,7 @@ export interface TurnContext {
   properties?: Record<string, unknown>;
   /** Another replay tool's id for the person's session. */
   replay?: string;
-  /** The Cortad page tag's visit; when not given, read from the x-cortad-visit header, a Content-Language entry x-cortad- and its 32 hex digits in four groups of 8 (the app's other hosts), or the cortad_visit cookie. */
+  /** The Cortad page tag's visit; when not given, read from the x-cortad-visit header, a Content-Language entry x-cortad- and its 32 hex digits in four groups of 8 (the app's other hosts, read only when Sec-Fetch-Site is same-origin or same-site), or the cortad_visit cookie. */
   visit?: string;
 }
 
