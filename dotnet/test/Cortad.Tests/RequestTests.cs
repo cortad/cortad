@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +11,25 @@ namespace Cortad.Tests;
 
 public class RequestTests : RuntimeTest
 {
+    [Fact]
+    public async Task TheUserTheAppsOwnAuthenticationSignedInIsThePersonAheadOfTheGatewaysHeader()
+    {
+        await using var app = Apps.Build();
+        app.Use(async (http, next) =>
+        {
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "member-42")], "cookies"));
+            await next(http);
+        });
+        app.MapGet("/", async () => await Chat(new HttpClient(), Model.Url));
+        await app.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, app.Urls.First());
+        request.Headers.Add("X-User-Id", "header-user");
+        using var response = await new HttpClient().SendAsync(request);
+
+        var turn = Assert.Single(await Sink.Wait(1));
+        Assert.Equal((Digest("user", "member-42"), "request"), (turn.GetProperty("user").GetString(), turn.GetProperty("user_source").GetString()));
+    }
+
     [Fact]
     public async Task NothingAClientSendsNamesAPersonUnlessTheAppNamesItsHeader()
     {

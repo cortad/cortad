@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Primitives;
@@ -74,6 +75,7 @@ internal static class Served
         }
         return new RequestFacts
         {
+            SignedIn = SignedIn(request.HttpContext.User),
             UserHeader = Runtime.Wire?.UserHeader is { } header ? First(request.Headers[header]) : null,
             Cookie = First(request.Headers.Cookie),
             VisitHeader = First(request.Headers["X-Cortad-Visit"]),
@@ -83,4 +85,10 @@ internal static class Served
     }
 
     static string? First(StringValues values) => values.Count > 0 ? values[0] : null;
+
+    // The user the app's own authentication already put on the request: its id claim, else its name.
+    static string? SignedIn(ClaimsPrincipal user) =>
+        user.Identity?.IsAuthenticated == true
+            ? user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value ?? user.Identity.Name
+            : null;
 }

@@ -15,8 +15,9 @@ public class InferTests
     }
 
     [Fact]
-    public void ThePersonIsTheHeaderTheAppNames()
+    public void ThePersonIsTheSignedInUserThenTheHeaderTheAppNames()
     {
+        Assert.Equal(("member-42", "request"), Person(new() { SignedIn = "member-42", UserHeader = "header-user" }));
         Assert.Equal(("header-user", "header"), Person(new() { UserHeader = "header-user" }));
         Assert.Equal(("", ""), Person(new() { UserHeader = new string('x', 201) }));
     }

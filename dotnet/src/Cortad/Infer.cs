@@ -7,6 +7,8 @@ namespace Cortad;
 /// <summary>What an incoming request already carries, read when it ends.</summary>
 internal sealed record RequestFacts
 {
+    /// <summary>The user the app's own authentication put on the request.</summary>
+    public string? SignedIn { get; init; }
     /// <summary>The header CORTAD_USER_HEADER names, as the request carried it.</summary>
     public string? UserHeader { get; init; }
     public string? Cookie { get; init; }
@@ -18,8 +20,8 @@ internal sealed record RequestFacts
 
 /// <summary>
 /// Who is talking and in which conversation, as the npm package reads it (js/infer.mjs). The person is
-/// the header the app's own gateway sets, where CORTAD_USER_HEADER names it: nothing else a client sends
-/// names anyone. The body was kept only for
+/// the user the app's own authentication signed in, or the header its own gateway sets where
+/// CORTAD_USER_HEADER names it: nothing else a client sends names anyone. The body was kept only for
 /// the conversation and is never sent.
 /// </summary>
 internal static partial class Infer
@@ -58,8 +60,11 @@ internal static partial class Infer
         return cookie.Success && VisitId().IsMatch(cookie.Groups[1].Value) ? cookie.Groups[1].Value : null;
     }
 
-    internal static (string, string) Person(RequestFacts request) =>
-        IdOk(request.UserHeader) ? (request.UserHeader!, "header") : ("", "");
+    internal static (string, string) Person(RequestFacts request)
+    {
+        if (IdOk(request.SignedIn)) return (request.SignedIn!, "request");
+        return IdOk(request.UserHeader) ? (request.UserHeader!, "header") : ("", "");
+    }
 
     internal static (string, string) Conversation(RequestFacts request, JsonElement body)
     {
