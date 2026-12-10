@@ -69,7 +69,10 @@ class Http2Test {
         Path dir = Files.createTempDirectory("cortad-h2");
         Path store = dir.resolve("server.p12");
         String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
-        Process made = new ProcessBuilder(keytool, "-genkeypair", "-alias", "server", "-keyalg", "EC", "-dname", "CN=localhost",
+        // AES and SHA-256 inside the keystore whatever the JDK's default, so Node's OpenSSL reads it.
+        Process made = new ProcessBuilder(keytool, "-J-Dkeystore.pkcs12.certProtectionAlgorithm=PBEWithHmacSHA256AndAES_256",
+                "-J-Dkeystore.pkcs12.keyProtectionAlgorithm=PBEWithHmacSHA256AndAES_256", "-J-Dkeystore.pkcs12.macAlgorithm=HmacPBESHA256",
+                "-genkeypair", "-alias", "server", "-keyalg", "EC", "-dname", "CN=localhost",
                 "-ext", "SAN=ip:127.0.0.1", "-validity", "1", "-storetype", "PKCS12", "-keystore", store.toString(),
                 "-storepass", PASSWORD, "-keypass", PASSWORD).redirectErrorStream(true).start();
         assertEquals(0, made.waitFor(), new String(made.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
