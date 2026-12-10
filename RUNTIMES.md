@@ -47,7 +47,9 @@ another.
    - **The conversation** from a JSON body's `conversationId`, `sessionId`, `chatId`, `threadId` (and
      snake_case), the query, or a path segment after `/chats/`, `/conversations/`, `/threads/`,
      `/sessions/`.
-   - **The visit** of the page tag from `x-cortad-visit` or the `cortad_visit` cookie.
+   - **The visit** of the page tag from `x-cortad-visit`, else an `x-cortad-<visit>` entry in
+     `Content-Language` (how the tag reaches the app's other hosts: CORS lets that header through
+     without a preflight, so no CORS rule changes), else the `cortad_visit` cookie up to its first dot.
    - **The incoming body** is kept (JSON only, 256 KiB) only as the app reads it, only for these ids,
      and is never sent.
    - **Late calls.** A model call made with a request's context after the response went out joins

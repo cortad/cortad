@@ -27,6 +27,7 @@ final class MaskTest extends TestCase
         yield 'a github token' => ['ghp_abcdefghijklmnopqrstuvwxyz0123', '[redacted:github]'];
         yield 'an ip address' => ['from 192.168.10.4 today', 'from [redacted:ip] today'];
         yield 'a phone number' => ['call +44 20 7946 0958 please', 'call [redacted:phone] please'];
+        yield 'a local phone number' => ['call 0792004566 or 020 7946 0958', 'call [redacted:phone] or [redacted:phone]'];
         yield 'an iban' => ['pay GB82WEST12345698765432 now', 'pay [redacted:iban] now'];
         yield 'words that carry nothing' => ['Is my claim open?', 'Is my claim open?'];
         yield 'a bearer token after a no-break space' => ["Bearer\u{A0}abcdefghijklmnop", '[redacted:auth]'];

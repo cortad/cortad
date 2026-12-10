@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .add import add
 from .api import Stop, api_of, open_session, post, read_session, write_private
@@ -212,10 +213,24 @@ def run_history(root, args):
 def run_replay(root, site):
     """The page tag for session replay, with a public key made for this account; given the app's
     address, the key answers that site alone."""
+    if site is not None:
+        site = site_of(site)
     session = read_session(root)
     answer = post(session["api"], "/v1/setup/replay", {"site": site} if site else {}, session["session"])
     out(answer["tag"])
     out(WORDS["replay"]["add"])
+
+
+def site_of(given):
+    """The app's address as the person wrote it, with https:// when they left it out."""
+    url = urlsplit(given if re.match(r"[a-z][a-z0-9+.-]*://", given, re.I) else f"https://{given}")
+    try:
+        host, port = url.hostname or "", url.port
+    except ValueError:
+        raise Stop("replaySite") from None
+    if url.scheme not in ("http", "https") or "." not in host:
+        raise Stop("replaySite")
+    return f"{url.scheme}://{host}{f':{port}' if port else ''}"
 
 
 def fail(e):
@@ -238,6 +253,9 @@ def main(argv=None):
     commands = {"describe": lambda: run_describe(root, rest[0] if rest else None), "send": lambda: run_send(root, rest), "add": lambda: run_add(root, rest), "verify": lambda: run_verify(root), "remove": lambda: run_remove(root), "replay": lambda: run_replay(root, rest[0] if rest else None), "send-history": lambda: run_history(root, rest)}
     if command in ("--version", "-v"):
         out(VERSION)
+        return 0
+    if command == "help" or "--help" in args or "-h" in args:
+        out(say(WORDS["errors"]["usage"]))
         return 0
     if command not in commands:
         sys.stderr.write(f"{say(WORDS['errors']['usage'])}\n")

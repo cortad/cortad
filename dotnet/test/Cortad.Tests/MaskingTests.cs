@@ -14,6 +14,7 @@ public class MaskingTests
     [InlineData("Authorization: Bearer abc.def.ghijk", "Authorization: [redacted:auth]")]
     [InlineData("ssn 123-45-6789", "ssn [redacted:ssn]")]
     [InlineData("call +962 79 123 4567 now", "call [redacted:phone] now")]
+    [InlineData("call 0792004566 or 020 7946 0958", "call [redacted:phone] or [redacted:phone]")]
     [InlineData("from 10.0.0.12 today", "from [redacted:ip] today")]
     [InlineData("https://user:pass@db.local/x", "[redacted:url-cred]db.local/x")]
     [InlineData("-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after", "[redacted:key] after")]

@@ -1,4 +1,4 @@
-import { conversationOf, personOf } from "../infer.mjs";
+import { conversationOf, personOf, visitOf } from "../infer.mjs";
 import { Scope } from "../scope.mjs";
 import { context } from "../state.mjs";
 
@@ -14,7 +14,6 @@ const MOST_BODY = 256 * 1024;
 const MONITORED = Symbol.for("cortad.monitored");
 const MOST_DELIVERED = 128 * 1024;
 const SENT = /^(?:text\/|application\/(?:[\w.+-]*json|x-ndjson))/;
-const VISIT = /^[0-9a-f-]{8,64}$/;
 
 export function installServer() {
   if (!context) return;
@@ -76,15 +75,6 @@ function responseEmit(event) {
 function within(emitter, scope, event, args) {
   if (ANSWERING.has(event) && context.getStore() !== scope && emitter.listenerCount(event) > 0) context.enterWith(scope);
   return EMIT.apply(emitter, args);
-}
-
-// The Cortad page tag's visit, which links the turn to its recording: its header on a request to the
-// page's own server, or its cookie (up to the first dot) on another host of the same site.
-function visitOf(req) {
-  const header = req.headers?.["x-cortad-visit"];
-  if (typeof header === "string" && VISIT.test(header)) return header;
-  const cookie = /(?:^|;\s*)cortad_visit=([^;.]+)/.exec(req.headers?.cookie ?? "")?.[1];
-  return cookie && VISIT.test(cookie) ? cookie : undefined;
 }
 
 function watch(scope, req, res) {

@@ -95,5 +95,8 @@ public class InferTests
     {
         Assert.Equal("0f0e0d0c-aaaa", Read(new() { VisitHeader = "NOT A VISIT", Cookie = "a=b; cortad_visit=0f0e0d0c-aaaa" }).Visit);
         Assert.Equal("", Read(new() { Cookie = "cortad_visit=nope" }).Visit);
+        Assert.Equal("0f0e0d0c-aaaa", Read(new() { Cookie = "cortad_visit=0f0e0d0c-aaaa.w1.p1" }).Visit);
+        Assert.Equal("0f0e0d0c-aaaa", Read(new() { ContentLanguage = "ar, x-cortad-0f0e0d0c-aaaa", Cookie = "cortad_visit=1111bbbb.w.p" }).Visit);
+        Assert.Equal("", Read(new() { ContentLanguage = "x-cortad-nope!" }).Visit);
     }
 }

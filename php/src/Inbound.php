@@ -7,7 +7,7 @@ namespace Cortad;
 /**
  * What the request being served already carries: the few things Cortad reads to tell who is talking
  * and in which conversation. Of the headers, only these are read: the one CORTAD_USER_HEADER names,
- * Cookie, X-Cortad-Visit, Content-Type and Content-Length.
+ * Cookie, X-Cortad-Visit, Content-Language, Content-Type and Content-Length.
  *
  * @internal
  */
@@ -20,6 +20,7 @@ final class Inbound
         public readonly string $user,
         public readonly string $cookie,
         public readonly string $visit,
+        public readonly string $language,
         private readonly string $contentType,
         private readonly int $contentLength,
         private readonly ?\Closure $body,
@@ -42,6 +43,7 @@ final class Inbound
             $header === '' ? '' : $text($header),
             $text('HTTP_COOKIE'),
             $text('HTTP_X_CORTAD_VISIT'),
+            $text('HTTP_CONTENT_LANGUAGE'),
             $text('CONTENT_TYPE'),
             $length === '' ? -1 : (int) $length,
             $body,

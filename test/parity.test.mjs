@@ -88,6 +88,7 @@ sys.stdout.write(json.dumps({"pii": PII, "text": scrub(sys.argv[2])}))`, PYTHON,
   assert.deepEqual(python.pii, PII);
   assert.equal(python.text, scrub(text));
   assert.match(python.text, /order 1234 5678 9012 3456/, "a number that fails the card check is left alone");
+  assert.equal(scrub("اتصل على 0792004566 أو 020 7946 0958، 01-02-2024"), "اتصل على [redacted:phone] أو [redacted:phone]، 01-02-2024", "a number written the local way, as most of the world writes it");
 });
 
 // Random texts built from the pieces each pattern looks for, and the boundaries around them.

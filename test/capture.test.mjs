@@ -130,6 +130,16 @@ test("nothing a client sends names a person: a header, a body's userId, a bearer
   assert.equal(turn.user_source, undefined);
 });
 
+test("on another host the visit comes in Content-Language, beside the app's own language, and the header still wins", async () => {
+  const visit = "01938f2a-7b3c-7d4e-9f00-123456789abc";
+  const [carried] = await turnsAfter(() => post("/chat/c-1", { message: "hi" }, { "content-language": `ar, x-cortad-${visit}` }));
+  assert.equal(carried.visit, visit);
+  const [own] = await turnsAfter(() => post("/chat/c-2", { message: "hi" }, { "content-language": "x-cortad-nope!" }));
+  assert.equal(own.visit, undefined, "a language that is not a visit is left alone");
+  const [both] = await turnsAfter(() => post("/chat/c-3", { message: "hi" }, { "x-cortad-visit": visit, "content-language": "x-cortad-0000aaaa", cookie: "cortad_visit=1111bbbb.w.p" }));
+  assert.equal(both.visit, visit);
+});
+
 test("a request whose only call on a model's path is not a model call sends nothing", async () => {
   assert.deepEqual(await turnsAfter(() => post("/mail", {})), []);
 });

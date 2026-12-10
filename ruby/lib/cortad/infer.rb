@@ -79,11 +79,17 @@ module Cortad
       found ? [found[1], "request"] : [nil, nil]
     end
 
+    # The page tag's visit: its header on the page's own server; on the app's other hosts an
+    # x-cortad-<visit> entry in Content-Language, which CORS lets through unasked; or its cookie, up to
+    # the first dot, where the app sends credentials.
     def visit(env)
       header = text(env, "HTTP_X_CORTAD_VISIT")
       return header if VISIT.match?(header)
 
-      cookie = /(?:\A|;\s*)cortad_visit=([^;]*)/.match(text(env, "HTTP_COOKIE"))&.[](1)
+      language = /(?:\A|,)\s*x-cortad-([0-9a-f-]{8,64})\s*(?:,|\z)/.match(text(env, "HTTP_CONTENT_LANGUAGE"))&.[](1)
+      return language if language
+
+      cookie = /(?:\A|;\s*)cortad_visit=([^;.]*)/.match(text(env, "HTTP_COOKIE"))&.[](1)
       cookie if cookie && VISIT.match?(cookie)
     end
 

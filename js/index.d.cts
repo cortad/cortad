@@ -22,7 +22,7 @@ export interface TurnContext {
   properties?: Record<string, unknown>;
   /** Another replay tool's id for the person's session. */
   replay?: string;
-  /** The Cortad page tag's visit; read from the x-cortad-visit header or cortad_visit cookie when not given. */
+  /** The Cortad page tag's visit; when not given, read from the x-cortad-visit header, an x-cortad-<visit> entry in Content-Language (the app's other hosts), or the cortad_visit cookie. */
   visit?: string;
 }
 
@@ -39,7 +39,7 @@ export declare const deming: {
   /** An AWS Lambda handler with a turn around each invocation, sent before it returns. */
   lambda<T>(handler: T): T;
   signal(turnId: string, name: string, options?: { comment?: string }): void;
-  /** Names the person of the request being answered, and lays their traits on their turns. No user leaves the turn anonymous. */
+  /** Names the person of the request being answered, and lays their traits on their turns. No user leaves the turn anonymous. The id leaves the app only as a SHA-256 digest. Traits are masked as conversations are, so emails, phone numbers, card numbers and keys in them never leave; masking cannot tell a name, so pass plan, role or country rather than names. */
   identify(user: string | null | undefined, traits?: Record<string, unknown>): void;
   /** The OTLPTraceExporter options for Cortad, with a token worth traces alone; null while Deming is off. */
   otlp(): { url: string; headers: { Authorization: string } } | null;

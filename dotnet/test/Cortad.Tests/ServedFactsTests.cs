@@ -21,7 +21,9 @@ public class ServedFactsTests : RuntimeTest
         using var request = new HttpRequestMessage(HttpMethod.Get, app.Urls.First() + "/chat?chatId=first&chatId=second");
         request.Headers.Add("X-User-Id", "user-1");
         request.Headers.Add("X-Cortad-Visit", "NOT A VISIT");
-        request.Headers.Add("Cookie", "theme=dark; cortad_visit=0f0e0d0c-aaaa");
+        request.Headers.Add("Cookie", "theme=dark; cortad_visit=1111bbbb.w.p");
+        request.Content = new StringContent("");
+        request.Content.Headers.TryAddWithoutValidation("Content-Language", "x-cortad-0f0e0d0c-aaaa");
         using var response = await new HttpClient().SendAsync(request);
 
         var turn = Assert.Single(await Sink.Wait(1));

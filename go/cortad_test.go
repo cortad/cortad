@@ -232,7 +232,7 @@ func TestAHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodPost, app.URL+"/api/ask", strings.NewReader(`{"conversationId":"conv-12345","message":"Is my claim open? Write to ana@example.com"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-User-Id", "user-7")
-	req.AddCookie(&http.Cookie{Name: "cortad_visit", Value: "0f0e0d0c-aaaa"})
+	req.AddCookie(&http.Cookie{Name: "cortad_visit", Value: "0f0e0d0c-aaaa.w1.p1"})
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -827,6 +827,8 @@ func TestMasking(t *testing.T) {
 		"key sk-proj-abcdefghijklmnop1234":    "key [redacted:apikey]",
 		"Authorization: Bearer abc.def.ghijk": "Authorization: [redacted:auth]",
 		"ssn 123-45-6789":                     "ssn [redacted:ssn]",
+		"call 0792004566 or 020 7946 0958":    "call [redacted:phone] or [redacted:phone]",
+		"date 01-02-2024, 0.123456789":        "date 01-02-2024, 0.123456789",
 		"-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after": "[redacted:key] after",
 	}
 	for in, want := range cases {
@@ -917,5 +919,29 @@ func TestTraitsKeepThePeopleIdentifiedLastAndMergeEachCall(t *testing.T) {
 	}
 	if traitsFor("p24999")["n"] != 24999 || traitsFor("p15000")["n"] != 15000 || traitsFor("first") != nil {
 		t.Errorf("held %v, %v, %v", traitsFor("p24999"), traitsFor("p15000"), traitsFor("first"))
+	}
+}
+
+func TestVisitFromHeaderLanguageOrCookie(t *testing.T) {
+	const visit = "01938f2a-7b3c-7d4e-9f00-123456789abc"
+	for _, c := range []struct{ header, language, cookie, want string }{
+		{header: visit, language: "x-cortad-0000aaaa", cookie: "1111bbbb.w.p", want: visit},
+		{language: "ar, x-cortad-" + visit, want: visit},
+		{language: "x-cortad-nope!", cookie: visit + ".w1.p1", want: visit},
+		{language: "en", want: ""},
+	} {
+		r, _ := http.NewRequest(http.MethodGet, "/", nil)
+		if c.header != "" {
+			r.Header.Set("X-Cortad-Visit", c.header)
+		}
+		if c.language != "" {
+			r.Header.Set("Content-Language", c.language)
+		}
+		if c.cookie != "" {
+			r.AddCookie(&http.Cookie{Name: "cortad_visit", Value: c.cookie})
+		}
+		if got := visitOf(r); got != c.want {
+			t.Errorf("%+v: visit %q", c, got)
+		}
 	}
 }

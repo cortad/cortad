@@ -89,5 +89,8 @@ final class InferTest extends TestCase
         yield 'header' => [['HTTP_X_CORTAD_VISIT' => '0f0e0d0c-aaaa'], '0f0e0d0c-aaaa'];
         yield 'cookie' => [['HTTP_COOKIE' => 'x=1; cortad_visit=0f0e0d0c-bbbb'], '0f0e0d0c-bbbb'];
         yield 'neither a visit' => [['HTTP_X_CORTAD_VISIT' => 'not a visit!'], ''];
+        yield 'the tag\'s cookie, up to its first dot' => [['HTTP_COOKIE' => 'cortad_visit=0f0e0d0c-cccc.w1.p1'], '0f0e0d0c-cccc'];
+        yield 'content-language, from another host' => [['HTTP_CONTENT_LANGUAGE' => 'ar, x-cortad-0f0e0d0c-dddd', 'HTTP_COOKIE' => 'cortad_visit=1111bbbb.w.p'], '0f0e0d0c-dddd'];
+        yield 'a language that is not a visit' => [['HTTP_CONTENT_LANGUAGE' => 'x-cortad-nope!'], ''];
     }
 }

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // Who is talking and in which conversation, read from what the request carried, as the npm package
@@ -20,6 +21,7 @@ var (
 	conversationKeys = []string{"conversationId", "conversation_id", "sessionId", "session_id", "chatId", "chat_id", "threadId", "thread_id", "convoId", "convo_id"}
 	inPath           = regexp.MustCompile(`/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|$)`)
 	visitID          = regexp.MustCompile(`^[0-9a-f-]{8,64}$`)
+	visitLanguage    = regexp.MustCompile(`(?:^|,)\s*x-cortad-([0-9a-f-]{8,64})\s*(?:,|$)`)
 )
 
 func inferRequest(t *turn, r *http.Request, userHeader string) {
@@ -40,11 +42,27 @@ func inferRequest(t *turn, r *http.Request, userHeader string) {
 	if t.conversation == "" {
 		t.conversation, t.conversationSource = conversationOf(r, body)
 	}
-	if v := r.Header.Get("X-Cortad-Visit"); visitID.MatchString(v) {
-		t.visit = v
-	} else if c, err := r.Cookie("cortad_visit"); err == nil && visitID.MatchString(c.Value) {
-		t.visit = c.Value
+	if t.visit == "" {
+		t.visit = visitOf(r)
 	}
+}
+
+// The Cortad page tag's visit, which links the turn to its recording: its header on a request to the
+// page's own server; on the app's other hosts an x-cortad-<visit> entry in Content-Language, which
+// CORS lets through unasked; or its cookie, up to the first dot, where the app sends credentials.
+func visitOf(r *http.Request) string {
+	if v := r.Header.Get("X-Cortad-Visit"); visitID.MatchString(v) {
+		return v
+	}
+	if m := visitLanguage.FindStringSubmatch(r.Header.Get("Content-Language")); m != nil {
+		return m[1]
+	}
+	if c, err := r.Cookie("cortad_visit"); err == nil {
+		if v, _, _ := strings.Cut(c.Value, "."); visitID.MatchString(v) {
+			return v
+		}
+	}
+	return ""
 }
 
 // askedOf is the part of r its ids are read from, copied when the handler returns: r shares its
@@ -54,7 +72,7 @@ func askedOf(r *http.Request, w *wire) *http.Request {
 		return nil
 	}
 	h := http.Header{}
-	for _, name := range [...]string{w.userHeader, "X-Cortad-Visit", "Cookie"} {
+	for _, name := range [...]string{w.userHeader, "X-Cortad-Visit", "Content-Language", "Cookie"} {
 		if v := r.Header.Values(name); len(v) > 0 {
 			h[http.CanonicalHeaderKey(name)] = append([]string(nil), v...)
 		}

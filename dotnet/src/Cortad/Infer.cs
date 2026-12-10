@@ -13,6 +13,7 @@ internal sealed record RequestFacts
     public string? UserHeader { get; init; }
     public string? Cookie { get; init; }
     public string? VisitHeader { get; init; }
+    public string? ContentLanguage { get; init; }
     public string Path { get; init; } = "";
     public Func<string, string?> Query { get; init; } = _ => null;
     public ReadOnlyMemory<byte> Body { get; init; }
@@ -37,7 +38,10 @@ internal static partial class Infer
     [GeneratedRegex(@"\A[0-9a-f-]{8,64}\z", RegexOptions.CultureInvariant)]
     private static partial Regex VisitId();
 
-    [GeneratedRegex(@"(?:^|;\s*)cortad_visit=([^;]*)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|,)\s*x-cortad-([0-9a-f-]{8,64})\s*(?:,|\z)", RegexOptions.CultureInvariant)]
+    private static partial Regex VisitLanguage();
+
+    [GeneratedRegex(@"(?:^|;\s*)cortad_visit=([^;.]*)", RegexOptions.CultureInvariant)]
     private static partial Regex VisitCookie();
 
     public static void Read(Turn turn, RequestFacts request)
@@ -52,10 +56,14 @@ internal static partial class Infer
         }
     }
 
-    // The header, or the page tag's cookie when the header is missing or is not a visit.
+    // The page tag's visit: its header on the page's own server; on the app's other hosts an
+    // x-cortad-<visit> entry in Content-Language, which CORS lets through unasked; or its cookie, up to
+    // the first dot, where the app sends credentials.
     static string? Visit(RequestFacts request)
     {
         if (request.VisitHeader is { } header && VisitId().IsMatch(header)) return header;
+        var language = VisitLanguage().Match(request.ContentLanguage ?? "");
+        if (language.Success) return language.Groups[1].Value;
         var cookie = VisitCookie().Match(request.Cookie ?? "");
         return cookie.Success && VisitId().IsMatch(cookie.Groups[1].Value) ? cookie.Groups[1].Value : null;
     }
