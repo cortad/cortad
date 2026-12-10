@@ -335,6 +335,30 @@ func TestAFrameworkContextJoinsTheRequestItHolds(t *testing.T) {
 	}
 }
 
+func TestARetriedTurnSendsWhatItEncodedTheFirstTime(t *testing.T) {
+	s := start(t)
+	s.status = http.StatusServiceUnavailable
+	model := newModel(t)
+	if _, err := chat(context.Background(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		s.mu.Lock()
+		refused := s.posts > 0
+		if refused {
+			s.status = http.StatusAccepted
+		}
+		s.mu.Unlock()
+		if refused {
+			break
+		}
+	}
+	again := s.wait(t, 2)[1]
+	if len(again.Calls) != 1 || !strings.Contains(again.Calls[0].Sent, `"content":"hi"`) || !strings.Contains(again.Calls[0].Got, "Your claim is open.") {
+		t.Errorf("the retried turn %+v", again)
+	}
+}
+
 func TestACallOutsideAnyRequestIsATurnOfItsOwn(t *testing.T) {
 	s := start(t)
 	model := newModel(t)
