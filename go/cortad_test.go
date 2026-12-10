@@ -604,8 +604,8 @@ func TestMasking(t *testing.T) {
 			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
 		}
 	}
-	body := maskJSON([]byte(`{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"messages":[{"role":"user","content":"ana@example.com"}]}`))
-	for _, want := range []string{`"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"`, `"seed":4111111111111111`, `"content":"[redacted:email]"`, `"role":"user"`} {
+	body := maskJSON([]byte(`{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}`))
+	for _, want := range []string{`"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"`, `"seed":4111111111111111`, `"user":"[redacted:email]"`, `"content":"[redacted:email]"`, `"role":"user"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("masked JSON %s lacks %s", body, want)
 		}

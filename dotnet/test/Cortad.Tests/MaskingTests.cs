@@ -22,11 +22,11 @@ public class MaskingTests
     public void JsonIsMaskedValueByValueAndKeepsItsKeysAndSpellings()
     {
         var masked = Mask.Body(
-            """{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"big":1e400,"esc":"\u00e9","messages":[{"role":"user","content":"ana@example.com"}]}"""u8,
+            """{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"big":1e400,"esc":"\u00e9","user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}"""u8,
             "application/json");
 
         Assert.Equal(
-            """{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"big":1e400,"esc":"\u00e9","messages":[{"role":"user","content":"[redacted:email]"}]}""",
+            """{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"big":1e400,"esc":"\u00e9","user":"[redacted:email]","messages":[{"role":"user","content":"[redacted:email]"}]}""",
             masked);
     }
 

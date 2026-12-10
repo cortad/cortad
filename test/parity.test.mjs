@@ -141,7 +141,7 @@ const AT = 1_765_000_000_000;
 // One request as the app sent it and the bytes that came back, read in Node and in Python: a JSON
 // answer (compressed, after a failure the SDK retried) and a stream of events, in a turn Cortad opened.
 test("a captured call's bytes shape into the same turn in Node and in Python", () => {
-  const ask = JSON.stringify({ model: "gpt-test", messages: [{ role: "system", content: "You are the claims assistant." }, { role: "user", content: "Is my claim open? Mail jo@example.com" }], temperature: 0.2 });
+  const ask = JSON.stringify({ model: "gpt-test", messages: [{ role: "system", content: "You are the claims assistant." }, { role: "user", content: "Is my claim open? Mail jo@example.com" }], temperature: 0.2, user: "jo@example.com", metadata: { user: { email: "jo@example.com" } } });
   const answer = JSON.stringify({ id: "c1", model: "gpt-test", choices: [{ index: 0, message: { role: "assistant", content: "Your claim is open." }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 5 } });
   const events = [
     { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: "claude-test", content: [], usage: { input_tokens: 10, output_tokens: 1 } } },
@@ -166,6 +166,7 @@ test("a captured call's bytes shape into the same turn in Node and in Python", (
   assert.equal(node.primary, 1);
   assert.equal(node.input, "Summarise it.");
   assert.ok(node.gists.answers.length && node.calls[0].messages[1].content.includes("[redacted:email]"));
+  assert.doesNotMatch(JSON.stringify(node), /jo@example\.com/, "an end user's id the app gave the model, and what lies under a kept name, are masked");
 });
 
 // Every provider protocol the capture reads (test/protocols.test.mjs), as its stand-in answers it.

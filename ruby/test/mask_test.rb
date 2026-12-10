@@ -20,9 +20,9 @@ class MaskTest < Minitest::Test
 
   def test_json_is_masked_value_by_value_and_its_names_are_kept
     body = Cortad::Mask.body('{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,' \
-                             '"messages":[{"role":"user","content":"ana@example.com"}]}', "application/json")
-    [%("id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"), %("seed":4111111111111111), %("content":"[redacted:email]"),
-     %("role":"user")].each { |want| assert_includes body, want }
+                             '"user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}', "application/json")
+    [%("id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"), %("seed":4111111111111111), %("user":"[redacted:email]"),
+     %("content":"[redacted:email]"), %("role":"user")].each { |want| assert_includes body, want }
   end
 
   def test_an_event_stream_is_masked_line_by_line

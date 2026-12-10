@@ -120,8 +120,9 @@ func luhn(s string) bool {
 	return sum%10 == 0
 }
 
-// Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs).
-var keep = map[string]bool{"id": true, "conversation": true, "user": true, "model": true, "provider": true, "host": true, "role": true, "type": true, "finish": true, "method": true, "kind": true, "name": true, "tool_call_id": true, "tool_use_id": true, "call_id": true, "toolUseId": true, "object": true, "finish_reason": true, "stop_reason": true, "finishReason": true, "event": true, "index": true, "item_id": true, "response_id": true, "previous_response_id": true, "responseId": true, "modelVersion": true, "status": true, "system_fingerprint": true}
+// Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs). `user` is not
+// one: in a provider's body it is the app's own name for a person, often an email.
+var keep = map[string]bool{"id": true, "conversation": true, "model": true, "provider": true, "host": true, "role": true, "type": true, "finish": true, "method": true, "kind": true, "name": true, "tool_call_id": true, "tool_use_id": true, "call_id": true, "toolUseId": true, "object": true, "finish_reason": true, "stop_reason": true, "finishReason": true, "event": true, "index": true, "item_id": true, "response_id": true, "previous_response_id": true, "responseId": true, "modelVersion": true, "status": true, "system_fingerprint": true}
 
 // maskBody masks the strings of a body as it crossed the network: JSON value by value, each event
 // of a stream or line of NDJSON the same way, and anything else as words.
