@@ -49,6 +49,7 @@ class BuilderTest < CortadTest
   def test_a_request_through_a_built_app_is_one_turn
     answer = ->(_env) { chat && [200, { "content-type" => "text/plain" }, ["Your claim is open."]] }
     app = Rack::Builder.new { run answer }.to_app
+    ENV["CORTAD_USER_HEADER"] = "X-User-Id"
     env = Rack::MockRequest.env_for("/", "HTTP_X_USER_ID" => PERSON)
     _, _, body = app.call(env)
     body.each { _1 }

@@ -30,6 +30,7 @@ class ServerTest < CortadTest
   end
 
   def test_a_request_is_one_turn_with_who_asked_and_what_they_received
+    ENV["CORTAD_USER_HEADER"] = "X-User-Id"
     status, _, text = serve(method(:ask).to_proc, "/api/ask", method: "POST", headers: {
       input: '{"conversationId":"conv-12345","message":"Is my claim open? Write to ana@example.com"}',
       "CONTENT_TYPE" => "application/json", "HTTP_X_USER_ID" => "user-7", "HTTP_COOKIE" => "cortad_visit=0f0e0d0c-aaaa"
@@ -37,7 +38,7 @@ class ServerTest < CortadTest
     assert_equal [200, "Your claim is open."], [status, text]
     turn = turns(1).first
     assert_equal [digest("user-7"), "header"], turn.values_at("user", "user_source")
-    assert_equal ["conv-12345", "request"], turn.values_at("conversation", "conversation_source")
+    assert_equal [digest("conv-12345", "conversation"), "request"], turn.values_at("conversation", "conversation_source")
     assert_equal ["0f0e0d0c-aaaa", 200], turn.values_at("visit", "status")
     assert_equal({ "type" => "text/plain; charset=utf-8", "text" => "Your claim is open." }, turn["delivered"])
     assert_equal [["GET", "/search", 200]], turn["steps"].map { _1.values_at("method", "path", "status") }
@@ -50,15 +51,18 @@ class ServerTest < CortadTest
     assert_empty @sink.leaks
   end
 
-  def test_the_person_and_conversation_come_from_the_body_when_nothing_else_names_them
+  def test_the_conversation_comes_from_the_body_and_nothing_a_client_sends_names_a_person
     app = lambda do |env|
       env["rack.input"].read
       chat
       [200, {}, ["ok"]]
     end
-    serve(app, method: "POST", headers: { input: '{"userId":"body-user","chatId":"chat-1"}', "CONTENT_TYPE" => "application/json" })
+    serve(app, method: "POST", headers: {
+      input: '{"userId":"body-user","chatId":"chat-1"}', "CONTENT_TYPE" => "application/json", "HTTP_X_USER_ID" => "header-user",
+      "HTTP_AUTHORIZATION" => "Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0b2tlbi11c2VyIn0.sig", "HTTP_COOKIE" => "connect.sid=s%3Aopaque-session-value"
+    })
     turn = turns(1).first
-    assert_equal [digest("body-user"), "body", "chat-1"], turn.values_at("user", "user_source", "conversation")
+    assert_equal [nil, nil, digest("chat-1", "conversation")], turn.values_at("user", "user_source", "conversation")
   end
 
   def test_a_request_that_called_no_model_is_let_go
@@ -90,11 +94,12 @@ class ServerTest < CortadTest
     end
     serve(app, headers: { "HTTP_X_USER_ID" => "someone-else" })
     turn = turns(1).first
-    assert_equal [digest("member-42"), "app", "case-7", "app"], turn.values_at("user", "user_source", "conversation", "conversation_source")
+    assert_equal [digest("member-42"), "app", digest("case-7", "conversation"), "app"], turn.values_at("user", "user_source", "conversation", "conversation_source")
     assert_equal({ "plan" => "pro", "email" => "[redacted:email]", "seats" => 3, "owner" => false }, turn["properties"])
   end
 
   def test_identify_outside_any_request_still_lays_traits_on_the_person_later
+    ENV["CORTAD_USER_HEADER"] = "X-User-Id"
     Cortad.identify("member-9", plan: "team")
     serve(->(_env) { chat && [200, {}, ["ok"]] }, headers: { "HTTP_X_USER_ID" => "member-9" })
     assert_equal({ "plan" => "team" }, turns(1).first["properties"])

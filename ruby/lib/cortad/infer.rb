@@ -4,24 +4,25 @@ require_relative "text"
 
 module Cortad
   # Who is talking and in which conversation, read when the request ends from what it already carries,
-  # as the npm package reads it (js/infer.mjs). The body was kept only for this and is never sent.
+  # as the npm package reads it (js/infer.mjs). The person is the header the app's own gateway sets,
+  # where CORTAD_USER_HEADER names it: nothing else a client sends names anyone. The body was kept only
+  # for the conversation and is never sent.
   module Infer
     MOST_ID = 200
     CONVERSATION_KEYS = %w[conversationId conversation_id sessionId session_id chatId chat_id threadId thread_id
                            convoId convo_id].freeze
     IN_PATH = %r{/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|\z)}
-    SESSIONS = /(?:\A|;\s*)(__session|__Secure-authjs\.session-token|authjs\.session-token|__Secure-next-auth\.session-token|next-auth\.session-token|sb-access-token|connect\.sid|sessionid|session|sid)=([^;]{8,})/
     VISIT = /\A[0-9a-f-]{8,64}\z/
-    BEARER = /\Abearer /i
 
     Who = Struct.new(:user, :user_source, :conversation, :conversation_source, :visit)
 
     module_function
 
-    # env is the Rack environment; json the bytes of its JSON body, if any were read.
-    def request(env, json)
+    # env is the Rack environment; json the bytes of its JSON body, if any were read; header the Rack key
+    # of the header CORTAD_USER_HEADER names.
+    def request(env, json, header = Cortad.wire&.user_header)
       body = parse(json)
-      user, user_source = person(env, body)
+      user, user_source = person(env, header)
       conversation, conversation_source = conversation(env, body)
       Who.new(user, user_source, conversation, conversation_source, visit(env))
     end
@@ -36,31 +37,9 @@ module Cortad
       {}
     end
 
-    def person(env, body)
-      header = text(env, "HTTP_X_USER_ID")
-      return [header, "header"] if id?(header)
-
-      id = first_id(body["userId"], body["user_id"], (body["user"] if body["user"].is_a?(String)))
-      return [id, "body"] if id
-
-      subject = token_subject(text(env, "HTTP_AUTHORIZATION"))
-      return [subject, "token"] if subject
-
-      session(text(env, "HTTP_COOKIE"))
-    end
-
-    def session(cookie)
-      found = SESSIONS.match(cookie.to_s)
-      return [nil, nil] if found.nil? || found[2].length > 4096
-
-      value = found[2]
-      begin
-        value = URI.decode_www_form_component(value)
-      rescue ArgumentError
-        # an undecodable value is kept as it came
-      end
-      subject = token_subject("Bearer #{value}")
-      subject ? [subject, "token"] : ["#{found[1]}:#{value}", "session"]
+    def person(env, header)
+      given = text(env, header) if header
+      id?(given) ? [given, "header"] : [nil, nil]
     end
 
     def conversation(env, body)
@@ -90,25 +69,6 @@ module Cortad
       URI.decode_www_form(string.to_s).each_with_object({}) { |(key, value), all| all[key] ||= value }
     rescue ArgumentError
       {}
-    end
-
-    # The subject of a bearer JSON Web Token, read without verifying it: it names a person for grouping only.
-    def token_subject(header)
-      return unless header.is_a?(String) && header.length.between?(8, 8192) && BEARER.match?(header)
-
-      parts = header[7..].strip.split(".", -1)
-      return unless parts.length == 3
-
-      claims = JSON.parse(decode64(parts[1]))
-      return unless claims.is_a?(Hash)
-
-      first_id(claims["sub"], claims["user_id"], claims["uid"], claims["id"])
-    rescue JSON::ParserError, JSON::NestingError, EncodingError
-      nil
-    end
-
-    def decode64(segment)
-      segment.delete("=").tr("-_", "+/").unpack1("m")
     end
 
     def first_id(*values)

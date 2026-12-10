@@ -32,6 +32,8 @@ at_exit { Process.kill("TERM", stand_in.pid) }
 require "minitest/autorun"
 ENV["CORTAD_API_KEY"] = KEY
 ENV["CORTAD_URL"] = ORIGIN
+# The header these apps' own gateway sets to the person it signed in, named to Cortad.
+ENV["CORTAD_USER_HEADER"] = "X-User-Id"
 
 # Serving an app and reading the turn Deming makes of one request. A test class defines MODEL and ask: the
 # SDK's whole call and then its streamed one.
@@ -104,8 +106,8 @@ module Harness
     end
     assert_equal ASKED, turn["input"]
     assert_equal "Your claim is open.", turn["output"]
-    assert_equal CONVERSATION, turn["conversation"]
-    assert_equal OpenSSL::Digest::SHA256.hexdigest("cortad:user:#{PERSON}"), turn["user"]
+    assert_equal OpenSSL::HMAC.hexdigest("SHA256", KEY, "cortad:conversation:#{CONVERSATION}"), turn["conversation"]
+    assert_equal OpenSSL::HMAC.hexdigest("SHA256", KEY, "cortad:user:#{PERSON}"), turn["user"]
     whole, streamed = ruby_raw.drop(@raw_before).first["calls"]
     assert_equal "application/json", whole["type"].split(";").first
     assert_includes streamed["type"], "event-stream"

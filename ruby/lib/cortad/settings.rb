@@ -15,6 +15,17 @@ module Cortad
 
     def key_valid?(key) = key.start_with?(KEY_PREFIX) && key.length >= KEY_PREFIX.length + 8
 
+    # The header the app's own gateway sets to the person it signed in, where the app names one in
+    # CORTAD_USER_HEADER, as Rack keys it. A client can send any header, so none is read unless the app says so.
+    def user_header
+      name = ENV.fetch("CORTAD_USER_HEADER", "").strip
+      return if name.empty?
+      return "HTTP_#{name.upcase.tr('-', '_')}" if name.match?(/\A[A-Za-z0-9-]{1,64}\z/)
+
+      Cortad.warn_once(:user_header, "CORTAD_USER_HEADER is not a header name, so no person is read from requests.")
+      nil
+    end
+
     def release
       RELEASE_VARS.each do |name|
         value = ENV.fetch(name, "")
