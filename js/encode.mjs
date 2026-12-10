@@ -1,12 +1,17 @@
 const MOST_STRING = 64 * 1024;
 const DEEPEST = 24;
 
-// Ids, digests and names a mask must never touch; every other string a turn carries is words.
-const KEEP = new Set(["id", "conversation", "user", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId"]);
+// Ids, digests and names a mask must never touch; every other string a turn carries is words. A name
+// keeps a string or a list of strings, never what an object under it holds, and `user` is the person's
+// digest on the turn itself alone: inside what the app sent a model it is words like any other.
+const KEEP = new Set(["id", "conversation", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId"]);
 
 // JSON for anything an app hands a model: long strings cut with a count, bytes as their size,
 // cycles and very deep values marked, so one odd value can never fail a batch. clean, when given,
 // rewrites each string of words on the way (the mask Deming applies before anything leaves).
+const words = (v) => typeof v === "string" || (Array.isArray(v) && v.every((x) => typeof x === "string"));
+const kept = (key, value, depth) => words(value) && (KEEP.has(key) || (key === "user" && depth === 0));
+
 export function encode(value, clean) {
   return json(value, new Set(), 0, clean) ?? "null";
 }
@@ -39,7 +44,7 @@ function json(value, stack, depth, clean) {
     else {
       const parts = [];
       for (const k of Object.keys(value)) {
-        const v = json(value[k], stack, depth + 1, clean && !KEEP.has(k) ? clean : undefined);
+        const v = json(value[k], stack, depth + 1, clean && !kept(k, value[k], depth) ? clean : undefined);
         if (v !== undefined) parts.push(`${JSON.stringify(k)}:${v}`);
       }
       out = `{${parts.join(",")}}`;

@@ -44,8 +44,8 @@ final class MaskTest extends TestCase
 
     public function testJsonIsMaskedValueByValueAndKeepsItsIds(): void
     {
-        $body = Mask::body('{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"empty":{},"messages":[{"role":"user","content":"ana@example.com"}]}', 'application/json');
-        foreach (['"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"', '"seed":4111111111111111', '"empty":{}', '"content":"[redacted:email]"', '"role":"user"'] as $want) {
+        $body = Mask::body('{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"empty":{},"user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}', 'application/json');
+        foreach (['"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"', '"seed":4111111111111111', '"empty":{}', '"user":"[redacted:email]"', '"content":"[redacted:email]"', '"role":"user"'] as $want) {
             $this->assertStringContainsString($want, $body);
         }
     }

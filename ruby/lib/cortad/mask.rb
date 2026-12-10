@@ -46,8 +46,9 @@ module Cortad
 
     ANY = Regexp.new("(?a)#{PII.map { |label, pattern| "(#{alternative(label, pattern)})" }.join("|")}")
 
-    # Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs).
-    KEEP = %w[id conversation user model provider host role type finish method kind name tool_call_id
+    # Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs). `user` is not
+    # one: in a provider's body it is the app's own name for a person, often an email.
+    KEEP = %w[id conversation model provider host role type finish method kind name tool_call_id
               tool_use_id call_id toolUseId object finish_reason stop_reason finishReason event index item_id
               response_id previous_response_id responseId modelVersion status system_fingerprint].to_h { [_1, true] }.freeze
 

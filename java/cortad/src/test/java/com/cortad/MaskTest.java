@@ -33,11 +33,11 @@ class MaskTest {
     @Test
     void jsonIsMaskedValueByValueLeavingIdsAndNumbersAlone() {
         String masked = Mask.body(("{\"id\":\"chatcmpl-0123456789abcdefghijklmnopqrstuv\",\"model\":\"gpt-4o\",\"seed\":4111111111111111,"
-                + "\"price\":1.50e3,\"messages\":[{\"role\":\"user\",\"content\":\"ana@example.com\"}]}").getBytes(StandardCharsets.UTF_8),
+                + "\"price\":1.50e3,\"user\":\"ana@example.com\",\"messages\":[{\"role\":\"user\",\"content\":\"ana@example.com\"}]}").getBytes(StandardCharsets.UTF_8),
                 "application/json");
         for (String want : new String[] {
             "\"id\":\"chatcmpl-0123456789abcdefghijklmnopqrstuv\"", "\"seed\":4111111111111111", "\"price\":1.50e3",
-            "\"content\":\"[redacted:email]\"", "\"role\":\"user\""}) {
+            "\"user\":\"[redacted:email]\"", "\"content\":\"[redacted:email]\"", "\"role\":\"user\""}) {
             assertTrue(masked.contains(want), masked + " lacks " + want);
         }
     }

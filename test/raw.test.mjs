@@ -70,6 +70,16 @@ test("the person stays a digest, the conversation and what they received carry t
   assert.equal(t.input, "write to [redacted:email]");
 });
 
+test("what the app sent a model is masked under any name: user is the turn's own digest alone, and a kept name keeps no object", async () => {
+  const user = "a".repeat(64);
+  const lookup = { id: "call_1", type: "function", function: { name: "lookup_account", arguments: JSON.stringify({ user: { email: "bob@example.com", phone: "+1 415 555 0100" } }) } };
+  const t = await fromRaw(turn([call("/v1/chat/completions", "api.openai.com", { model: "m", user: "ana@example.com", messages: ask }, { choices: [{ message: { role: "assistant", content: null, tool_calls: [lookup] }, finish_reason: "tool_calls" }] })], { user, user_source: "app" }));
+  assert.equal(t.user, user);
+  assert.equal(t.calls[0].settings.user, "[redacted:email]");
+  assert.deepEqual(t.tool_calls[0].arguments, { user: { email: "[redacted:email]", phone: "[redacted:phone]" } });
+  assert.equal(t.tool_calls[0].name, "lookup_account");
+});
+
 test("a turn with no conversation id carries the digests that join it to its conversation", async () => {
   const t = await fromRaw(turn([call("/v1/chat/completions", "api.openai.com", { model: "m", messages: [{ role: "user", content: "first question here" }, { role: "assistant", content: "An earlier answer that was long enough" }, { role: "user", content: "and then?" }] }, { choices: [{ message: { role: "assistant", content: "Then this." } }] })]));
   assert.equal(t.conversation_source, "inferred");
