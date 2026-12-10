@@ -24,7 +24,10 @@ another.
    (masked, as a call's is), status, start, end. Never a body, a header or a query string.
 4. **Who and which conversation.** Read when the request ends, from what it already carries
    (`go/infer.go`): `x-user-id` header, a JSON body's `userId`/`user_id`/`user`, the subject of a bearer
-   JWT (decoded, never verified), a session cookie; the conversation from a JSON body's
+   JWT (decoded, never verified), a session cookie. None of these is verified: a client can send any
+   header or body, so each goes with its `user_source`, and `identify` (source `app`) wins over them.
+   Node reads first the user its framework already parsed (`req.user`, `req.auth`, `req.session.user`),
+   as source `request`; the other runtimes read no framework's user yet. The conversation from a JSON body's
    `conversationId`, `sessionId`, `chatId`, `threadId` (and snake_case), the query, or a path segment
    after `/chats/`, `/conversations/`, `/threads/`, `/sessions/`. The page tag's visit from
    `x-cortad-visit` or the `cortad_visit` cookie. The incoming body is kept (JSON only, 256 KiB) only
@@ -59,7 +62,7 @@ Body: `{"sdk": "cortad-<lang>/<version>", "release": <commit or null>, "dropped"
 ```json
 {
   "id": "uuid", "start": 0, "end": 0,
-  "user": "64 hex", "user_source": "app|header|body|token|session",
+  "user": "64 hex", "user_source": "app|request|header|body|token|session",
   "conversation": "id", "conversation_source": "app|request",
   "status": 200, "aborted": false, "error": {"name": "", "message": "", "status": 0},
   "visit": "", "release": "", "properties": {"plan": "pro"},
