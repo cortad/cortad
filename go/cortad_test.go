@@ -778,6 +778,12 @@ func TestMasking(t *testing.T) {
 			t.Errorf("masked JSON %s lacks %s", body, want)
 		}
 	}
+	body = maskJSON([]byte(`{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}`))
+	for _, want := range []string{`"id":"chat:[redacted:email]"`, `"name":"[redacted:email]"`, `"tool_call_id":"call_0123456789abcdefghijklmnopqrstuv"`, `"name":"lookup"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("masked JSON %s lacks %s", body, want)
+		}
+	}
 	image := strings.Repeat("iVBORw0KGgo", 400)
 	body = maskJSON([]byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,` + image + `"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"` + image + `"}}]}],"note":{"data":"` + image + `"}}`))
 	if strings.Contains(body, "iVBORw0KGgo") || strings.Count(body, `"[inline 3 KB]"`) != 3 {

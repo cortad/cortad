@@ -30,6 +30,17 @@ var pii = []struct{ label, pattern string }{
 	{"token", `[A-Za-z0-9_-]{32,}`},
 }
 
+// email is the one pattern a kept name's value still goes through: an id or a name can be an
+// address, and masking one leaves every other id as the evaluation needs it.
+var email = func() *regexp.Regexp {
+	for _, p := range pii {
+		if p.label == "email" {
+			return regexp.MustCompile(p.pattern)
+		}
+	}
+	panic("no email pattern")
+}()
+
 var anyPII = func() *regexp.Regexp {
 	parts := make([]string, len(pii))
 	for i, p := range pii {
@@ -200,7 +211,7 @@ func masked(v any, key string) any {
 			return size
 		}
 		if keep[key] {
-			return x
+			return email.ReplaceAllLiteralString(x, "[redacted:email]")
 		}
 		return scrub(x)
 	case map[string]any:
