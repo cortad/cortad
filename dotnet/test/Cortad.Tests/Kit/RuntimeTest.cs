@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -22,6 +23,8 @@ public abstract class RuntimeTest : IAsyncLifetime
         Model = await Upstream.Start();
         Environment.SetEnvironmentVariable("CORTAD_API_KEY", Sink.Key);
         Environment.SetEnvironmentVariable("CORTAD_URL", Sink.Url);
+        // The header these apps' own gateway sets to the person it signed in, named to Cortad.
+        Environment.SetEnvironmentVariable("CORTAD_USER_HEADER", "X-User-Id");
     }
 
     public async Task DisposeAsync()
@@ -30,8 +33,13 @@ public abstract class RuntimeTest : IAsyncLifetime
         await Model.DisposeAsync();
         Environment.SetEnvironmentVariable("CORTAD_API_KEY", null);
         Environment.SetEnvironmentVariable("CORTAD_URL", null);
+        Environment.SetEnvironmentVariable("CORTAD_USER_HEADER", null);
         Runtime.Reset();
     }
+
+    /// <summary>What the app's id for a person or a conversation leaves as: an HMAC keyed with the API key.</summary>
+    internal static string Digest(string kind, string id) =>
+        Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(Sink.Key), Encoding.UTF8.GetBytes($"cortad:{kind}:{id}"))).ToLowerInvariant();
 
     internal static async Task<string> Chat(HttpClient client, string url, string body = Question, CancellationToken cancel = default)
     {

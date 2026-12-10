@@ -7,16 +7,15 @@ import Groq from "groq-sdk";
 import nodeFetch from "node-fetch";
 import OpenAI from "openai";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // The register line alone, with no begin, end or wrap: each request the app answers is a turn, every
 // model call it makes is in it, whichever client made the call, and the turn says who asked, in which
 // conversation, and what they received.
 
 let server, app, base, deming, M;
-const digest = (id) => createHash("sha256").update(`cortad:user:${id}`).digest("hex");
+const digest = (id) => idDigest("user", id);
 const token = (claims) => `Bearer ${btoa(JSON.stringify({ alg: "none" }))}.${btoa(JSON.stringify(claims)).replace(/=+$/, "")}.sig`;
 const chat = (model, content, extra = {}) => ({ model, messages: [{ role: "system", content: "You are the claims assistant." }, { role: "user", content }], ...extra });
 
@@ -29,7 +28,9 @@ before(async () => {
   ({ deming } = await import("../js/deming.mjs"));
   const routes = express();
   routes.use(express.json());
-  routes.post("/chat/:chatId", async (req, res) => {
+  // The app's own sign-in, as Passport leaves it: the session it checked names the user on req.
+  const signedIn = (req, _res, next) => { req.user = { id: "u_7", email: "jo@example.com" }; next(); };
+  routes.post("/chat/:chatId", signedIn, async (req, res) => {
     await axios.post(`${M}/openai/v1/chat/completions`, { model: "gpt-title", messages: [{ role: "user", content: "Name this chat." }] });
     await fetch(`${M}/healthz`);
     const openai = new OpenAI({ apiKey: "sk-test", baseURL: `${M}/openai/v1`, maxRetries: 0 });
@@ -102,13 +103,13 @@ const post = (path, body, headers = {}) => fetch(`${base}${path}`, { method: "PO
 
 test("a request's model calls become one turn, with who asked, the conversation, the answering call and what they received", async () => {
   let received;
-  const [turn, ...rest] = await turnsAfter(async () => { received = await (await post("/chat/c-123", { message: "Is my claim open? Reply to jo@example.com" }, { authorization: token({ sub: "u_7" }), "x-cortad-visit": "01938f2a-7b3c-7d4e-9f00-123456789abc" })).text(); });
+  const [turn, ...rest] = await turnsAfter(async () => { received = await (await post("/chat/c-123", { message: "Is my claim open? Reply to jo@example.com" }, { authorization: token({ sub: "u_someone_else" }), "x-cortad-visit": "01938f2a-7b3c-7d4e-9f00-123456789abc" })).text(); });
   assert.equal(rest.length, 0, "one turn for the request");
   assert.match(received, /Your claim is open\./, "the person got the answer as before");
-  assert.equal(turn.conversation, "c-123");
+  assert.equal(turn.conversation, idDigest("conversation", "c-123"));
   assert.equal(turn.conversation_source, "request");
-  assert.equal(turn.user, digest("u_7"));
-  assert.equal(turn.user_source, "token");
+  assert.equal(turn.user, digest("u_7"), "the user the app's sign-in verified, never the token's own claim");
+  assert.equal(turn.user_source, "request");
   assert.equal(turn.calls.length, 2, "the title call and the answer");
   assert.equal(turn.primary, 1, "the answer is the call that read the conversation");
   assert.equal(turn.calls[1].messages[0].content, "You are the claims assistant.", "the app's instructions travel with the call");
@@ -118,6 +119,15 @@ test("a request's model calls become one turn, with who asked, the conversation,
   assert.equal(turn.status, 200);
   assert.equal(turn.visit, "01938f2a-7b3c-7d4e-9f00-123456789abc", "the page tag's visit links the turn to its recording");
   assert.deepEqual(turn.spans.map((s) => [s.method, s.path, s.status]), [["GET", "/healthz", 404]], "the app's other requests are steps, timing and status only");
+});
+
+test("nothing a client sends names a person: a header, a body's userId, a bearer token's subject or a session cookie", async () => {
+  const [turn] = await turnsAfter(() => post("/ask", { userId: "u_body", user: "u_named", history: [{ role: "user", content: "Is my claim open?" }] }, {
+    "x-user-id": "u_header", authorization: token({ sub: "u_token" }), cookie: `connect.sid=s%3Aopaque-session-value; __session=${token({ sub: "u_clerk" }).slice(7)}`,
+  }));
+  assert.equal(turn.calls.length, 1);
+  assert.equal(turn.user, undefined, "a turn with no verified person is anonymous");
+  assert.equal(turn.user_source, undefined);
 });
 
 test("a request whose only call on a model's path is not a model call sends nothing", async () => {
@@ -163,9 +173,9 @@ test("deming.context names the person and conversation; deming.run gives a job i
   const [named] = await turnsAfter(() => post("/named", {}));
   assert.equal(named.user, digest("u_9"));
   assert.equal(named.user_source, "app");
-  assert.equal(named.conversation, "k-1");
+  assert.equal(named.conversation, idDigest("conversation", "k-1"));
   const [job] = await turnsAfter(() => deming.run(() => axios.post(`${M}/openai/v1/chat/completions`, chat("gpt-test", "q")), { conversation: "job-1" }));
-  assert.equal(job.conversation, "job-1");
+  assert.equal(job.conversation, idDigest("conversation", "job-1"));
   assert.equal(job.calls.length, 1);
 });
 

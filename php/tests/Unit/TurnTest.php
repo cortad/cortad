@@ -36,9 +36,9 @@ final class TurnTest extends TestCase
         $this->assertSame('Your claim is open.', $served['output']);
         $this->assertCount(1, $served['turns']);
         $turn = $served['turns'][0];
-        $this->assertSame(hash('sha256', 'cortad:user:user-7'), $turn['user']);
+        $this->assertSame(Sink::digest('user', 'user-7'), $turn['user']);
         $this->assertSame('header', $turn['user_source']);
-        $this->assertSame(['conv-12345', 'request'], [$turn['conversation'], $turn['conversation_source']]);
+        $this->assertSame([Sink::digest('conversation', 'conv-12345'), 'request'], [$turn['conversation'], $turn['conversation_source']]);
         $this->assertSame(['0f0e0d0c-aaaa', 200], [$turn['visit'], $turn['status']]);
         $this->assertArrayNotHasKey('aborted', $turn);
         $this->assertArrayNotHasKey('error', $turn);
@@ -109,7 +109,7 @@ final class TurnTest extends TestCase
         }, ['HTTP_X_USER_ID' => 'someone-else']);
 
         $turn = $served['turns'][0];
-        $this->assertSame([hash('sha256', 'cortad:user:member-42'), 'app', 'case-7', 'app'], [$turn['user'], $turn['user_source'], $turn['conversation'], $turn['conversation_source']]);
+        $this->assertSame([Sink::digest('user', 'member-42'), 'app', Sink::digest('conversation', 'case-7'), 'app'], [$turn['user'], $turn['user_source'], $turn['conversation'], $turn['conversation_source']]);
         $this->assertSame(['plan' => 'pro', 'email' => '[redacted:email]', 'seats' => 3], $turn['properties']);
     }
 
@@ -122,7 +122,7 @@ final class TurnTest extends TestCase
         Cortad::flush();
 
         $turn = Sink::since($before)[0];
-        $this->assertSame([hash('sha256', 'cortad:user:job-user'), 'app', 'job-1'], [$turn['user'], $turn['user_source'], $turn['conversation']]);
+        $this->assertSame([Sink::digest('user', 'job-user'), 'app', Sink::digest('conversation', 'job-1')], [$turn['user'], $turn['user_source'], $turn['conversation']]);
     }
 
     public function testASetOfPeopleKeepsTheirOwnTraits(): void

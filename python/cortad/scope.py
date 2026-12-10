@@ -64,6 +64,8 @@ def alone(call):
 class Scope:
     parent = None
     first = None
+    # () -> the user object the app's own auth left on the request, where its framework keeps one.
+    verified = None
 
     def __init__(self, said=None):
         self.start = now()

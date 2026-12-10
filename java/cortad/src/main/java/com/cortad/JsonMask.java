@@ -1,29 +1,26 @@
 package com.cortad;
 
-import java.util.Set;
-import java.util.function.UnaryOperator;
+import java.util.function.BinaryOperator;
 
 /**
  * Rewrites JSON text with its string values masked, token by token: memory stays near the size of the
- * text, where a tree of objects would be thirty times it. Keys are left as they are, and so are the
- * values of {@code keep} (ids, digests and kinds).
+ * text, where a tree of objects would be thirty times it. Keys are left as they are; each string value
+ * goes through {@code mask} with the name it is under.
  */
 final class JsonMask {
     private final JsonReader in;
     private final StringBuilder out;
-    private final Set<String> keep;
-    private final UnaryOperator<String> mask;
+    private final BinaryOperator<String> mask;
 
-    private JsonMask(String text, Set<String> keep, UnaryOperator<String> mask) {
+    private JsonMask(String text, BinaryOperator<String> mask) {
         this.in = new JsonReader(text);
         this.out = new StringBuilder(text.length());
-        this.keep = keep;
         this.mask = mask;
     }
 
     /** @throws IllegalArgumentException when text is not one whole JSON value */
-    static String of(String text, Set<String> keep, UnaryOperator<String> mask) {
-        JsonMask rewriter = new JsonMask(text, keep, mask);
+    static String of(String text, BinaryOperator<String> mask) {
+        JsonMask rewriter = new JsonMask(text, mask);
         rewriter.value(0, "");
         rewriter.in.end();
         return rewriter.out.toString();
@@ -38,7 +35,7 @@ final class JsonMask {
             case '[' -> array(depth);
             case '"' -> {
                 String text = in.string();
-                Json.quote(out, keep.contains(key) ? text : mask.apply(text));
+                Json.quote(out, mask.apply(key, text));
             }
             default -> in.copyLiteral(out);
         }

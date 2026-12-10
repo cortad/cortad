@@ -58,6 +58,7 @@ _PATCHES = {
     "wsgiref.simple_server": (servers.wsgiref,),
     "starlette.applications": (frameworks.starlette,),
     "flask": (frameworks.flask,),
+    "django.core.handlers.base": (frameworks.django_base,),
     "django.core.handlers.wsgi": (frameworks.django_wsgi,),
     "django.core.handlers.asgi": (frameworks.django_asgi,),
     "quart.app": (frameworks.quart,),

@@ -11,7 +11,6 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
-import java.util.function.BiFunction;
 import java.util.zip.GZIPOutputStream;
 
 /**
@@ -31,7 +30,11 @@ final class Wire {
     /** The first wait after a refusal that can be tried again, doubled after each; a test shortens it. */
     static volatile long backoffMillis = 1000;
     /** How a turn is read into its wire form; a test swaps it to make that fail. */
-    static volatile BiFunction<Turn, String, String> reader = Encoder::raw;
+    static volatile Reader reader = Encoder::raw;
+
+    interface Reader {
+        String read(Turn turn, String release, String key);
+    }
 
     private enum Outcome { SENT, RETRY, DROP }
 
@@ -43,6 +46,8 @@ final class Wire {
     private final String endpoint;
     private final String key;
     private final String release;
+    /** The header CORTAD_USER_HEADER names, empty when it names none. */
+    final String userHeader;
 
     private final Object lock = new Object();
     private final Deque<Turn> queue = new ArrayDeque<>();
@@ -56,10 +61,11 @@ final class Wire {
     private boolean started;
     private boolean discarded;
 
-    Wire(String endpoint, String key, String release) {
+    Wire(String endpoint, String key, String release, String userHeader) {
         this.endpoint = endpoint;
         this.key = key;
         this.release = release;
+        this.userHeader = userHeader;
     }
 
     void push(Turn turn) {
@@ -200,7 +206,7 @@ final class Wire {
         }
         byte[] raw = null;
         try {
-            raw = reader.apply(turn, release).getBytes(StandardCharsets.UTF_8);
+            raw = reader.read(turn, release, key).getBytes(StandardCharsets.UTF_8);
         } catch (Throwable fault) {
             Config.warn("encoding", "Deming could not read one turn (" + fault + "); it was dropped, not sent.");
             turn.release();

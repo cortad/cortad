@@ -4,9 +4,8 @@ import { GoogleGenAI } from "@google/genai";
 import * as ai from "ai";
 import OpenAI, { AzureOpenAI } from "openai";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // Each SDK, wrapped, against a local stand-in for its API: the app gets exactly what the SDK gives
 // it, and Cortad gets the turn with every call, its messages, output, usage and tool calls.
@@ -37,8 +36,9 @@ async function turnOf(run) {
   await deming.flush();
   const found = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.id === turn.id);
   assert.ok(found, "the turn reached Cortad");
-  assert.equal(found.user, createHash("sha256").update("cortad:user:u_42").digest("hex"), "the person goes out as the digest every path makes");
-  assert.doesNotMatch(JSON.stringify(server.batches.map((b) => b.body)), /u_42/);
+  assert.equal(found.user, idDigest("user", "u_42"), "the person goes out as the digest every path makes");
+  assert.equal(found.conversation, idDigest("conversation", "c_1"), "and so does the conversation");
+  assert.doesNotMatch(JSON.stringify(server.batches.map((b) => b.body)), /u_42|"c_1"/);
   assert.equal(found.visit, VISIT, "the page tag's visit goes with the turn");
   return { turn: found, output };
 }

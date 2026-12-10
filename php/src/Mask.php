@@ -107,11 +107,14 @@ final class Mask
         return self::scrub($bytes);
     }
 
-    /** Masks a decoded JSON value, or a traits array, leaving the values of the names in KEEP alone. */
+    /**
+     * Masks a decoded JSON value, or a traits array. The values of the names in KEEP are masked for email
+     * addresses alone, and an image or a sound sent inline leaves as its size.
+     */
     public static function value(mixed $value, string $key = ''): mixed
     {
         if (is_string($value)) {
-            return isset(self::keep()[$key]) ? $value : self::scrub($value);
+            return self::inline($value, $key) ?? (isset(self::keep()[$key]) ? self::emails($value) : self::scrub($value));
         }
         if ($value instanceof \stdClass) {
             foreach ($value as $name => $item) {
@@ -127,6 +130,22 @@ final class Mask
         }
 
         return $value;
+    }
+
+    /** An image or a sound sent inline, as its size: its bytes never leave the app, as js/capture/read.mjs reads them. */
+    private static function inline(string $value, string $key): ?string
+    {
+        if (strlen($value) <= 2048 || !(preg_match('#\Adata:[\w/+.-]+;base64,#', $value) || ($key === 'data' && preg_match('#\A[A-Za-z0-9+/=\s]+\z#', substr($value, 0, 2048))))) {
+            return null;
+        }
+
+        return '[inline ' . round(strlen($value) * 3 / 4 / 1024) . ' KB]';
+    }
+
+    /** An id or a name can be an email address; masking one leaves every other id as the evaluation needs it. */
+    private static function emails(string $value): string
+    {
+        return preg_replace('/' . self::PII[array_search('email', array_column(self::PII, 0), true)][1] . '/', '[redacted:email]', $value) ?? self::UNREADABLE;
     }
 
     private static function line(string $line): string

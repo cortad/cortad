@@ -1,0 +1,11 @@
+{
+  "key": "ct_ing_TESTKEY1abcdefghijklmnopqrstuvwx",
+  "ids": [
+    {"kind": "user", "id": "user-7", "digest": "31c0dabfe5993ee55a48174da4a4f3ad7ea14e7410d2646d4312738ba822c08f"},
+    {"kind": "user", "id": "ana@example.com", "digest": "608fd3cdd3822ea6f12b29489da8aff4aba8b3c33325b9a3d90cd2cacd93a518"},
+    {"kind": "user", "id": "42", "digest": "ccf86267aaed665004382173fecf635f468248e47c5db422d48e0a8aa56c0c43"},
+    {"kind": "conversation", "id": "+1 555 010 4477", "digest": "187bfbd7e972b424cb2aab736e5b3e4b1ba8023c69957b5d896c057e53755bdd"},
+    {"kind": "conversation", "id": "conv-12345", "digest": "b4d3f8964f5aa8e4b3c01c377bbbecffa074a32985452feaa5060e2ae03947e7"},
+    {"kind": "user", "id": "José ☃", "digest": "c062690889b92fa339e2ca430ada81cf3bfb289698ff967aa811d69c49206565"}
+  ]
+}

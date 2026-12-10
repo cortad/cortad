@@ -41,6 +41,11 @@ final class Pii {
 
     private Pii() {}
 
+    /** One kind's pattern alone, with the word edges the whole list uses. */
+    static Pattern only(String label) {
+        return Pattern.compile(KINDS.stream().filter(k -> k.label().equals(label)).findFirst().orElseThrow().pattern().replace("\\b", WORD_EDGE));
+    }
+
     static Matcher matcher(CharSequence text) {
         return ANY.matcher(text);
     }

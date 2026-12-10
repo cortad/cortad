@@ -55,7 +55,7 @@ class OkHttpTest {
 
     @Test
     void wholeAndStreamedCallsOfOneRequestAreOneTurnAndTheBytesAreTheAppsOwn() throws Exception {
-        Requests.serving(new Incoming("user-1", null, null, null, null, "/chat"), 200, turn -> {
+        Requests.serving(new Incoming(null, "user-1", null, null, null, "/chat"), 200, turn -> {
             try (Response whole = client.newCall(chat(Requests.QUESTION)).execute()) {
                 assertEquals(Model.ANSWER, whole.body().string());
             }
@@ -94,7 +94,7 @@ class OkHttpTest {
                 .dispatcher(new Dispatcher(Cortad.carry(pool))).build();
         OkHttpClient plain = new OkHttpClient.Builder().addInterceptor(new CortadInterceptor())
                 .dispatcher(new Dispatcher(pool)).build();
-        Requests.serving(new Incoming("user-1", null, null, null, null, "/chat"), 200, turn -> {
+        Requests.serving(new Incoming(null, "user-1", null, null, null, "/chat"), 200, turn -> {
             for (OkHttpClient each : List.of(carried, plain)) {
                 CompletableFuture<String> done = new CompletableFuture<>();
                 each.newCall(chat(Requests.QUESTION)).enqueue(new Callback() {

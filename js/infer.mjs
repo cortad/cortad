@@ -1,4 +1,5 @@
 import { textOf } from "./capture/read.mjs";
+import { on } from "./state.mjs";
 
 // What a request shows about who is talking and in which conversation, read when the response closes
 // from what the app's own framework already parsed (Express, Koa and most others leave it on req).
@@ -15,54 +16,35 @@ const MOST_TEXT = 32 * 1024;
 const id = (v) => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v !== "" && v.length <= MOST_ID);
 const firstId = (...vs) => vs.find(id);
 
+// The person the app's own server-side auth already verified and left on the request (Passport's
+// req.user, express-jwt's req.auth, a server-side session's user), else the header the app's own
+// gateway sets, where CORTAD_USER_HEADER names it. Nothing else a client sends names anyone.
 export function personOf(req) {
   const u = req.user ?? req.auth ?? req.session?.user;
   const fromUser = u && typeof u === "object" ? firstId(u.id, u._id?.toString?.(), u.userId, u.user_id, u.sub, u.uid) : u;
   if (id(fromUser)) return { value: String(fromUser), source: "request" };
-  const h = req.headers ?? {};
-  if (id(h["x-user-id"])) return { value: h["x-user-id"], source: "header" };
-  const b = req.body;
-  const fromBody = b && typeof b === "object" ? firstId(b.userId, b.user_id, typeof b.user === "string" ? b.user : undefined) : undefined;
-  if (id(fromBody)) return { value: String(fromBody), source: "body" };
-  const sub = tokenSubject(h.authorization);
-  if (id(sub)) return { value: String(sub), source: "token" };
-  return sessionOf(h.cookie);
+  const header = on()?.userHeader;
+  const given = header ? once(req, header) : undefined;
+  return id(given) ? { value: given, source: "header" } : null;
 }
 
-// A signed-in session the request carries as a cookie: a session token that is a JWT names its user
-// (Clerk's __session, Supabase's); an opaque one (Auth.js, express-session) stands for the person as
-// itself, and like every id leaves the app only as a digest.
-const SESSIONS = /(?:^|;\s*)(__session|__Secure-authjs\.session-token|authjs\.session-token|__Secure-next-auth\.session-token|next-auth\.session-token|sb-access-token|connect\.sid|sessionid|session|sid)=([^;]{8,4096})/;
-function sessionOf(cookie) {
-  const m = typeof cookie === "string" ? SESSIONS.exec(cookie) : null;
-  if (!m) return null;
-  let value = m[2];
-  try { value = decodeURIComponent(value); } catch {}
-  const sub = tokenSubject(`Bearer ${value}`);
-  return id(sub) ? { value: String(sub), source: "token" } : { value: `${m[1]}:${value}`, source: "session" };
+// A header's value where it arrived once. Node joins a repeated header in req.headers, and a gateway
+// that appends leaves the client's copy in the join, so one sent more than once names no one. A request
+// that keeps no copies apart (a fetch Request, a Lambda event) is read as it is.
+function once(req, name) {
+  const each = req.headersDistinct?.[name];
+  if (!each) return req.headers?.[name];
+  return each.length === 1 ? each[0] : undefined;
 }
 
-// Who opened a socket: what a Socket.IO client sent when it connected (its auth), else the upgrade
-// request (its cookies and headers, or a token in its query, where browsers put one).
-const TOKEN_KEYS = ["token", "accessToken", "access_token", "jwt", "authorization"];
-export function socketPersonOf(req, auth) {
-  if (auth && typeof auth === "object") {
-    const user = firstId(auth.userId, auth.user_id);
-    if (id(user)) return { value: String(user), source: "body" };
-    const sub = TOKEN_KEYS.map((k) => auth[k]).filter((v) => typeof v === "string").map(bearer).find(id);
-    if (sub !== undefined) return { value: String(sub), source: "token" };
-  }
-  if (!req) return null;
-  const found = personOf(req);
-  if (found) return found;
-  const query = new URLSearchParams(String(req.url ?? "").split("?")[1] ?? "");
-  const sub = TOKEN_KEYS.map((k) => query.get(k)).filter(Boolean).map(bearer).find(id);
-  return sub === undefined ? null : { value: String(sub), source: "token" };
+// Who opened a socket: the user the server's own middleware verified and left on it (Socket.IO's
+// socket.data.user), else what the upgrade request shows, as for any request.
+export function socketPersonOf(req, verified) {
+  return (verified != null && personOf({ user: verified })) || (req ? personOf(req) : null);
 }
-const bearer = (v) => tokenSubject(/^Bearer\s/i.test(v) ? v : `Bearer ${v}`);
 
-// The ids in a JSON body the app's framework read: a conversation field, the Vercel AI SDK's chat id
-// beside its messages, and a person field.
+// The conversation in a JSON body the app's framework read: a conversation field, or the Vercel AI
+// SDK's chat id beside its messages.
 export function fromBody(parts) {
   if (!parts?.length) return {};
   let body;
@@ -73,8 +55,7 @@ export function fromBody(parts) {
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) return {};
   const conversation = CONVERSATION.map((k) => body[k]).find(id) ?? (id(body.id) && Array.isArray(body.messages) ? body.id : undefined);
-  const user = firstId(body.userId, body.user_id, typeof body.user === "string" ? body.user : undefined);
-  return { conversation: conversation === undefined ? undefined : String(conversation), user: user === undefined ? undefined : String(user) };
+  return { conversation: conversation === undefined ? undefined : String(conversation) };
 }
 
 export function conversationOf(req) {
@@ -84,20 +65,6 @@ export function conversationOf(req) {
   }
   const m = IN_PATH.exec((req.originalUrl ?? req.url ?? "").split("?")[0]);
   return m ? { value: m[1], source: "request" } : null;
-}
-
-// The subject of a bearer JSON Web Token, read without verifying it: it names a person for grouping
-// only, so it is sent marked as the token's word.
-function tokenSubject(header) {
-  if (typeof header !== "string" || header.length > 8192 || !/^Bearer\s/i.test(header)) return undefined;
-  const parts = header.slice(7).trim().split(".");
-  if (parts.length !== 3) return undefined;
-  try {
-    const claims = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return firstId(claims.sub, claims.user_id, claims.uid, claims.id);
-  } catch {
-    return undefined;
-  }
 }
 
 // The text a person received, from the bytes the app sent: a stream's text events joined (a closing

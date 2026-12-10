@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +12,88 @@ namespace Cortad.Tests;
 
 public class RequestTests : RuntimeTest
 {
+    [Fact]
+    public async Task TheUserTheAppsOwnAuthenticationSignedInIsThePersonAheadOfTheGatewaysHeader()
+    {
+        await using var app = Apps.Build();
+        app.Use(async (http, next) =>
+        {
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "member-42")], "cookies"));
+            await next(http);
+        });
+        app.MapGet("/", async () => await Chat(new HttpClient(), Model.Url));
+        await app.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, app.Urls.First());
+        request.Headers.Add("X-User-Id", "header-user");
+        using var response = await new HttpClient().SendAsync(request);
+
+        var turn = Assert.Single(await Sink.Wait(1));
+        Assert.Equal((Digest("user", "member-42"), "request"), (turn.GetProperty("user").GetString(), turn.GetProperty("user_source").GetString()));
+    }
+
+    [Fact]
+    public async Task ASignedInUserWithOnlyANameIsNoOne()
+    {
+        await using var app = Apps.Build();
+        app.Use(async (http, next) =>
+        {
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "Sam")], "cookies"));
+            await next(http);
+        });
+        app.MapGet("/", async () => await Chat(new HttpClient(), Model.Url));
+        await app.StartAsync();
+        using var response = await new HttpClient().GetAsync(app.Urls.First());
+
+        var turn = Assert.Single(await Sink.Wait(1));
+        Assert.False(turn.TryGetProperty("user", out _));
+    }
+
+    [Fact]
+    public async Task NothingAClientSendsNamesAPersonUnlessTheAppNamesItsHeader()
+    {
+        Environment.SetEnvironmentVariable("CORTAD_USER_HEADER", null);
+        await using var app = Apps.Build();
+        app.MapPost("/", async (HttpContext http) =>
+        {
+            using var copy = new MemoryStream();
+            await http.Request.Body.CopyToAsync(copy);
+            return await Chat(new HttpClient(), Model.Url);
+        });
+        await app.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, app.Urls.First())
+        {
+            Content = new StringContent("""{"userId":"body-user","user":"ana","conversationId":"conv-1"}""", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-User-Id", "header-user");
+        request.Headers.Add("Authorization", "Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0b2tlbi11c2VyIn0.sig");
+        request.Headers.Add("Cookie", "sid=abcdefgh12; connect.sid=s%3Aopaque-session-value");
+        using var response = await new HttpClient().SendAsync(request);
+
+        var turn = Assert.Single(await Sink.Wait(1));
+        Assert.False(turn.TryGetProperty("user", out _));
+        Assert.Equal(Digest("conversation", "conv-1"), turn.GetProperty("conversation").GetString());
+    }
+
+    [Fact]
+    public async Task TheUserHeaderSentTwiceNamesNoOne()
+    {
+        await using var app = Apps.Build();
+        app.MapGet("/chat", async () => await Chat(new HttpClient(), Model.Url));
+        await app.StartAsync();
+        // HttpClient folds repeated values into one line, so the request is written by hand.
+        var url = new Uri(app.Urls.First());
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(url.Host, url.Port);
+        var stream = tcp.GetStream();
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(
+            $"GET /chat?conversationId=conv-12345 HTTP/1.1\r\nHost: {url.Authority}\r\nX-User-Id: client-user\r\nX-User-Id: gateway-user\r\nConnection: close\r\n\r\n"));
+        await new StreamReader(stream).ReadToEndAsync();
+
+        var turn = Assert.Single(await Sink.Wait(1));
+        Assert.False(turn.TryGetProperty("user", out _));
+        Assert.Equal(Digest("conversation", "conv-12345"), turn.GetProperty("conversation").GetString());
+    }
+
     [Fact]
     public async Task AHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived()
     {
@@ -36,9 +120,9 @@ public class RequestTests : RuntimeTest
         Assert.Equal("Your claim is open.", await response.Content.ReadAsStringAsync());
 
         var turn = Assert.Single(await Sink.Wait(1));
-        Assert.Equal(Convert.ToHexString(SHA256.HashData("cortad:user:user-7"u8)).ToLowerInvariant(), turn.GetProperty("user").GetString());
+        Assert.Equal(Digest("user", "user-7"), turn.GetProperty("user").GetString());
         Assert.Equal("header", turn.GetProperty("user_source").GetString());
-        Assert.Equal("conv-12345", turn.GetProperty("conversation").GetString());
+        Assert.Equal(Digest("conversation", "conv-12345"), turn.GetProperty("conversation").GetString());
         Assert.Equal("request", turn.GetProperty("conversation_source").GetString());
         Assert.Equal("0f0e0d0c-aaaa", turn.GetProperty("visit").GetString());
         Assert.Equal(200, turn.GetProperty("status").GetInt32());
@@ -245,7 +329,7 @@ public class RequestTests : RuntimeTest
 
         Assert.Equal(HttpVersion.Version20, response.Version);
         var turn = Assert.Single(await Sink.Wait(1));
-        Assert.Equal("thread-h2-0001", turn.GetProperty("conversation").GetString());
+        Assert.Equal(Digest("conversation", "thread-h2-0001"), turn.GetProperty("conversation").GetString());
         Assert.Equal("Your claim is open.", turn.GetProperty("delivered").GetProperty("text").GetString());
     }
 }

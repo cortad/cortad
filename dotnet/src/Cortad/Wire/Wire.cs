@@ -28,7 +28,14 @@ internal sealed class Wire
     bool _running, _stopped;
     TaskCompletionSource? _settled;
 
-    public Wire(string endpoint, string key, string release) => _delivery = new Delivery(endpoint, key, release);
+    public Wire(string endpoint, string key, string release, string? userHeader = null)
+    {
+        _delivery = new Delivery(endpoint, key, release);
+        UserHeader = userHeader;
+    }
+
+    /// <summary>The header CORTAD_USER_HEADER names, read for the person of each request.</summary>
+    public string? UserHeader { get; }
 
     public void Push(Turn turn)
     {

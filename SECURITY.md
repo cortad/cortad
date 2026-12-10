@@ -47,9 +47,15 @@ Stored previews are encrypted with the account's own key using AES-256-GCM.
 
 The API key remains inside the application. Requests are authenticated using HMAC signatures generated with that key.
 
-A person's identifier leaves the application as the SHA-256 digest of `cortad:user:<id>`, the same digest `send-history` makes, and is stored by Cortad only as an HMAC digest generated with the account's key.
+A person's and a conversation's identifiers leave the application as the HMAC-SHA256 of `cortad:user:<id>` and `cortad:conversation:<id>`, keyed with the API key, the same digests `send-history` makes. Cortad holds only the SHA-256 of that key, so it cannot test a guessed identifier, such as an email address or a phone number, against what arrives. Cortad keys each digest again with the account's own key before storing it.
 
-Application conversation identifiers are stored by Cortad only as HMAC digests generated with the account's key.
+The person is the one the application names with `identify`, or the user its own sign-in verified and left on the request. An application behind its own gateway can name the header that gateway sets in `CORTAD_USER_HEADER`. Nothing else a request carries names a person.
+
+`CORTAD_USER_HEADER` is safe only when all three of these hold; otherwise a client can name any person it likes:
+
+- The gateway overwrites the header on every request and never appends to it.
+- The gateway strips any copy a client sends, including spellings with underscores (`X_User_Id` for `X-User-Id`), or the application server drops headers with underscores. PHP, Python WSGI and Ruby Rack read both spellings as the same `HTTP_X_USER_ID`, so the application cannot tell them apart.
+- The application cannot be reached except through the gateway.
 
 ## The register line
 
@@ -58,10 +64,10 @@ Application conversation identifiers are stored by Cortad only as HMAC digests g
 - Outbound model calls, recognised by their path, over HTTP/1.1, HTTP/2 or gRPC: the request and response bodies, kept in memory up to 4 MiB a call and 64 MiB in all, and read on the background flush. Of their headers, only the response's content type and encoding are read, and gRPC's status; none is kept or sent, and the provider key in the request's headers is never read.
 - Realtime model sockets (OpenAI, Azure, Gemini Live): the events on them except audio, up to 2,000 a socket.
 - Other outbound requests made while a turn is open: the method, host, path without its query, status and timing. Never a body, a header or a query string.
-- Incoming requests: when the response closes, the ids the app's framework already parsed are read (route parameters, query, body fields named as a conversation or user id, the signed-in user), with the `x-user-id` header, the subject of a bearer token or session cookie (decoded, not verified, and never sent itself) and the page tag's visit. A JSON body, up to 256 KiB, is kept as the app reads it, for the conversation and person ids it names; the body itself is never sent.
-- Sockets the app serves (ws, Socket.IO): each text message, up to 256 KiB, for the ids it names; the upgrade request's ids as above, and a Socket.IO client's auth, for its user id or the subject of its token.
+- Incoming requests: when the response closes, the ids the app's framework already parsed are read (route parameters, query, body fields named as a conversation id), the user the app's sign-in left on the request, the header named in `CORTAD_USER_HEADER` when there is one (safe only under the three conditions in Runtime authentication and identity), and the page tag's visit. A JSON body, up to 256 KiB, is kept as the app reads it, for the conversation id it names; the body itself is never sent.
+- Sockets the app serves (ws, Socket.IO): each text message, up to 256 KiB, for the conversation id it names; the person from the upgrade request as above, or the user Socket.IO's middleware left on the socket.
 - What the person received: the bytes the app writes after the turn's first model call, for text, JSON and event streams, or the messages it sends on the socket, up to 128 KiB, read back to text on the flush.
-- Before anything leaves the app, every string of words a turn carries is masked for keys, tokens, emails, phone numbers, card numbers (Luhn-checked), IBANs, social security numbers and IP addresses. Cortad's server masks again on receipt.
+- Before anything leaves the app, every string of words a turn carries is masked for keys, tokens, emails, phone numbers, card numbers (Luhn-checked), IBANs, social security numbers and IP addresses, and an email address under an id or a name is masked too. An image or a sound sent inline leaves as its size. Cortad's server masks again on receipt.
 - A conversation the app gives no id is joined by digests of the openings of its answers, never their text.
 
 ## OpenTelemetry
@@ -76,7 +82,7 @@ The page tag masks every input. Its key contains no secret and, when configured 
 
 ## Past conversations
 
-The `send-history` command replaces conversation and personal identifiers with SHA-256 digests generated locally.
+The `send-history` command replaces conversation and personal identifiers with the HMAC-SHA256 digests the application's own runtime makes, keyed with the `CORTAD_API_KEY` it is run with.
 
 Every message passes through the same secret-masking rules used for the local preview.
 

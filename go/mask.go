@@ -3,7 +3,9 @@ package cortad
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -27,6 +29,17 @@ var pii = []struct{ label, pattern string }{
 	{"ip", `\b\d{1,3}(?:\.\d{1,3}){3}\b`},
 	{"token", `[A-Za-z0-9_-]{32,}`},
 }
+
+// email is the one pattern a kept name's value still goes through: an id or a name can be an
+// address, and masking one leaves every other id as the evaluation needs it.
+var email = func() *regexp.Regexp {
+	for _, p := range pii {
+		if p.label == "email" {
+			return regexp.MustCompile(p.pattern)
+		}
+	}
+	panic("no email pattern")
+}()
 
 var anyPII = func() *regexp.Regexp {
 	parts := make([]string, len(pii))
@@ -177,11 +190,28 @@ func maskJSON(b []byte) string {
 	return strings.TrimSuffix(out.String(), "\n")
 }
 
+var (
+	dataURL    = regexp.MustCompile(`^data:[\w/+.-]+;base64,`)
+	base64Text = regexp.MustCompile(`^[A-Za-z0-9+/=\s]+$`)
+)
+
+// inline is an image or a sound sent inline, as its size: its bytes never leave the app, as the npm
+// package's capture reads them (js/capture/read.mjs).
+func inline(s, key string) (string, bool) {
+	if len(s) <= 2048 || !(dataURL.MatchString(s) || (key == "data" && base64Text.MatchString(s[:2048]))) {
+		return "", false
+	}
+	return "[inline " + strconv.Itoa(int(math.Round(float64(len(s))*3/4/1024))) + " KB]", true
+}
+
 func masked(v any, key string) any {
 	switch x := v.(type) {
 	case string:
+		if size, ok := inline(x, key); ok {
+			return size
+		}
 		if keep[key] {
-			return x
+			return email.ReplaceAllLiteralString(x, "[redacted:email]")
 		}
 		return scrub(x)
 	case map[string]any:

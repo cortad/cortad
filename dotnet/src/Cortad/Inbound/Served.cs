@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Primitives;
@@ -74,8 +75,8 @@ internal static class Served
         }
         return new RequestFacts
         {
-            UserHeader = First(request.Headers["X-User-Id"]),
-            Authorization = First(request.Headers.Authorization),
+            SignedIn = SignedIn(request.HttpContext.User),
+            UserHeader = Runtime.Wire?.UserHeader is { } header ? Only(request.Headers[header]) : null,
             Cookie = First(request.Headers.Cookie),
             VisitHeader = First(request.Headers["X-Cortad-Visit"]),
             Path = request.Path.Value ?? "",
@@ -84,4 +85,15 @@ internal static class Served
     }
 
     static string? First(StringValues values) => values.Count > 0 ? values[0] : null;
+
+    // The named header sent more than once names no one: a gateway that appends leaves the client's
+    // copy ahead of its own.
+    static string? Only(StringValues values) => values.Count == 1 ? values[0] : null;
+
+    // The user the app's own authentication already put on the request, by its id claim only. Under cookie
+    // auth the name is often a display name, which two different people can share.
+    static string? SignedIn(ClaimsPrincipal user) =>
+        user.Identity?.IsAuthenticated == true
+            ? user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value
+            : null;
 }

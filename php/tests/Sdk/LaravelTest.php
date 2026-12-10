@@ -26,7 +26,7 @@ final class LaravelTest extends TestCase
     {
         Fpm::require();
         LaravelApp::install();
-        self::$fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()], 4);
+        self::$fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()], 4);
         self::$fpm->start();
     }
 
@@ -66,6 +66,17 @@ final class LaravelTest extends TestCase
         $this->assertRead($this->turnsAfter($before), 'gpt-test', 'conv-laravel-1', 'person-1');
     }
 
+    #[TestDox('Behind sign-in, the person is the user Laravel\'s guard resolved, not the header the request carried')]
+    public function testTheSignedInUserIsThePerson(): void
+    {
+        $before = count(Sink::read());
+        $response = $this->post('/mine');
+
+        $this->assertSame([200, 'Your claim is open.'], [$response['status'], $response['body']]);
+        $this->assertRead($turns = $this->turnsAfter($before), 'gpt-test', 'conv-laravel-1', '42');
+        $this->assertSame('request', $turns[0]['user_source']);
+    }
+
     #[TestDox('openai-php/laravel, whole and streamed, through its own binding')]
     public function testOpenAiPhpLaravel(): void
     {
@@ -84,7 +95,7 @@ final class LaravelTest extends TestCase
     public function testTheResponseIsFinishedBeforeTheSendBegins(): void
     {
         $api = new SlowCortad(1500);
-        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => $api->origin, 'PROVIDER_ORIGIN' => Sink::origin()], 2);
+        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => $api->origin, 'PROVIDER_ORIGIN' => Sink::origin()], 2);
         $fpm->start();
         try {
             $response = $fpm->request(LaravelApp::ROOT . '/public/index.php', 'POST', ['X-User-Id' => 'person-1'], '', '/http');

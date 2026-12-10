@@ -53,6 +53,9 @@ async def serve_asgi(app, scope, receive, send, guard):
 
 def _asgi_opened(scope):
     watch = opened(lambda: _asgi_asked(scope))
+    if watch is not None:
+        # The user an ASGI auth middleware verified (Starlette's, FastAPI's, Litestar's) sits on the scope.
+        watch.scope.verified = lambda: scope.get("user")
     if watch is not None and scope.get("method") in _BODIED:
         kind = length = None
         for k, v in scope.get("headers") or ():

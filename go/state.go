@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,8 +52,21 @@ func wireOn() *wire {
 		refuse("CORTAD_URL is not Cortad, so Deming is off.")
 		return nil
 	}
-	current.CompareAndSwap(nil, newWire(api+"/v1/turns", key, releaseOf()))
+	current.CompareAndSwap(nil, newWire(api+"/v1/turns", key, releaseOf(), userHeader()))
 	return current.Load()
+}
+
+var headerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+
+// userHeader is the header the app's own gateway sets to the person it signed in, where the app names
+// one in CORTAD_USER_HEADER. A client can send any header, so none is read unless the app says so.
+func userHeader() string {
+	name := strings.TrimSpace(os.Getenv("CORTAD_USER_HEADER"))
+	if name != "" && !headerName.MatchString(name) {
+		warn("user header", "CORTAD_USER_HEADER is not a header name, so no person is read from requests.")
+		return ""
+	}
+	return name
 }
 
 func on() bool { return wireOn() != nil }

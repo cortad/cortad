@@ -52,6 +52,7 @@ class CortadTest < Minitest::Test
     @model.stop
     ENV.delete("CORTAD_API_KEY")
     ENV.delete("CORTAD_URL")
+    ENV.delete("CORTAD_USER_HEADER")
   end
 
   QUESTION = '{"model":"gpt-test","messages":[{"role":"system","content":"You answer claims."},{"role":"user","content":"Is my claim open?"}]}'.freeze
@@ -93,5 +94,6 @@ class CortadTest
     [status, response_headers, text]
   end
 
-  def digest(id) = OpenSSL::Digest::SHA256.hexdigest("cortad:user:#{id}")
+  # What the app's id for a person, or with kind "conversation" for a conversation, leaves as.
+  def digest(id, kind = "user") = OpenSSL::HMAC.hexdigest("SHA256", StandIns::KEY, "cortad:#{kind}:#{id}")
 end

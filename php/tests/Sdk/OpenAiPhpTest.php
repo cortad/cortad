@@ -19,7 +19,7 @@ final class OpenAiPhpTest extends TestCase
     public function testChatWholeAndStreamed(): void
     {
         Fpm::require();
-        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
+        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
         $fpm->start();
         try {
             $before = count(Sink::read());

@@ -13,26 +13,26 @@ class HostileTest < CortadTest
     serve(app, method: "POST", input: input, headers: { "CONTENT_TYPE" => "application/json" }.merge(headers))
   end
 
-  def test_a_token_whose_subject_overflows_does_not_switch_off_the_requests_after_it
-    ask("HTTP_AUTHORIZATION" => "Bearer #{token('{"sub":1e999}')}")
+  def test_a_header_that_is_not_text_does_not_switch_off_the_requests_after_it
+    ENV["CORTAD_USER_HEADER"] = "X-User-Id"
+    ask("HTTP_X_USER_ID" => "\xff\xfe honest".dup.force_encoding("UTF-8"), "HTTP_AUTHORIZATION" => "Bearer #{token('{"sub":1e999}')}")
     ask({ "HTTP_X_USER_ID" => "honest", "HTTP_COOKIE" => "x=1" }, '{"chatId":"honest-chat-1"}')
     assert Cortad.watching?(:server)
-    hostile, honest = turns(2).sort_by { _1["user"].to_s }
-    assert_nil hostile["user"]
-    assert_equal [digest("honest"), "honest-chat-1"], honest.values_at("user", "conversation")
+    honest = turns(2).find { _1["conversation"] }
+    assert_equal [digest("honest"), digest("honest-chat-1", "conversation")], honest.values_at("user", "conversation")
     assert_equal "Your claim is open.", honest.dig("delivered", "text")
   end
 
-  def test_a_body_whose_user_overflows_does_not_switch_off_the_requests_after_it
+  def test_a_body_whose_conversation_overflows_does_not_switch_off_the_requests_after_it
     app = lambda do |env|
       env["rack.input"].read
       chat
       [200, {}, ["ok"]]
     end
-    serve(app, method: "POST", headers: { input: '{"userId":1e999,"conversationId":1e999}', "CONTENT_TYPE" => "application/json" })
-    serve(app, method: "POST", headers: { input: '{"userId":"honest"}', "CONTENT_TYPE" => "application/json" })
+    serve(app, method: "POST", headers: { input: '{"conversationId":1e999}', "CONTENT_TYPE" => "application/json" })
+    serve(app, method: "POST", headers: { input: '{"conversationId":"honest-chat-2"}', "CONTENT_TYPE" => "application/json" })
     assert Cortad.watching?(:server)
-    assert_includes turns(2).map { _1["user"] }, digest("honest")
+    assert_includes turns(2).map { _1["conversation"] }, digest("honest-chat-2", "conversation")
   end
 
   def test_a_cookie_that_is_not_text_does_not_switch_off_the_requests_after_it

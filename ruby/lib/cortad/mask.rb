@@ -52,7 +52,13 @@ module Cortad
               tool_use_id call_id toolUseId object finish_reason stop_reason finishReason event index item_id
               response_id previous_response_id responseId modelVersion status system_fingerprint].to_h { [_1, true] }.freeze
 
+    # The one pattern a kept name's value still goes through: an id or a name can be an address, and
+    # masking one leaves every other id as the evaluation needs it.
+    EMAIL = Regexp.new("(?a)#{PII.assoc('email')[1]}")
+
     module_function
+
+    def emails(text) = Text.utf8(text).gsub(EMAIL, "[redacted:email]")
 
     # One string of words, masked.
     def scrub(text)
@@ -155,9 +161,20 @@ module Cortad
       scrub(Text.utf8(text)[0, MOST_ADDRESS])[0, most]
     end
 
+    DATA_URL = %r{\Adata:[\w/+.-]+;base64,}
+    BASE64 = %r{\A[A-Za-z0-9+/=\s]+\z}
+
+    # An image or a sound sent inline, as its size: its bytes never leave the app, as the npm package's
+    # capture reads them (js/capture/read.mjs).
+    def inline(value, key)
+      return unless value.length > 2048 && (DATA_URL.match?(value) || (key == "data" && BASE64.match?(value[0, 2048])))
+
+      "[inline #{(value.length * 3 / 4.0 / 1024).round} KB]"
+    end
+
     def masked(value, key)
       case value
-      when String then KEEP[key] ? Text.utf8(value) : scrub(value)
+      when String then inline(value, key) || (KEEP[key] ? emails(value) : scrub(value))
       when Hash then value.to_h { |k, v| [k, masked(v, k)] }
       when Array then value.map { masked(_1, "") }
       else value

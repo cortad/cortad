@@ -34,7 +34,7 @@ public class PathsTests
         }
     }
 
-    static string Fixture(string name = "paths.json")
+    internal static string Fixture(string name = "paths.json")
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

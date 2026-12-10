@@ -2,13 +2,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { Stop, readSession } from "./api.mjs";
-import { goBuild, goClients, goServicesOf } from "./golang.mjs";
+import { goBuild, goClients, goDetached, goServicesOf } from "./golang.mjs";
 import { managerOf } from "./project.mjs";
 import { nearest, venvPython } from "./python.mjs";
 import { allowed, extOf, listFiles, readText } from "./files.mjs";
 import { CLIENTS, EVALS, TESTS, TOOLING, family } from "./rules.mjs";
 import { VERSION } from "./version.mjs";
-import { bearer, deliver } from "./wire.mjs";
+import { bearer, deliver, digester } from "./wire.mjs";
 
 // verify: the Deming lines in this project; where the register line is in, a self-test of capture
 // with the project's own client libraries; else the model clients still created without deming.wrap;
@@ -27,18 +27,24 @@ export async function verify(root) {
   const tests = [...selfTests(root, registered.filter((l) => /\.[cm]?[jt]sx?$/.test(l.path))), ...pythonSelfTests(root, registered.filter((l) => l.path.endsWith(".py")))];
   const failed = tests.flatMap((t) => (t.error ? [{ dir: t.dir, what: t.error }] : t.libraries.filter((l) => !l.ok).map((l) => ({ dir: t.dir, what: l.name, why: l.why }))));
   if (failed.length) throw new Stop("captureFailed", { failed });
-  const typechecks = tests.filter((x) => !x.python).map((x) => typecheck(root, x.at, registered.map((l) => l.path))).filter(Boolean);
+  // Every file add edited: the register line's, each identify line's and each Go client it wired.
+  const changed = [...new Set(lines.map((l) => l.path))];
+  const typechecks = tests.filter((x) => !x.python).map((x) => typecheck(root, x.at, changed)).filter(Boolean);
   const broken = typechecks.find((c) => c.ours);
   if (broken) throw new Stop("typecheckFailed", broken);
   // Go: the module builds with the line in it, and every model client that makes its own HTTP client has cortad.Client().
   const goModules = goServicesOf(root);
-  const builds = goModules.map((dir) => goBuild(root, dir, registered.map((l) => l.path)));
+  const builds = goModules.map((dir) => goBuild(root, dir, changed));
   const goBroken = builds.find((b) => !b.passed && b.ours);
   if (goBroken) throw new Stop("goBuildFailed", goBroken);
-  const goUnwired = goModules.flatMap((dir) => goClients(dir).filter((c) => !c.ok).map((c) => ({ ...c, path: join(relative(root, dir) || ".", c.path).replace(/^\.\//, "") })));
+  const inRoot = (dir) => (c) => ({ ...c, path: join(relative(root, dir) || ".", c.path).replace(/^\.\//, "") });
+  const goUnwired = goModules.flatMap((dir) => goClients(dir).filter((c) => !c.ok).map(inRoot(dir)));
+  const goUnjoined = goModules.flatMap((dir) => goDetached(dir).map(inRoot(dir)));
   const t = Date.now();
   const capture = tests.map((x) => ({ dir: x.dir, libraries: x.libraries.map((l) => l.name), delivered: x.delivered }));
-  const turn = { id: crypto.randomUUID(), conversation: "cortad-verify", user: "cortad-verify", start: t, end: t, input: "Sample turn from cortad verify.", output: "Received.", properties: capture.length ? { capture } : undefined, calls: [], tool_calls: [] };
+  // Verify runs before the app has its API key, so the sample's ids are keyed with the setup session.
+  const digest = digester(session.session);
+  const turn = { id: crypto.randomUUID(), conversation: await digest("conversation", "cortad-verify"), user: await digest("user", "cortad-verify"), start: t, end: t, input: "Sample turn from cortad verify.", output: "Received.", properties: capture.length ? { capture } : undefined, calls: [], tool_calls: [] };
   let res;
   try {
     res = await deliver(`${session.api}/v1/setup/verify`, bearer(session.session), { sdk: `cortad-js/${VERSION}`, lines, turns: [turn] });
@@ -50,7 +56,7 @@ export async function verify(root) {
     const data = await res.json().catch(() => ({}));
     throw new Stop("refused", { status: res.status, reason: typeof data.error === "string" ? data.error : res.statusText });
   }
-  return { lines, unwrapped: registered.length ? [] : unwrapped, capture, typechecks, builds, goUnwired };
+  return { lines, unwrapped: registered.length ? [] : unwrapped, capture, typechecks, builds, goUnwired, goUnjoined };
 }
 
 // The service's own typecheck, where it has one: its typecheck script, or tsc on its tsconfig. It fails

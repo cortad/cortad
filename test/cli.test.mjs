@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test as nodeTest } from "node:test";
-import { fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // The three commands as an agent runs them, against a local stand-in for Cortad.
 
@@ -94,6 +93,12 @@ test("verify: no Deming lines yet, then the lines found and a sample turn delive
   assert.equal(sample.auth, "Bearer ss_test");
   assert.equal(sample.gzip, true);
   assert.equal(sample.body.turns.length, 1);
+  const [turn] = sample.body.turns;
+  assert.match(turn.user, /^[0-9a-f]{64}$/, "the sample's person goes as a digest, as any turn's does");
+  assert.match(turn.conversation, /^[0-9a-f]{64}$/, "and its conversation");
+  assert.notEqual(turn.user, turn.conversation);
+  // An app whose sign-in Deming reads on its own is not asked for an identify line.
+  assert.match(stdout, /Identify users, only where the app signs people in some way Deming does not read on its own\..* Passport, .* Django auth, .* Spring Security\. Leave this one out for those/);
 });
 
 test("replay: the page tag for this account, asked for the app's address when one is given", async () => {
@@ -110,8 +115,8 @@ test("send-history: a preview sends nothing; the send carries digests and masked
     { conversation: "c_1", role: "assistant", text: "I can look into that.", at: "2026-11-30T10:04:05Z" },
     { conversation: "c_2", user: "u_7", role: "user", text: "Is my claim open?", at: "2026-12-01 09:00:00+00" },
   ].map((l) => JSON.stringify(l)).join("\n");
-  const pipe = (...args) => new Promise((resolve) => {
-    const child = execFile(bin, [...head, ...args], { cwd: root, env: env(server.origin) }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+  const pipe = (command, arg, extra = {}) => new Promise((resolve) => {
+    const child = execFile(bin, [...head, command, arg], { cwd: root, env: { ...env(server.origin), CORTAD_API_KEY: "", ...extra } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
     child.stdin.end(`${lines}\nnot a message\n`);
   });
   const before = server.batches.length;
@@ -122,14 +127,19 @@ test("send-history: a preview sends nothing; the send carries digests and masked
   assert.match(preview.stdout, /user {6}My claim was denied\. My key is \[masked\]/);
   assert.equal(server.batches.length, before);
 
-  const { code, stdout, stderr } = await pipe("send-history", "k7q2m9xd");
+  const keyless = await pipe("send-history", "k7q2m9xd");
+  assert.equal(keyless.code, 1);
+  assert.match(keyless.stderr, /with the app's key in CORTAD_API_KEY/);
+  assert.equal(server.batches.length, before, "nothing leaves without the key that hashes its ids");
+
+  const { code, stdout, stderr } = await pipe("send-history", "k7q2m9xd", { CORTAD_API_KEY: KEY });
   assert.equal(code, 0, stderr);
   assert.match(stdout, /Cortad received 2 past conversations\./);
   const part = server.batches.findLast((b) => b.url === "/api/v1/history");
   assert.equal(part.auth, "Bearer ss_test");
   assert.deepEqual(part.body.conversations.map((c) => [c.id, c.user, c.messages.length]), [
-    [createHash("sha256").update("c_1").digest("hex"), createHash("sha256").update("cortad:user:u_42").digest("hex"), 2],
-    [createHash("sha256").update("c_2").digest("hex"), createHash("sha256").update("cortad:user:u_7").digest("hex"), 1],
+    [idDigest("conversation", "c_1"), idDigest("user", "u_42"), 2],
+    [idDigest("conversation", "c_2"), idDigest("user", "u_7"), 1],
   ]);
   assert.doesNotMatch(JSON.stringify(part.body), /sk-ant|u_42|c_1/);
   assert.equal(part.body.conversations[1].messages[0].at, "2026-12-01T09:00:00.000Z");

@@ -22,7 +22,7 @@ from django.http import JsonResponse as DjangoJson
 from django.urls import path as django_path
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from flask import Flask, Response, request as flask_request
+from flask import Flask, Response, g, request as flask_request
 from google import genai
 
 from cortad import deming
@@ -136,6 +136,13 @@ def reply(thread):
     return {"answer": answer["choices"][0]["message"]["content"]}
 
 
+@web.post("/mine")
+def mine():
+    # Flask-Login keeps the user it loaded for this request on g; this app's session holds member 7.
+    g._login_user = Member(7)
+    return reply("t-mine-0001")
+
+
 @web.post("/stream")
 def streamed():
     def words():
@@ -149,8 +156,41 @@ def django_ask(request, conversation_id):
     return DjangoJson({"answer": answer["choices"][0]["message"]["content"]})
 
 
-urlpatterns = [django_path("conversations/<str:conversation_id>/ask", django_ask)]
-settings.configure(ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], SECRET_KEY="test")
+def django_mine(request, conversation_id):
+    """A view behind sign-in, as login_required guards one: it reads request.user."""
+    if not request.user.is_authenticated:
+        return DjangoJson({"error": "sign in"}, status=403)
+    return django_ask(request, conversation_id)
+
+
+class Member:
+    """A signed-in user as an app's own model has them."""
+
+    is_authenticated = True
+
+    def __init__(self, pk):
+        self.pk = self.id = pk
+
+
+class SignedIn:
+    """Django's AuthenticationMiddleware, as it lays the session's user on each request: lazily, cached
+    on the request once read. This app's session always holds member 42."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.utils.functional import SimpleLazyObject
+
+        def load():
+            request._cached_user = Member(42)
+            return request._cached_user
+        request.user = SimpleLazyObject(load)
+        return self.get_response(request)
+
+
+urlpatterns = [django_path("conversations/<str:conversation_id>/ask", django_ask), django_path("conversations/<str:conversation_id>/mine", django_mine)]
+settings.configure(ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], SECRET_KEY="test", MIDDLEWARE=[f"{__name__}.SignedIn"])
 django.setup()
 
 

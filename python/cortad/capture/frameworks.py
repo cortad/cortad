@@ -1,12 +1,13 @@
 """Frameworks watched where no watched server calls them: the ASGI and WSGI ones at their own entry
 (Starlette and FastAPI, Flask, Django, Quart, Litestar), and those that answer from a server of their
 own (Sanic, Tornado, aiohttp.web) around their handling of each request, their response read as they
-send it. A request a server already watches is left to it."""
+send it. A request a server already watches is left to it. Django's and Flask-Login's signed-in user is
+read where the framework keeps it, once the app's own code has loaded it."""
 
 from ..scope import Scope
 from ..state import context
 from .asgi import asgi_method
-from .server import HEADERS, opened
+from .server import opened, wanted
 from .wsgi import wsgi_method
 
 
@@ -15,7 +16,50 @@ def starlette(module, guard):
 
 
 def flask(module, guard):
-    return [(module.Flask, "wsgi_app", lambda original: wsgi_method(original, guard))]
+    def process_response(original):
+        def process_response(self, response):
+            guard(_verified_by, getattr(module.g, "_login_user", None))
+            return original(self, response)
+        return process_response
+
+    return [(module.Flask, "wsgi_app", lambda original: wsgi_method(original, guard)), (module.Flask, "process_response", process_response)]
+
+
+def django_base(module, guard):
+    """request.user as Django caches it once the app's code has read it, or as Django REST framework
+    sets it. One the app never read is never loaded here: that would cost a session read."""
+    from django.utils.functional import LazyObject
+
+    def user_of(request):
+        held = request.__dict__
+        given = held.get("user")
+        if isinstance(given, LazyObject):
+            given = held.get("_cached_user") or held.get("_acached_user")
+        _verified_by(given)
+
+    def get_response(original):
+        def get_response(self, request):
+            response = original(self, request)
+            guard(user_of, request)
+            return response
+        return get_response
+
+    def get_response_async(original):
+        async def get_response_async(self, request):
+            response = await original(self, request)
+            guard(user_of, request)
+            return response
+        return get_response_async
+
+    return [(module.BaseHandler, "get_response", get_response), (module.BaseHandler, "get_response_async", get_response_async)]
+
+
+def _verified_by(user):
+    """The user the app's own auth loaded, laid on the turn of the request it ran for."""
+    store = context.get()
+    scope = store if isinstance(store, Scope) else getattr(store, "parent", None)
+    if scope is not None and user is not None:
+        scope.verified = lambda: user
 
 
 def django_wsgi(module, guard):
@@ -63,8 +107,10 @@ async def _watched(watch, run, done, guard):
     return out
 
 
-def _headers(get):
-    return {name: value for name, value in ((name, get(name)) for name in HEADERS) if value is not None}
+def _headers(pairs):
+    """Every header line as the framework keeps it: its get() gives the first copy of a repeated one,
+    or joins them."""
+    return wanted((name.lower(), value) for name, value in pairs)
 
 
 def sanic(module, guard):
@@ -73,7 +119,7 @@ def sanic(module, guard):
     protocol calls it."""
 
     def asked(request):
-        return request.path, request.query_string, _headers(request.headers.get), request.match_info
+        return request.path, request.query_string, _headers(request.headers.items()), request.match_info
 
     def done(watch, request):
         response = getattr(getattr(request, "stream", None), "response", None)
@@ -126,7 +172,7 @@ def tornado(module, guard):
 
     def asked(handler):
         request = handler.request
-        return request.path, request.query, _headers(request.headers.get), getattr(handler, "path_kwargs", None)
+        return request.path, request.query, _headers(request.headers.get_all()), getattr(handler, "path_kwargs", None)
 
     def done(watch, handler):
         watch.started(handler.get_status(), handler._headers.get("Content-Type"))
@@ -162,7 +208,7 @@ def aiohttp_web(module, guard):
     StreamResponse.write, a whole answer's body is on the response it returns."""
 
     def asked(request):
-        return request.path, request.query_string, _headers(request.headers.get), dict(request.match_info)
+        return request.path, request.query_string, _headers(request.headers.items()), dict(request.match_info)
 
     def done(watch, request, response):
         watch.started(response.status, response.content_type)

@@ -6,7 +6,7 @@ namespace Cortad;
 
 /**
  * Reads a finished turn into what crosses the wire: bodies decoded and masked, paths masked, the
- * person as the digest every Cortad runtime makes of them. A call whose body no model API reads goes
+ * person and the conversation as the digests every Cortad runtime makes of them. A call whose body no model API reads goes
  * as a step, its body never leaving.
  *
  * @internal
@@ -15,15 +15,24 @@ final class RawTurn
 {
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION;
 
+    /**
+     * What the app's id for a person or a conversation leaves as: an HMAC keyed with the API key, of
+     * which Cortad keeps only the SHA-256, so no one there can test a guessed id (an email, a phone number).
+     */
+    public static function digest(string $key, string $kind, string $id): string
+    {
+        return hash_hmac('sha256', "cortad:{$kind}:{$id}", $key);
+    }
+
     /** The turn as JSON; '' for one none of whose calls was a model call, null for one that cannot be written. */
-    public static function encode(Turn $turn, string $release): ?string
+    public static function encode(Turn $turn, string $release, string $key): ?string
     {
         $raw = ['id' => $turn->id(), 'start' => $turn->start];
         if ($turn->conversation !== '') {
-            $raw += ['conversation' => $turn->conversation, 'conversation_source' => $turn->conversationSource];
+            $raw += ['conversation' => self::digest($key, 'conversation', $turn->conversation), 'conversation_source' => $turn->conversationSource];
         }
         if ($turn->user !== '') {
-            $raw += ['user' => hash('sha256', 'cortad:user:' . $turn->user), 'user_source' => $turn->userSource];
+            $raw += ['user' => self::digest($key, 'user', $turn->user), 'user_source' => $turn->userSource];
             if (($traits = People::traitsOf($turn->user)) !== null && $traits !== []) {
                 $raw['properties'] = (object) Mask::value($traits);
             }

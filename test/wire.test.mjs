@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { encode } from "../js/encode.mjs";
-import { Wire } from "../js/wire.mjs";
+import { Wire, digester } from "../js/wire.mjs";
 import { KEY, fake } from "./fake.mjs";
 
 // Cortad down, failing or refusing the key never reaches the app: flush always resolves, failed
@@ -14,6 +15,12 @@ after(() => server.close());
 
 const turn = (n = 1) => ({ id: `t${n}`, start: 1, finish: 2, input: "q", output: "a", calls: [] });
 const wireTo = (endpoint) => new Wire({ endpoint, key: KEY, sdk: "test", release: "abc" });
+
+test("ids leave as the digests every runtime makes: an HMAC keyed with the API key", async () => {
+  const fixture = JSON.parse(readFileSync(new URL("./fixtures/ids.json", import.meta.url), "utf8"));
+  const digest = digester(fixture.key);
+  assert.deepEqual(await Promise.all(fixture.ids.map((c) => digest(c.kind, c.id))), fixture.ids.map((c) => c.digest));
+});
 
 test("Cortad unreachable: flush resolves and the turn waits with backoff", async () => {
   const wire = wireTo("http://127.0.0.1:9/api/v1/turns");

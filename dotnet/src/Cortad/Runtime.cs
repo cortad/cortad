@@ -70,7 +70,7 @@ internal static class Runtime
                 Refuse("CORTAD_URL is not Cortad, so Deming is off.");
                 return null;
             }
-            return _wire = new Wire(api + "/v1/turns", key, Settings.Release());
+            return _wire = new Wire(api + "/v1/turns", key, Settings.Release(), Settings.UserHeader());
         }
     }
 }

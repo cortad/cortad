@@ -134,7 +134,7 @@ test("a library's example app gets the package in the example's own group, and r
   assert.match(readFileSync(said, "utf8"), /^remove --group example cortad$/m);
 });
 
-test("a Go service gets the blank import in the main that serves, the module pinned, and each client that makes its own HTTP client named", async () => {
+test("a Go service gets the blank import in the main that serves, the module pinned, and cortad.Client() handed to each client that makes its own HTTP client", async () => {
   const root = await copyOf("go-server");
   process.env.CORTAD_GO_LOCAL = new URL("../go", import.meta.url).pathname;
   try {
@@ -144,7 +144,13 @@ test("a Go service gets the blank import in the main that serves, the module pin
     assert.match(readFileSync(join(root, "main.go"), "utf8"), /^\t_ "github\.com\/cortad\/cortad\/go\/auto"$/m);
     assert.doesNotMatch(readFileSync(join(root, "cmd/tool/main.go"), "utf8"), /cortad/);
     assert.match(readFileSync(join(root, "go.mod"), "utf8"), /replace github\.com\/cortad\/cortad\/go => /);
-    assert.deepEqual(done.clients.map((c) => [c.path, c.what, c.fix]), [["llm.go", "openai.NewClient", "option.WithHTTPClient(cortad.Client())"]]);
+    const llm = readFileSync(join(root, "llm.go"), "utf8");
+    assert.match(llm, /openai\.NewClient\(option\.WithHTTPClient\(cortad\.Client\(\)\), option\.WithAPIKey\("sk-test"\)\)/);
+    assert.match(llm, /^\tcortad "github\.com\/cortad\/cortad\/go"$/m);
+    assert.deepEqual(done.clients, [], "every client add can wire is wired");
+    assert.ok(done.added.includes("llm.go: option.WithHTTPClient(cortad.Client())"), done.added.join("\n"));
+    const { goDetached } = await import("../js/golang.mjs");
+    assert.deepEqual(goDetached(root).map((c) => [c.path, c.line, c.what]), [["llm.go", 15, "context.Background()"]], "a handler's call with a context of its own is named");
     assert.deepEqual(add(root).map((d) => d.edited), [undefined], "running it again changes nothing");
   } finally {
     delete process.env.CORTAD_GO_LOCAL;
@@ -157,4 +163,77 @@ test("Go clients the app builds itself are named too: go-openai's NewClient and 
   writeFileSync(join(dir, "go.mod"), "module example.com/bot\n\ngo 1.22\n");
   writeFileSync(join(dir, "bot.go"), 'package main\n\nimport (\n\t"net/http"\n\n\topenai "github.com/sashabaranov/go-openai"\n)\n\nvar client = openai.NewClient("sk")\nvar hc = &http.Client{}\nvar watched = &http.Client{Transport: cortad.Transport(nil)}\n');
   assert.deepEqual(goClients(dir).map((c) => [c.line, c.what, c.ok]), [[9, "openai.NewClient", false], [10, "&http.Client", false], [11, "&http.Client", true]]);
+});
+
+test("verify names a handler's own context only where it reaches a model call", async () => {
+  const { goDetached } = await import("../js/golang.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "cortad-go-detached-"));
+  writeFileSync(join(dir, "go.mod"), "module example.com/bot\n\ngo 1.22\n");
+  writeFileSync(join(dir, "bot.go"), [
+    "package main",
+    "",
+    'import (\n\t"context"\n\t"database/sql"\n\t"net/http"\n\t"time"\n\n\t"github.com/anthropics/anthropic-sdk-go"\n)',
+    "",
+    "var client = anthropic.NewClient()",
+    "var db *sql.DB",
+    "",
+    "func history(w http.ResponseWriter, r *http.Request) {",
+    "\tctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)",
+    "\tdefer cancel()",
+    '\tdb.QueryContext(ctx, "select 1")',
+    "\tclient.Messages.New(r.Context(), anthropic.MessageNewParams{})",
+    "}",
+    "",
+    "func chat(w http.ResponseWriter, r *http.Request) {",
+    "\tctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)",
+    "\tdefer cancel()",
+    "\tclient.Messages.New(ctx, anthropic.MessageNewParams{})",
+    "}",
+    "",
+    "func summary(w http.ResponseWriter, r *http.Request) {",
+    "\tclient.Messages.New(context.TODO(), anthropic.MessageNewParams{})",
+    "}",
+    "",
+  ].join("\n"));
+  assert.deepEqual(goDetached(dir).map((c) => [c.line, c.what]), [[23, "context.Background()"], [29, "context.TODO()"]]);
+});
+
+test("where the app reads its signed-in user from a sign-in library, add names that person to Deming right after", async () => {
+  const { identifyIn } = await import("../js/identify.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "cortad-identify-"));
+  mkdirSync(join(dir, "app/api/chat"), { recursive: true });
+  const route = 'import { auth } from "@/auth";\nimport { streamText } from "ai";\n\nexport async function POST(req: Request) {\n  const session = await auth();\n  return streamText({ prompt: "hi" }).toDataStreamResponse();\n}\n';
+  writeFileSync(join(dir, "app/api/chat/route.ts"), route);
+  writeFileSync(join(dir, "app/page.tsx"), '"use client";\nimport { useChat } from "ai/react";\nconst session = await auth();\n');
+  assert.deepEqual(identifyIn(dir), ["app/api/chat/route.ts: deming.identify(session?.user?.id ?? session?.user?.email);"]);
+  const after = readFileSync(join(dir, "app/api/chat/route.ts"), "utf8");
+  assert.match(after, /^import \{ deming \} from "cortad";$/m);
+  assert.match(after, /const session = await auth\(\);\n {2}deming\.identify\(session\?\.user\?\.id \?\? session\?\.user\?\.email\);\n/);
+  assert.doesNotMatch(readFileSync(join(dir, "app/page.tsx"), "utf8"), /deming/, "a client component is left alone");
+  assert.deepEqual(identifyIn(dir), [], "running it again changes nothing");
+  const { withoutIdentify } = await import("../js/identify.mjs");
+  assert.equal(withoutIdentify(after), route, "remove takes out exactly what add put in");
+});
+
+test("the identify line add puts in reads only fields the sign-in library's own types have", async () => {
+  const { withIdentify, withoutIdentify } = await import("../js/identify.mjs");
+  const route = (imports, read) => `${imports}\n\nexport async function POST() {\n  ${read}\n  return new Response("ok");\n}\n`;
+  const cases = [
+    ['import { auth } from "@/auth";', "const session = await auth();", "deming.identify(session?.user?.id ?? session?.user?.email);"],
+    ['import { getServerSession } from "next-auth";', "const session = await getServerSession(authOptions);", "deming.identify(session?.user?.email);"],
+    ['import { getServerSession } from "next-auth/next";', "const session = await getServerSession(authOptions);", "deming.identify(session?.user?.email);"],
+    ['import { auth } from "@clerk/nextjs/server";', "const a = await auth();", "deming.identify(a.userId);"],
+    ['import { auth } from "@clerk/nextjs/server";', "const { userId } = await auth();", "deming.identify(userId);"],
+    ['import { currentUser } from "@clerk/nextjs/server";', "const user = await currentUser();", "deming.identify(user?.id);"],
+    ['import { auth } from "~/lib/auth";', "const session = await auth.api.getSession({ headers: req.headers });", "deming.identify(session?.user?.id);"],
+  ];
+  for (const [imports, read, line] of cases) {
+    const before = route(imports, read);
+    const after = withIdentify(before);
+    assert.ok(after?.includes(`  ${read}\n  ${line}\n`), `${imports}\n${after}`);
+    assert.equal(withoutIdentify(after), before, `remove takes it out again: ${imports}`);
+  }
+  for (const imports of ['import { getServerSession } from "@/lib/session";', 'import { auth } from "some-auth";', 'import { auth } from "next-auth";']) {
+    assert.equal(withIdentify(route(imports, "const session = await auth();\n  const s = await getServerSession();")), null, `a read from a library add does not know is left alone: ${imports}`);
+  }
 });

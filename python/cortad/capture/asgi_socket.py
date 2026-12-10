@@ -1,12 +1,11 @@
 """Chat over a WebSocket the app serves under ASGI (Starlette and FastAPI, Django Channels, Quart,
 Litestar), as js/capture/inbound.mjs: each text message a person sends is a turn, entered in the app's
-own task when the app receives it, with the person from the upgrade request. Nothing on the socket is
-changed or held back."""
+own task when the app receives it, with the person from the upgrade request: the user the app's auth
+middleware verified, or the header CORTAD_USER_HEADER names. Nothing on the socket is changed or held
+back."""
 
-from urllib.parse import parse_qs
-
-from ..infer import socket_person_of
-from ..state import context
+from ..infer import person_of
+from ..state import context, on
 from .server import wanted
 from .socket_turns import Turns
 
@@ -16,8 +15,7 @@ class Socket:
 
     def __init__(self, scope):
         headers = wanted((k.decode("latin-1").lower(), v.decode("latin-1")) for k, v in scope.get("headers") or ())
-        query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
-        self.turns = Turns(lambda: socket_person_of(headers, query))
+        self.turns = Turns(lambda: person_of(headers, getattr(on(), "user_header", None), scope.get("user")))
         self.token = None
 
     def received(self, message):

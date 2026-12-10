@@ -51,8 +51,8 @@ class RuntimeTest {
         sink.close();
     }
 
-    private static String digest(String user) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(("cortad:user:" + user).getBytes(StandardCharsets.UTF_8)));
+    private static String digest(String user) {
+        return Sink.digest("user", user);
     }
 
     @Test
@@ -89,7 +89,7 @@ class RuntimeTest {
     @Test
     void aServedRequestIsOneTurnWithWhoAskedAndWhatTheyReceived() throws Exception {
         HttpClient client = Requests.client();
-        Incoming incoming = new Incoming("user-7", null, "theme=dark; cortad_visit=0f0e0d0c-aaaa", null, null, "/api/ask");
+        Incoming incoming = new Incoming(null, "user-7", "theme=dark; cortad_visit=0f0e0d0c-aaaa", null, null, "/api/ask");
         Requests.serving(incoming, 200, turn -> {
             byte[] asked = "{\"conversationId\":\"conv-12345\",\"message\":\"hi\"}".getBytes(StandardCharsets.UTF_8);
             turn.body(asked, 0, asked.length);
@@ -104,7 +104,7 @@ class RuntimeTest {
         Doc turn = sink.wait(1).get(0);
         assertEquals(digest("user-7"), turn.text("user"));
         assertEquals("header", turn.text("user_source"));
-        assertEquals("conv-12345", turn.text("conversation"));
+        assertEquals(Sink.digest("conversation", "conv-12345"), turn.text("conversation"));
         assertEquals("request", turn.text("conversation_source"));
         assertEquals("0f0e0d0c-aaaa", turn.text("visit"));
         assertEquals(200, turn.number("status"));
@@ -130,7 +130,7 @@ class RuntimeTest {
     @Test
     void aRequestThatMadeNoModelCallIsLetGoNeverSent() throws Exception {
         HttpClient client = Requests.client();
-        Requests.serving(new Incoming("user-7", null, null, null, null, "/health"), 200, turn ->
+        Requests.serving(new Incoming(null, "user-7", null, null, null, "/health"), 200, turn ->
                 client.send(HttpRequest.newBuilder(URI.create(model.url() + "/search")).build(), BodyHandlers.discarding()));
         Thread.sleep(100);
         Cortad.flush(Duration.ofSeconds(1));
@@ -236,7 +236,7 @@ class RuntimeTest {
         for (int i = 0; i < 50; i++) {
             int n = i;
             pool.submit(() -> {
-                Requests.serving(new Incoming("u" + n, null, null, null, null, "/chat"), 200, turn ->
+                Requests.serving(new Incoming(null, "u" + n, null, null, null, "/chat"), 200, turn ->
                         Requests.ask(client, model.url(), Requests.QUESTION.replace("Is my claim open?", "n" + n)));
                 return null;
             });
@@ -253,7 +253,7 @@ class RuntimeTest {
     @Test
     void identifyNamesThePersonAndLaysTheirTraits() throws Exception {
         HttpClient client = Requests.client();
-        Requests.serving(new Incoming("someone-else", null, null, null, null, "/chat"), 200, turn -> {
+        Requests.serving(new Incoming(null, "someone-else", null, null, null, "/chat"), 200, turn -> {
             Cortad.identify("member-42", Map.of("plan", "pro", "email", "ana@example.com"));
             Cortad.conversation("case-7");
             Requests.ask(client, model.url(), Requests.QUESTION);
@@ -261,7 +261,7 @@ class RuntimeTest {
         Doc turn = sink.wait(1).get(0);
         assertEquals(digest("member-42"), turn.text("user"));
         assertEquals("app", turn.text("user_source"));
-        assertEquals("case-7", turn.text("conversation"));
+        assertEquals(Sink.digest("conversation", "case-7"), turn.text("conversation"));
         assertEquals("app", turn.text("conversation_source"));
         assertEquals("pro", turn.at("properties").text("plan"));
         assertEquals("[redacted:email]", turn.at("properties").text("email"));
@@ -329,7 +329,7 @@ class RuntimeTest {
         for (int i = 0; i < 50; i++) {
             int n = i;
             virtual.submit(() -> {
-                Requests.serving(new Incoming("v" + n, null, null, null, null, "/chat"), 200, turn ->
+                Requests.serving(new Incoming(null, "v" + n, null, null, null, "/chat"), 200, turn ->
                         Requests.ask(client, model.url(), Requests.QUESTION.replace("Is my claim open?", "v" + n)));
                 return null;
             });

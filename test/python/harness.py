@@ -4,6 +4,7 @@ after the import, as a .env loaded later would set it."""
 
 import base64
 import hashlib
+import hmac
 import json
 import os
 import subprocess
@@ -23,6 +24,8 @@ SERVER = subprocess.Popen(["node", str(ROOT / "test/serve.mjs")], stdout=subproc
 M = SERVER.stdout.readline().strip()
 os.environ["CORTAD_URL"] = M
 os.environ["CORTAD_API_KEY"] = KEY
+# The header these apps' gateway sets to the person it signed in, which the app names to Cortad.
+os.environ["CORTAD_USER_HEADER"] = "X-Forwarded-User"
 CHAT = f"{M}/openai/v1/chat/completions"
 ANSWER = "Your claim is open."
 
@@ -35,12 +38,18 @@ def stop():
     SERVER.stdout.close()
 
 
-def digest(user):
-    return hashlib.sha256(f"cortad:user:{user}".encode()).hexdigest()
+def digest(user, kind="user"):
+    """What the app's id for a person, or with kind "conversation" for a conversation, leaves as: an
+    HMAC keyed with its API key."""
+    return hmac.new(KEY.encode(), f"cortad:{kind}:{user}".encode(), hashlib.sha256).hexdigest()
+
+
+def chat_id(id):
+    return digest(id, "conversation")
 
 
 def token(claims):
-    """A bearer token naming the person, unsigned: Cortad reads its subject without verifying it."""
+    """A bearer token claiming a person, unsigned: what a client sends, which names no one."""
     return f"Bearer {jwt(claims)}"
 
 

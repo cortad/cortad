@@ -12,7 +12,8 @@ import (
 ```
 
 The blank import watches `http.DefaultClient`. A model client that makes its own HTTP client takes
-`cortad.Client()`:
+`cortad.Client()`, and `npx -y cortad@latest add` gives it to openai-go, the Anthropic SDK, genai and
+langchaingo where your code builds them:
 
 | Client | Line |
 |---|---|
@@ -23,7 +24,10 @@ The blank import watches `http.DefaultClient`. A model client that makes its own
 | langchaingo | `openai.New(openai.WithHTTPClient(cortad.Client()))` |
 
 Calls made with the request's context (`r.Context()`, gin's `c` or `c.Request.Context()`, echo's
-`c.Request().Context()`) are one turn per request. Wrap the server's handler to add who asked, in which
+`c.Request().Context()`) are one turn per request, and so are calls a goroutine makes with it after the
+handler has answered (`context.WithoutCancel(r.Context())`). A call made with `context.Background()`
+inside a handler is a turn of its own, without the person or the conversation; `cortad verify` names
+each one. Wrap the server's handler to add who asked, in which
 conversation, and what they received:
 
 ```go
@@ -37,7 +41,16 @@ after authentication names them, with plain traits Deming groups people by:
 cortad.Identify(r.Context(), user.ID, map[string]any{"plan": user.Plan})
 ```
 
-`cortad.Conversation(ctx, id)` names the conversation where the request does not.
+`cortad.Conversation(ctx, id)` names the conversation where the request does not. Behind a gateway of
+your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. That is
+safe only when all three of these hold; otherwise a client can name any person it likes:
+
+- the gateway overwrites the header on every request and never appends to it;
+- the gateway strips any copy a client sends, including spellings with underscores (`X_User_Id` for
+  `X-User-Id`), or your server drops headers with underscores;
+- the app cannot be reached except through the gateway.
+
+Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 ## What it does to your app
 

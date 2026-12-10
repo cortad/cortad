@@ -13,6 +13,8 @@ const sse = (res, events, named = false) => {
   res.end(named ? "" : "data: [DONE]\n\n");
 };
 export const KEY = "ct_ing_TESTKEY1abcdefghijklmnopqrstuvwx";
+// What an app's id for a person or a conversation leaves as: an HMAC keyed with its API key.
+export const idDigest = (kind, id) => createHmac("sha256", KEY).update(`cortad:${kind}:${id}`).digest("hex");
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 // The check /v1/ingest makes (src/ingest/auth.ts in the API): the key's id, and an HMAC keyed with

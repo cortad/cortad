@@ -93,14 +93,18 @@ const sendWithin = (context) => {
 
 const headerOf = (headers, name) => headers && Object.entries(headers).find(([k]) => k.toLowerCase() === name)?.[1];
 
-// An API Gateway (REST or HTTP) or Function URL event, as the request infer.mjs reads.
+// An API Gateway (REST or HTTP) or Function URL event, as the request infer.mjs reads: its user is the
+// one the gateway's authorizer verified before the function ran (a JWT or Cognito authorizer's claims,
+// a Lambda authorizer's principal or context).
 function requestOf(event) {
   if (!event || typeof event !== "object") return { headers: {} };
   const headers = Object.fromEntries(Object.entries(event.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   const query = event.queryStringParameters ?? undefined;
+  const authorizer = event.requestContext?.authorizer;
+  const user = authorizer?.jwt?.claims ?? authorizer?.claims ?? (authorizer?.principalId ? { id: authorizer.principalId } : authorizer?.lambda);
   let body;
   try { body = typeof event.body === "string" ? JSON.parse(event.isBase64Encoded ? atob(event.body) : event.body) : event.body; } catch {}
-  return { url: event.rawPath ?? event.path ?? "", headers, params: event.pathParameters ?? undefined, query, body };
+  return { url: event.rawPath ?? event.path ?? "", headers, params: event.pathParameters ?? undefined, query, body, user };
 }
 
 export const deming = {

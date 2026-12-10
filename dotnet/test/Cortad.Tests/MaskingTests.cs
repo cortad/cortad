@@ -33,6 +33,38 @@ public class MaskingTests
     }
 
     [Fact]
+    public void AnEmailUnderAKeptNameIsMaskedAndEveryOtherIdStays()
+    {
+        var body = JsonDocument.Parse(Mask.Body("""{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}"""u8, "application/json")).RootElement;
+        var messages = body.GetProperty("messages");
+
+        Assert.Equal("chat:[redacted:email]", body.GetProperty("id").GetString());
+        Assert.Equal(["[redacted:email]", "lookup"], messages.EnumerateArray().Select(m => m.GetProperty("name").GetString()));
+        Assert.Equal("call_0123456789abcdefghijklmnopqrstuv", messages[1].GetProperty("tool_call_id").GetString());
+    }
+
+    [Fact]
+    public void AnImageOrASoundSentInlineLeavesAsItsSize()
+    {
+        var image = string.Concat(Enumerable.Repeat("iVBORw0KGgo", 400));
+        var body = Mask.Body(Encoding.UTF8.GetBytes($$$"""{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,{{{image}}}"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"{{{image}}}"}}]}],"note":{"data":"{{{image}}}"}}"""), "application/json");
+
+        Assert.DoesNotContain("iVBORw0KGgo", body);
+        Assert.Equal(3, body.Split("\"[inline 3 KB]\"").Length - 1);
+    }
+
+    [Fact]
+    public void IdsLeaveAsTheDigestsEveryRuntimeMakes()
+    {
+        using var fixture = JsonDocument.Parse(File.ReadAllText(PathsTests.Fixture("ids.json")));
+        var key = fixture.RootElement.GetProperty("key").GetString()!;
+        foreach (var id in fixture.RootElement.GetProperty("ids").EnumerateArray())
+        {
+            Assert.Equal(id.GetProperty("digest").GetString(), TurnWriter.Digest(key, id.GetProperty("kind").GetString()!, id.GetProperty("id").GetString()!));
+        }
+    }
+
+    [Fact]
     public void EventsAreMaskedLineByLine()
     {
         var masked = Mask.Body("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n"u8, "text/event-stream");

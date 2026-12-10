@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // The SDKs apps actually run, across their major versions: older majors sent through node-fetch, newer
 // ones through the runtime's fetch, each with its own retries and stream readers. Every one is called
@@ -101,7 +101,7 @@ for (const [name, calls] of Object.entries(SDKS)) {
     await deming.run(calls, { conversation: name });
     await new Promise((r) => setTimeout(r, 30));
     await deming.flush();
-    const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === name);
+    const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === idDigest("conversation", name));
     assert.ok(turn, "no turn arrived");
     assert.equal(turn.calls.length, 2, `calls: ${JSON.stringify(turn.calls.map((c) => c.model))}`);
     for (const call of turn.calls) {

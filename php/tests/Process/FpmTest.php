@@ -22,7 +22,7 @@ final class FpmTest extends TestCase
         Fpm::require();
         self::$cortad = new SlowCortad(self::DELAY_MS);
         self::$fpm = new Fpm([
-            'CORTAD_API_KEY' => Sink::KEY,
+            'CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id',
             'CORTAD_URL' => self::$cortad->origin,
             'PROVIDER_ORIGIN' => Sink::origin(),
         ]);
@@ -51,7 +51,7 @@ final class FpmTest extends TestCase
 
     public function testEveryRequestAtOnceIsItsOwnTurnWithItsOwnPerson(): void
     {
-        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
+        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
         $fpm->start();
         try {
             $before = count(Sink::raw());
@@ -74,7 +74,7 @@ final class FpmTest extends TestCase
     public function testACallMadeByAShutdownFunctionOfTheAppIsStillInTheTurn(): void
     {
         $before = count(Sink::raw());
-        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
+        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
         $fpm->start();
         try {
             $fpm->request(__DIR__ . '/../Apps/late.php');
@@ -89,7 +89,7 @@ final class FpmTest extends TestCase
     public function testAnUncaughtExceptionIsTheTurnsErrorAndItsStatusIsThePersons(): void
     {
         $before = count(Sink::raw());
-        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
+        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
         $fpm->start();
         try {
             $response = $fpm->request(__DIR__ . '/../Apps/crash.php');
@@ -107,7 +107,7 @@ final class FpmTest extends TestCase
     public function testStreamingToThePersonIsAsImmediateAsBefore(): void
     {
         $before = count(Sink::raw());
-        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()], 8, ['output_buffering' => '0']);
+        $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()], 8, ['output_buffering' => '0']);
         $fpm->start();
         try {
             $response = $fpm->request(__DIR__ . '/../Apps/stream.php');

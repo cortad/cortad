@@ -33,6 +33,19 @@ internal static class Settings
         return ours || local ? $"{url.Scheme}://{url.Authority}/api" : null;
     }
 
+    /// <summary>
+    /// The header the app's own gateway sets to the person it signed in, where the app names one in
+    /// CORTAD_USER_HEADER. A client can send any header, so none is read unless the app says so.
+    /// </summary>
+    public static string? UserHeader()
+    {
+        var name = Environment.GetEnvironmentVariable("CORTAD_USER_HEADER")?.Trim();
+        if (string.IsNullOrEmpty(name)) return null;
+        if (name.Length <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) return name;
+        Warnings.Once("user header", "CORTAD_USER_HEADER is not a header name, so no person is read from requests.");
+        return null;
+    }
+
     public static string Release()
     {
         foreach (var name in ReleaseVars)

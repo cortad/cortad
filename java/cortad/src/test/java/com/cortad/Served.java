@@ -66,7 +66,7 @@ public final class Served {
         }
         assertEquals(ASKED, turn.text("input"), turn.toString());
         assertEquals(ANSWER, turn.text("output"), turn.toString());
-        assertEquals("conv-java-1", turn.text("conversation"), turn.toString());
+        assertEquals(Sink.digest("conversation", "conv-java-1"), turn.text("conversation"), turn.toString());
         assertTrue(turn.at("user").present() && !turn.text("user").isEmpty(), turn.toString());
     }
 
@@ -86,7 +86,7 @@ public final class Served {
             assertEquals(ASKED, turn.text("input"), turn.toString());
             if (turn.at("user").present() && !turn.text("user").isEmpty()) {
                 people++;
-                assertEquals("conv-java-1", turn.text("conversation"), turn.toString());
+                assertEquals(Sink.digest("conversation", "conv-java-1"), turn.text("conversation"), turn.toString());
                 assertEquals(ANSWER, turn.text("output"), turn.toString());
             }
         }

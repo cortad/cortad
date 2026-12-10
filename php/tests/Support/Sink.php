@@ -13,6 +13,12 @@ final class Sink
 {
     public const KEY = 'ct_ing_TESTKEY1abcdefghijklmnopqrstuvwx';
 
+    /** What the app's id for a person or a conversation leaves as: an HMAC keyed with the API key. */
+    public static function digest(string $kind, string $id): string
+    {
+        return hash_hmac('sha256', "cortad:{$kind}:{$id}", self::KEY);
+    }
+
     private static string $origin = '';
 
     public static function start(): void

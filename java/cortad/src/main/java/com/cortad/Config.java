@@ -64,12 +64,26 @@ final class Config {
                 refuse("CORTAD_URL is not Cortad, so Deming is off.");
                 return null;
             }
-            CURRENT.compareAndSet(null, new Wire(api + "/v1/turns", key, release()));
+            CURRENT.compareAndSet(null, new Wire(api + "/v1/turns", key, release(), userHeader()));
             return CURRENT.get();
         } finally {
             looked = true;
             lookAfter = System.nanoTime() + LOOK_AGAIN_NANOS;
         }
+    }
+
+    /**
+     * The header the app's own gateway sets to the person it signed in, where the app names one in
+     * CORTAD_USER_HEADER; empty when it names none. A client can send any header, so none is read unless
+     * the app says so.
+     */
+    private static String userHeader() {
+        String name = env("CORTAD_USER_HEADER").strip();
+        if (name.isEmpty() || name.matches("[A-Za-z0-9-]{1,64}")) {
+            return name;
+        }
+        warn("user header", "CORTAD_USER_HEADER is not a header name, so no person is read from requests.");
+        return "";
     }
 
     static boolean on() {

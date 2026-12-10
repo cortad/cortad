@@ -119,6 +119,15 @@ final class Runtime
         }
     }
 
+    /** The user the app's own sign-in resolved for the open request: its person, unless the app named one. */
+    public function signedIn(string $user): void
+    {
+        $turn = $this->current;
+        if ($turn !== null && $turn->user === '' && $user !== '') {
+            [$turn->user, $turn->userSource] = [$user, 'request'];
+        }
+    }
+
     public function conversation(string $id): void
     {
         $turn = $this->current;

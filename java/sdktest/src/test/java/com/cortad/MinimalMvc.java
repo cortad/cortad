@@ -21,7 +21,7 @@ public final class MinimalMvc implements Callable<Integer>, AutoCloseable {
     @Override
     public Integer call() {
         String origin = System.getProperty("cortad.test.origin");
-        Config.environment = Map.of("CORTAD_API_KEY", Sink.KEY, "CORTAD_URL", origin)::get;
+        Config.environment = Map.of("CORTAD_API_KEY", Sink.KEY, "CORTAD_URL", origin, "CORTAD_USER_HEADER", "X-User-Id")::get;
         Wire.idleMillis = 5;
         // A second Tomcat in this process, which the test's own app already holds, may not register it again.
         TomcatURLStreamHandlerFactory.disable();

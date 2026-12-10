@@ -1,5 +1,5 @@
-require "digest"
 require "json"
+require "openssl"
 require "zlib"
 require_relative "mask"
 require_relative "match"
@@ -7,8 +7,8 @@ require_relative "text"
 require_relative "traits"
 
 module Cortad
-  # A finished turn as it crosses the wire: bodies decoded and masked, the person as the digest every
-  # Cortad runtime makes of them.
+  # A finished turn as it crosses the wire: bodies decoded and masked, the person and the conversation as
+  # the digests every Cortad runtime makes of them.
   module Encode
     MOST_INFLATED = 16 << 20
     MOST_HOST = 255
@@ -17,10 +17,10 @@ module Cortad
     module_function
 
     # The turn is finished: nothing writes to it but a call that is still open, which locks its own bytes.
-    def raw(turn)
+    def raw(turn, key)
       out = { id: turn.id }
-      person(turn, out)
-      conversation(turn, out)
+      person(turn, out, key)
+      conversation(turn, out, key)
       out[:start] = turn.start
       out[:end] = turn.end if turn.end.positive?
       out[:status] = turn.status if turn.status.positive?
@@ -46,19 +46,23 @@ module Cortad
       out[:delivered] = { type: Text.utf8(type), text: Mask.body(text, type) }
     end
 
-    def person(turn, out)
+    # What the app's id for a person or a conversation leaves as: an HMAC keyed with the API key, of which
+    # Cortad keeps only the SHA-256, so no one there can test a guessed id (an email, a phone number).
+    def digest(key, kind, id) = OpenSSL::HMAC.hexdigest("SHA256", key, "cortad:#{kind}:#{id}")
+
+    def person(turn, out, key)
       return unless turn.user
 
-      out[:user] = Digest::SHA256.hexdigest("cortad:user:#{turn.user}")
+      out[:user] = digest(key, "user", turn.user)
       out[:user_source] = turn.user_source
       traits = Traits.for(turn.user)
       out[:properties] = traits.transform_values { Mask.masked(_1, "") } if traits
     end
 
-    def conversation(turn, out)
+    def conversation(turn, out, key)
       return unless turn.conversation
 
-      out[:conversation] = Text.utf8(turn.conversation)
+      out[:conversation] = digest(key, "conversation", turn.conversation)
       out[:conversation_source] = turn.conversation_source
     end
 

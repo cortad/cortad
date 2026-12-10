@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // A streamed answer reads the same however the network cuts it. Each provider's stream is replayed
 // whole, then in random pieces with a pause between them (a multi-byte character split across two
@@ -103,7 +103,7 @@ for (const [name, path, body] of CASES) {
     await new Promise((r) => setTimeout(r, 30));
     await deming.flush();
     const turns = server.batches.flatMap((b) => b.body.turns ?? []);
-    const callOf = (conversation) => turns.find((t) => t.conversation === conversation)?.calls?.[0];
+    const callOf = (conversation) => turns.find((t) => t.conversation === idDigest("conversation", conversation))?.calls?.[0];
     const whole = callOf(runs[0]);
     const answer = type.includes("eventstream") ? "Your claim is open." : "est ouverte, réglée ✓ 確認.";
     assert.ok(JSON.stringify(whole?.output ?? null).includes(answer), `the whole replay gave ${JSON.stringify(whole)}`);

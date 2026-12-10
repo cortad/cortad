@@ -113,7 +113,7 @@ async function runRemove(root) {
 
 async function runVerify(root) {
   const W = WORDS.verify;
-  const { lines, unwrapped, capture, typechecks, builds = [], goUnwired = [] } = await verify(root);
+  const { lines, unwrapped, capture, typechecks, builds = [], goUnwired = [], goUnjoined = [] } = await verify(root);
   out(W.found);
   for (const l of lines.slice(0, 8)) out(`  ${l.path}:${l.line}  ${l.what}`);
   for (const c of capture) out(say(W.capture, { dir: c.dir, libraries: c.libraries.join(", "), delivered: c.delivered ? W.yes : W.no }));
@@ -124,6 +124,11 @@ async function runVerify(root) {
     out(W.goUnwired);
     for (const c of goUnwired.slice(0, 8)) out(`  ${c.path}:${c.line}  ${c.what}: ${c.fix}`);
   }
+  if (goUnjoined.length) {
+    out();
+    out(W.goUnjoined);
+    for (const c of goUnjoined.slice(0, 8)) out(`  ${c.path}:${c.line}  ${c.what}: ${c.fix}`);
+  }
   if (unwrapped.length) {
     out();
     out(W.unwrapped);
@@ -133,7 +138,8 @@ async function runVerify(root) {
   out(W.verified);
   out(W.finish);
   out();
-  out(say(W.recommend, { identify: identifyLine(root), run: RUN }));
+  const identified = lines.some((l) => l.what === "deming.identify" || l.what === "cortad.Identify");
+  out(say(identified ? W.recommendReplay : W.recommend, { identify: identifyLine(root), run: RUN }));
 }
 
 // The line that names a signed-in person, in the language of the files that call the model.
@@ -172,8 +178,10 @@ async function runHistory(root, args) {
   }
   const code = args[0]?.trim().toUpperCase();
   if (!code || !CODE.test(code)) throw new Stop("historyCode");
+  const key = process.env.CORTAD_API_KEY ?? "";
+  if (!key.startsWith("ct_ing_")) throw new Stop("historyKey");
   const session = await openSession(root, apiOf(process.env.CORTAD_URL), code);
-  const r = await sendHistory(process.stdin, session);
+  const r = await sendHistory(process.stdin, session, key);
   out(count("sent", r.taken));
   if (r.already) out(count("already", r.already));
   if (r.full || r.over) out(W.full);

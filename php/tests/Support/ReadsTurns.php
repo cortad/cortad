@@ -23,7 +23,7 @@ trait ReadsTurns
         }
         $this->assertSame(self::$asked, $turn['input']);
         $this->assertSame('Your claim is open.', $turn['output']);
-        $this->assertSame($conversation, $turn['conversation']);
-        $this->assertSame(hash('sha256', "cortad:user:{$user}"), $turn['user']);
+        $this->assertSame(Sink::digest('conversation', $conversation), $turn['conversation']);
+        $this->assertSame(Sink::digest('user', $user), $turn['user']);
     }
 }

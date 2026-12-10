@@ -30,35 +30,35 @@ final class InferTest extends TestCase
         return [$turn->user, $turn->userSource, $turn->conversation, $turn->conversationSource];
     }
 
-    public function testTheUserHeaderNamesThePerson(): void
+    public function testTheHeaderTheAppNamesNamesThePerson(): void
     {
         $this->assertSame(['u-1', 'header', '', ''], self::read(['HTTP_X_USER_ID' => 'u-1']));
+        $this->assertSame(['', '', '', ''], self::read(['HTTP_X_USER_ID' => str_repeat('x', 201)]), 'an id longer than the limit is not one');
     }
 
-    public function testTheBodyNamesThePersonAndTheConversation(): void
+    public function testNothingAClientSendsNamesAPerson(): void
+    {
+        putenv('CORTAD_USER_HEADER');
+        try {
+            $server = ['HTTP_X_USER_ID' => 'u-1', 'HTTP_AUTHORIZATION' => 'Bearer ' . self::token(['sub' => 'sub-1']), 'HTTP_COOKIE' => 'sid=abcdefgh12345; __session=' . urlencode(self::token(['sub' => 'jwt-user'])), 'CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => '60'];
+            $this->assertSame(['', '', 'c-abc', 'request'], self::read($server, '{"userId":"u-2","user":"ana","conversationId":"c-abc"}'));
+        } finally {
+            putenv('CORTAD_USER_HEADER=X-User-Id');
+        }
+    }
+
+    public function testTheBodyNamesTheConversation(): void
     {
         $server = ['CONTENT_TYPE' => 'application/json; charset=utf-8', 'CONTENT_LENGTH' => '60'];
-        $this->assertSame(['42', 'body', 'c-abc', 'request'], self::read($server, '{"user_id":42,"conversationId":"c-abc"}'));
-        $this->assertSame(['ana', 'body', 'thread-9', 'request'], self::read($server, '{"user":"ana","thread_id":"thread-9"}'));
+        $this->assertSame(['', '', 'c-abc', 'request'], self::read($server, '{"user_id":42,"conversationId":"c-abc"}'));
+        $this->assertSame(['', '', 'thread-9', 'request'], self::read($server, '{"thread_id":"thread-9"}'));
         $this->assertSame(['', '', 'chat-id-1', 'request'], self::read($server, '{"id":"chat-id-1","messages":[]}'));
     }
 
     public function testABodyThatIsNotJsonOrIsTooBigIsNotRead(): void
     {
-        $this->assertSame(['', '', '', ''], self::read(['CONTENT_TYPE' => 'text/plain'], '{"userId":"u"}'));
-        $this->assertSame(['', '', '', ''], self::read(['CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => (string) (300 << 10)], '{"userId":"u"}'));
-    }
-
-    public function testTheSubjectOfABearerTokenNamesThePerson(): void
-    {
-        $this->assertSame(['sub-1', 'token', '', ''], self::read(['HTTP_AUTHORIZATION' => 'Bearer ' . self::token(['sub' => 'sub-1'])]));
-    }
-
-    public function testASessionCookieNamesThePerson(): void
-    {
-        $this->assertSame(['sid:abcdefgh12345', 'session', '', ''], self::read(['HTTP_COOKIE' => 'a=b; sid=abcdefgh12345']));
-        $this->assertSame(['jwt-user', 'token', '', ''], self::read(['HTTP_COOKIE' => '__session=' . urlencode(self::token(['sub' => 'jwt-user']))]));
-        $this->assertSame(['', '', '', ''], self::read(['HTTP_COOKIE' => 'laravel_session=abcdefgh12345']));
+        $this->assertSame(['', '', '', ''], self::read(['CONTENT_TYPE' => 'text/plain'], '{"chatId":"chat-text-1"}'));
+        $this->assertSame(['', '', '', ''], self::read(['CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => (string) (300 << 10)], '{"chatId":"chat-big-1"}'));
     }
 
     public function testTheConversationComesFromTheQueryOrThePath(): void

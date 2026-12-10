@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // Chat over a WebSocket the app serves: each message a person sends is a turn, with the conversation
-// its payload names, the person from the socket's upgrade request or Socket.IO's auth, and the words
-// the app sent back on the socket.
+// its payload names, the person the app's own check of the upgrade or Socket.IO's middleware left on
+// the socket, and the words the app sent back on the socket.
 
 let server, M;
-const digest = (id) => createHash("sha256").update(`cortad:user:${id}`).digest("hex");
+const digest = (id) => idDigest("user", id);
 const jwt = (sub) => `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.sig`;
 const ask = async (content) => {
   const res = await fetch(`${M}/openai/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "gpt-test", messages: [{ role: "user", content }] }) });
@@ -29,13 +28,17 @@ async function turnsOf(conversation) {
   await new Promise((r) => setTimeout(r, 1_300));
   const { deming } = await import("../js/deming.mjs");
   await deming.flush();
-  return server.batches.flatMap((b) => b.body.turns ?? []).filter((t) => t.conversation === conversation);
+  return server.batches.flatMap((b) => b.body.turns ?? []).filter((t) => t.conversation === idDigest("conversation", conversation));
 }
 
-test("ws: a turn per message, the person from a token in the upgrade's query", async () => {
+test("ws: a turn per message, the person the app's check of the upgrade left on its request", async () => {
   const { WebSocketServer, WebSocket } = await import("ws");
   const http = createServer();
-  const wss = new WebSocketServer({ server: http });
+  const wss = new WebSocketServer({ noServer: true });
+  http.on("upgrade", (req, socket, head) => {
+    req.user = { id: "u_ws" };
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+  });
   wss.on("connection", (socket) => socket.on("message", async (data) => {
     const { conversationId, message } = JSON.parse(data);
     const answer = await ask(message);
@@ -43,7 +46,7 @@ test("ws: a turn per message, the person from a token in the upgrade's query", a
     socket.send(JSON.stringify({ type: "done" }));
   }));
   await new Promise((r) => http.listen(0, "127.0.0.1", r));
-  const client = new WebSocket(`ws://127.0.0.1:${http.address().port}/chat?token=${jwt("u_ws")}`);
+  const client = new WebSocket(`ws://127.0.0.1:${http.address().port}/chat?token=${jwt("u_someone_else")}`);
   await new Promise((r) => client.once("open", r));
   for (const message of ["Is my claim open?", "When will it be paid?"]) {
     const done = new Promise((r) => client.on("message", (d) => JSON.parse(d).type === "done" && r()));
@@ -62,16 +65,17 @@ test("ws: a turn per message, the person from a token in the upgrade's query", a
   }
 });
 
-for (const transports of [["websocket"], ["polling", "websocket"], ["polling"]]) test(`Socket.IO over ${transports.join(" then ")}: a turn per event, the person from the client's auth`, async () => {
+for (const transports of [["websocket"], ["polling", "websocket"], ["polling"]]) test(`Socket.IO over ${transports.join(" then ")}: a turn per event, the person its middleware verified`, async () => {
   const { Server } = await import("socket.io");
   const { io } = await import("socket.io-client");
   const http = createServer();
   const sio = new Server(http);
+  sio.use((socket, next) => { socket.data.user = { id: "u_sio" }; next(); });
   sio.on("connection", (socket) => socket.on("chat", async ({ conversationId, message }) => {
     socket.emit("answer", { conversationId, text: await ask(message) });
   }));
   await new Promise((r) => http.listen(0, "127.0.0.1", r));
-  const client = io(`http://127.0.0.1:${http.address().port}`, { transports, upgrade: transports.length > 1, auth: { token: jwt("u_sio") } });
+  const client = io(`http://127.0.0.1:${http.address().port}`, { transports, upgrade: transports.length > 1, auth: { token: jwt("u_someone_else"), userId: "u_claimed" } });
   for (const message of ["Is my claim open?", "When will it be paid?"]) {
     await new Promise((r) => { client.once("answer", r); client.emit("chat", { conversationId: `conv-sio-${transports}`, message }); });
   }
@@ -81,7 +85,7 @@ for (const transports of [["websocket"], ["polling", "websocket"], ["polling"]])
   assert.equal(turns.length, 2);
   for (const t of turns) {
     assert.equal(t.user, digest("u_sio"));
-    assert.equal(t.user_source, "token");
+    assert.equal(t.user_source, "request");
     assert.equal(t.delivered.text, "Your claim is open.");
   }
 });

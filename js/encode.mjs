@@ -1,9 +1,12 @@
+import { emails } from "./pii.mjs";
+
 const MOST_STRING = 64 * 1024;
 const DEEPEST = 24;
 
-// Ids, digests and names a mask must never touch; every other string a turn carries is words. A name
-// keeps a string or a list of strings, never what an object under it holds, and `user` is the person's
-// digest on the turn itself alone: inside what the app sent a model it is words like any other.
+// Ids, digests and names a mask leaves as they are, but for an email address in one; every other string
+// a turn carries is words. A name keeps a string or a list of strings, never what an object under it
+// holds, and `user` is the person's digest on the turn itself alone: inside what the app sent a model it
+// is words like any other.
 const KEEP = new Set(["id", "conversation", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId"]);
 
 // JSON for anything an app hands a model: long strings cut with a count, bytes as their size,
@@ -44,7 +47,7 @@ function json(value, stack, depth, clean) {
     else {
       const parts = [];
       for (const k of Object.keys(value)) {
-        const v = json(value[k], stack, depth + 1, clean && !kept(k, value[k], depth) ? clean : undefined);
+        const v = json(value[k], stack, depth + 1, clean && (kept(k, value[k], depth) ? emails : clean));
         if (v !== undefined) parts.push(`${JSON.stringify(k)}:${v}`);
       }
       out = `{${parts.join(",")}}`;

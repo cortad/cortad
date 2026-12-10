@@ -44,6 +44,15 @@ def _as_python(pattern):
 _ANY = re.compile("|".join(f"({_as_python(p)})" for _, p in PII), re.ASCII)
 
 
+# The one pattern a value under a kept name (an id, a name) still goes through: either can be an email
+# address, and masking one leaves every other id as the evaluation needs it.
+_EMAIL = re.compile(_as_python(next(p for label, p in PII if label == "email")), re.ASCII)
+
+
+def emails(text):
+    return _EMAIL.sub("[redacted:email]", text) if isinstance(text, str) and len(text) >= 7 else text
+
+
 def scrub(text):
     if not isinstance(text, str) or len(text) < 7:
         return text

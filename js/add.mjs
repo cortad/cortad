@@ -4,13 +4,15 @@ import { dirname, join } from "node:path";
 import { Stop } from "./api.mjs";
 import { lambdaHandlers, withLambda } from "./lambda.mjs";
 import { addToGo, goServicesOf } from "./golang.mjs";
+import { identifyIn } from "./identify.mjs";
 import { entryOf, installCommand, managerOf, servicesOf, shown, withLine } from "./project.mjs";
 import { exampleGroup, pythonEntriesOf, pythonInstall, pythonManagerOf, pythonServicesOf, venvPython, withPythonLine } from "./python.mjs";
 import { PY_VERSION, VERSION } from "./version.mjs";
 
 // add: Deming in each service that calls a model, with nothing to place by hand. The package goes in
 // pinned to this version with the service's own package manager, one line goes first in the file its
-// server starts from, and .env.example names the key. Running it again changes nothing.
+// server starts from, the person goes to Deming where the app reads its signed-in user, and
+// .env.example names the key. Running it again changes nothing.
 
 const EXAMPLES = [".env.example", ".env.local.example", ".env.sample", ".env.template", "example.env", ".env.dist"];
 const ENV_LINES = "\n# Cortad Deming: copy the key from Cortad. Unset, nothing is captured or sent.\nCORTAD_API_KEY=\n";
@@ -45,6 +47,8 @@ function addTo(root, dir, chosen) {
     writeFileSync(file, after);
     Object.assign(done, { edited: true, created: before === null, added: addedLines(before ?? "", after) });
   }
+  const identified = identifyIn(dir);
+  if (identified.length) Object.assign(done, { edited: true, added: [...(done.added ?? []), ...identified] });
 
   done.env = nameKey(root, dir);
   return done;

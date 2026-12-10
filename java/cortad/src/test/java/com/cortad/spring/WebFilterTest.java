@@ -1,6 +1,7 @@
 package com.cortad.spring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.cortad.Cortad;
@@ -60,11 +61,27 @@ class WebFilterTest {
         Doc turn = sink.wait(1).get(0);
         assertEquals("app", turn.text("user_source"));
         assertEquals("pro", turn.at("properties").text("plan"));
-        assertEquals("conv-12345", turn.text("conversation"));
+        assertEquals(Sink.digest("conversation", "conv-12345"), turn.text("conversation"));
         assertEquals(1, turn.at("calls").items().size());
         assertTrue(turn.at("calls").at(0).text("got").contains("Your claim is open."));
         assertEquals("Your claim is open.", turn.at("delivered").text("text"));
         assertEquals(200, turn.number("status"));
         assertTrue(Cortad.flush(java.time.Duration.ofSeconds(1)));
+    }
+
+    @Test
+    void theUserHeaderSentTwiceNamesNoOne() throws Exception {
+        WebClient client = WebClient.builder().baseUrl(model.url())
+                .clientConnector(new JdkClientHttpConnector(java.net.http.HttpClient.newBuilder().version(java.net.http.HttpClient.Version.HTTP_1_1).build()))
+                .filter(new ClientFilter()).build();
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/chat")
+                .header("X-User-Id", "client-user", "gateway-user"));
+        WebFilterChain chain = served -> client.post().uri("/v1/chat/completions").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Requests.QUESTION).retrieve().bodyToMono(String.class).then();
+        new CortadWebFilter().filter(exchange, chain).block();
+
+        Doc turn = sink.wait(1).get(0);
+        assertFalse(turn.at("user").present(), turn.toString());
+        assertEquals(1, turn.at("calls").items().size());
     }
 }

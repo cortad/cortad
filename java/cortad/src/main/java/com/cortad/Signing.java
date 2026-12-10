@@ -42,6 +42,20 @@ final class Signing {
         }
     }
 
+    /**
+     * What the app's id for a person or a conversation leaves as: an HMAC keyed with the API key, of which
+     * Cortad keeps only the SHA-256, so no one there can test a guessed id (an email, a phone number).
+     */
+    static String digest(String key, String kind, String id) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HEX.formatHex(mac.doFinal(("cortad:" + kind + ":" + id).getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("HMAC-SHA256 is part of every Java runtime", e);
+        }
+    }
+
     static byte[] sha256(byte[] bytes) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(bytes);

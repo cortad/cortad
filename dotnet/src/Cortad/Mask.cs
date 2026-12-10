@@ -22,6 +22,19 @@ internal static class Mask
         "system_fingerprint",
     };
 
+    /// <summary>An image or a sound sent inline, as its size: its bytes never leave the app, as js/capture/read.mjs reads them.</summary>
+    static string? Inline(string value, string? key)
+    {
+        if (value.Length <= 2048) return null;
+        var dataUrl = value.StartsWith("data:", StringComparison.Ordinal) && value.IndexOf(";base64,", StringComparison.Ordinal) is > 5 and var at
+            && value.AsSpan(5, at - 5).IndexOfAnyExcept(MediaType) < 0;
+        var base64 = key == "data" && value.AsSpan(0, 2048).IndexOfAnyExcept(Base64) < 0;
+        return dataUrl || base64 ? $"[inline {Math.Round(value.Length * 3 / 4.0 / 1024, MidpointRounding.AwayFromZero)} KB]" : null;
+    }
+
+    static readonly SearchValues<char> MediaType = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_/+.-");
+    static readonly SearchValues<char> Base64 = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/= \t\n\v\f\r");
+
     // The writer's depth must match the reader's, or a body the reader accepts breaks the writer.
     const int MostDepth = 1024;
 
@@ -124,7 +137,7 @@ internal static class Mask
     static void WriteString(Utf8JsonWriter writer, ref Utf8JsonReader reader, byte[] source, string? key)
     {
         var value = reader.GetString()!;
-        var scrubbed = key is not null && Keep.Contains(key) ? value : Pii.Scrub(value);
+        var scrubbed = Inline(value, key) ?? (key is not null && Keep.Contains(key) ? Pii.Emails(value) : Pii.Scrub(value));
         if (scrubbed != value)
         {
             writer.WriteStringValue(scrubbed);

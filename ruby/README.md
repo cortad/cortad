@@ -28,7 +28,8 @@ need no line of their own:
 | `Net::HTTP` called by hand | none |
 | Clients with an HTTP stack of their own (httpx, Excon, http.rb, Typhoeus) | not watched |
 
-Nothing is kept or sent until `CORTAD_API_KEY` is set. Where your app knows who signed in, one line after
+Nothing is kept or sent until `CORTAD_API_KEY` is set. A user Warden (so Devise) has loaded for the request
+is its person with no line. Where your app knows who signed in some other way, one line after
 authentication names them, with plain traits Deming groups people by:
 
 ```ruby
@@ -40,6 +41,18 @@ other string whatever it is called; a number JSON cannot hold (`NaN`, `Infinity`
 people identified last are kept. `Cortad.conversation(chat.id)` names the conversation where the request does
 not. Both belong to the turn that is open; outside one, `identify` still lays its traits on that person's
 later turns.
+
+Behind a gateway of your own that sets the signed-in person in a header, name that header in
+`CORTAD_USER_HEADER`. That is safe only when all three of these hold; otherwise a client can name any person
+it likes:
+
+- the gateway overwrites the header on every request and never appends to it;
+- the gateway strips any copy a client sends, including spellings with underscores, or your app server
+  drops headers with underscores. Rack reads `X-User-Id` and `X_User_Id` as the same `HTTP_X_USER_ID`, so
+  Cortad cannot tell them apart;
+- the app cannot be reached except through the gateway.
+
+Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 ## What it does to your app
 

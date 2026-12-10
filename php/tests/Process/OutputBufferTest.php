@@ -22,7 +22,7 @@ final class OutputBufferTest extends TestCase
 
     private function fpm(string $buffering): Fpm
     {
-        $fpm = new Fpm(['PROVIDER_ORIGIN' => Sink::origin(), 'CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin()], 2, ['output_buffering' => $buffering]);
+        $fpm = new Fpm(['PROVIDER_ORIGIN' => Sink::origin(), 'CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin()], 2, ['output_buffering' => $buffering]);
         $fpm->start();
 
         return $fpm;
@@ -50,7 +50,7 @@ final class OutputBufferTest extends TestCase
     {
         $before = count(Sink::raw());
         $env = ['PROVIDER_ORIGIN' => Sink::origin()];
-        $with = new BuiltIn(__DIR__ . '/../Apps', $env + ['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_URL' => Sink::origin()], ['output_buffering' => $buffering]);
+        $with = new BuiltIn(__DIR__ . '/../Apps', $env + ['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin()], ['output_buffering' => $buffering]);
         $without = new BuiltIn(__DIR__ . '/../Apps', $env, ['output_buffering' => $buffering]);
         try {
             $watched = $with->get('/flush.php');

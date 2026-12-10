@@ -1,12 +1,11 @@
-import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import { Stop, post } from "./api.mjs";
-import { subject } from "./wire.mjs";
+import { digester } from "./wire.mjs";
 import { mask } from "./masking.mjs";
 
 // send-history: the app's past conversations, read as JSON lines from the agent's export and sent in
-// parts as each fills, so a large export streams. The conversation and person ids leave as SHA-256
-// digests and every text is masked as the preview is. The export keeps each conversation's lines
+// parts as each fills, so a large export streams. The conversation and person ids leave as the digests
+// the app's own turns carry, keyed with its API key, and every text is masked as the preview is. The export keeps each conversation's lines
 // together; Cortad keeps each conversation once, so running a cut-short send again resumes it.
 
 const PART_CONVERSATIONS = 500;
@@ -15,7 +14,6 @@ const MOST_MESSAGES = 200;
 const MOST_TEXT = 8_000;
 const ROLES = new Set(["user", "assistant"]);
 
-const sha = (text) => createHash("sha256").update(text).digest("hex");
 // A database's own way of writing a time: ISO 8601 with a T or a space, any fraction, and Z or an
 // offset; one with no zone is read as UTC. Or milliseconds since 1970. Python reads it the same.
 const TIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
@@ -72,7 +70,7 @@ async function* conversationsOf(input, tally) {
   if (open) yield open;
 }
 
-const wire = async (c) => ({ id: sha(c.conversation), ...(c.user ? { user: await subject(c.user) } : {}), messages: c.messages.slice(-MOST_MESSAGES) });
+const wire = async (c, digest) => ({ id: await digest("conversation", c.conversation), ...(c.user ? { user: await digest("user", c.user) } : {}), messages: c.messages.slice(-MOST_MESSAGES) });
 
 export async function previewHistory(input) {
   const tally = { messages: 0, masked: 0, skipped: 0 };
@@ -85,7 +83,9 @@ export async function previewHistory(input) {
   return { ...tally, conversations, first };
 }
 
-export async function sendHistory(input, session) {
+// key: the app's CORTAD_API_KEY, so each id is the digest the app's own turns carry.
+export async function sendHistory(input, session, key) {
+  const digest = digester(key);
   const tally = { messages: 0, masked: 0, skipped: 0 };
   const sent = { taken: 0, already: 0, over: 0, ours: 0, old: 0, conversations: 0, full: false };
   let part = [];
@@ -100,7 +100,7 @@ export async function sendHistory(input, session) {
   };
   for await (const c of conversationsOf(input, tally)) {
     sent.conversations++;
-    const w = await wire(c);
+    const w = await wire(c, digest);
     const size = JSON.stringify(w).length;
     if (part.length >= PART_CONVERSATIONS || bytes + size > PART_BYTES) await flush();
     if (sent.full) break;

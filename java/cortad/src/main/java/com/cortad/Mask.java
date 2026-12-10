@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Everything a turn carries leaves the app masked: every string of words with the patterns of
@@ -125,16 +126,44 @@ final class Mask {
     /** The JSON text masked value by value, or null when text is not JSON. */
     static String json(String text) {
         try {
-            return JsonMask.of(text, KEEP, Mask::scrub);
+            return JsonMask.of(text, Mask::value);
         } catch (IllegalArgumentException notJson) {
             return null;
         }
     }
 
-    /** A value of plain data (see {@link Traits}) masked: strings scrubbed unless their name is one of {@link #KEEP}. */
+    /**
+     * One string value of JSON or of plain data, under the name key: an image or a sound sent inline as its
+     * size, a value under one of {@link #KEEP} masked for email addresses alone, anything else scrubbed.
+     */
+    static String value(String key, String text) {
+        String inline = inline(key, text);
+        return inline != null ? inline : KEEP.contains(key) ? emails(text) : scrub(text);
+    }
+
+    private static final Pattern DATA_URL = Pattern.compile("^data:[\\w/+.-]+;base64,");
+    private static final Pattern BASE64 = Pattern.compile("^[A-Za-z0-9+/=\\s]+$");
+
+    /** An image or a sound sent inline, as its size: its bytes never leave the app, as js/capture/read.mjs reads them. */
+    private static String inline(String key, String text) {
+        if (text.length() <= 2048 || !(DATA_URL.matcher(text).find() || key.equals("data") && BASE64.matcher(text.substring(0, 2048)).matches())) {
+            return null;
+        }
+        return "[inline " + Math.round(text.length() * 3 / 4.0 / 1024) + " KB]";
+    }
+
+    // The one pattern a value under a kept name (an id, a name) still goes through: either can be an
+    // email address, and masking one leaves every other id as the evaluation needs it.
+    private static final Pattern EMAIL = Pii.only("email");
+
+    private static String emails(String text) {
+        return text.length() < 7 ? text : EMAIL.matcher(text).replaceAll("[redacted:email]");
+    }
+
+    /** A value of plain data (see {@link Traits}) masked as {@link #value} masks a string. */
     static Object masked(Object value, String key) {
         if (value instanceof String s) {
-            return KEEP.contains(key) ? s : scrub(s);
+            return value(key, s);
         }
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> out = new LinkedHashMap<>();

@@ -6,8 +6,8 @@ namespace Cortad;
 
 /**
  * What the request being served already carries: the few things Cortad reads to tell who is talking
- * and in which conversation. Of the headers, only these are read: X-User-Id, Authorization, Cookie,
- * X-Cortad-Visit, Content-Type and Content-Length.
+ * and in which conversation. Of the headers, only these are read: the one CORTAD_USER_HEADER names,
+ * Cookie, X-Cortad-Visit, Content-Type and Content-Length.
  *
  * @internal
  */
@@ -18,7 +18,6 @@ final class Inbound
         public readonly string $path,
         public readonly string $query,
         public readonly string $user,
-        public readonly string $authorization,
         public readonly string $cookie,
         public readonly string $visit,
         private readonly string $contentType,
@@ -35,12 +34,12 @@ final class Inbound
     {
         $text = static fn (string $name): string => is_string($server[$name] ?? null) ? $server[$name] : '';
         $length = $text('CONTENT_LENGTH');
+        $header = Settings::userHeader();
 
         return new self(
             (string) parse_url($text('REQUEST_URI'), PHP_URL_PATH),
             $text('QUERY_STRING'),
-            $text('HTTP_X_USER_ID'),
-            $text('HTTP_AUTHORIZATION'),
+            $header === '' ? '' : $text($header),
             $text('HTTP_COOKIE'),
             $text('HTTP_X_CORTAD_VISIT'),
             $text('CONTENT_TYPE'),

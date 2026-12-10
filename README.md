@@ -49,6 +49,10 @@ Installs `cortad`, pinned, with the project's own package manager, in each serve
 
 A file the project does not have is written. Names `CORTAD_API_KEY` in the project's example env file. Running it again changes nothing.
 
+In a Node service, add also edits each source file that reads the signed-in user from Auth.js, NextAuth, Better Auth, Clerk or Supabase: it puts `deming.identify(...)` on the line after that read, and imports `deming` from `cortad`.
+
+In a Go service, add pins `github.com/cortad/cortad/go` with `go get`, puts its blank `auto` import in the file whose `main` starts the server, and hands `cortad.Client()` to each model client that builds its own HTTP client. A client it cannot wire is printed with the line it needs.
+
 ### Verify
 
 `npx -y cortad@latest verify`
@@ -59,7 +63,7 @@ Lists the Deming lines in the project. Where the register line is in, it tests c
 
 `npx -y cortad@latest remove`
 
-Takes the register line out, uninstalls `cortad` where nothing else uses it, removes `CORTAD_API_KEY` from the example env file, deletes the project description stored in Cortad, and removes `.cortad`.
+Takes out the register line and the `deming.identify` lines add put in, uninstalls `cortad` where nothing else uses it, removes `CORTAD_API_KEY` from the example env file, deletes the project description stored in Cortad, and removes `.cortad`.
 
 ### Session replay
 
@@ -75,7 +79,7 @@ Preview the app's past conversations locally without transmitting them.
 
 `<export> | npx -y cortad@latest send-history <setup code>`
 
-Import the conversations into Cortad. Export instructions are available at https://cortad.com/skills/history.md.
+Import the conversations into Cortad. The command needs `CORTAD_API_KEY` in its environment, set to the key the deployed app runs with. Each person's and conversation's id is digested with that key, so a development or staging key sends ids that never join the app's own turns. Export instructions are available at https://cortad.com/skills/history.md.
 
 ## JavaScript
 
@@ -83,7 +87,13 @@ Import the conversations into Cortad. Export instructions are available at https
 
 `import "cortad/register"`
 
-Each request the server answers is a turn, and every model call made while answering is in it, whichever client makes it. A turn carries the app's instructions, the messages, tool calls, the answer the person received, and the app's other requests on the way, with timing and status. The conversation is read from an id in the route, body or query, the person from the signed-in user, a bearer token or a session cookie; a conversation with no id is joined by what was said.
+Each request the server answers is a turn, and every model call made while answering is in it, whichever client makes it. A turn carries the app's instructions, the messages, tool calls, the answer the person received, and the app's other requests on the way, with timing and status. The conversation is read from an id in the route, body or query, and a conversation with no id is joined by what was said. The person is the user the app's own sign-in left on the request (Passport's `req.user`, express-jwt's `req.auth`, a server-side session's user, an API Gateway authorizer's), or the one `deming.identify` names; an app behind its own gateway can name the header that gateway sets in `CORTAD_USER_HEADER`. Nothing else a request carries names anyone, and a turn with no person is anonymous.
+
+`CORTAD_USER_HEADER` is safe only when all three of these hold; otherwise a client can name any person it likes:
+
+- The gateway overwrites the header on every request and never appends to it.
+- The gateway strips any copy a client sends, including spellings with underscores (`X_User_Id` for `X-User-Id`), or the app server drops headers with underscores.
+- The app cannot be reached except through the gateway.
 
 | What | Covered |
 |---|---|
@@ -194,7 +204,7 @@ Network requests were replaced with fixed responses to isolate the cost of instr
 
 ## Identity and authentication
 
-A person's identifier is represented outside the application as the SHA-256 digest of `cortad:user:<id>`, and is stored by Cortad only as an HMAC digest generated with the account's key.
+A person's and a conversation's identifiers leave the application as HMAC-SHA256 digests keyed with its API key, of which Cortad keeps only a SHA-256, and Cortad keys them again with the account's own key before storing them.
 
 The API key remains inside the application. Each request is authenticated with an HMAC signature generated using that key.
 

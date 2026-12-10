@@ -22,9 +22,9 @@ public class IdentifyTests : RuntimeTest
         await new HttpClient().GetStringAsync(app.Urls.First());
 
         var turn = Assert.Single(await Sink.Wait(1));
-        Assert.Equal(Convert.ToHexString(SHA256.HashData("cortad:user:user-42"u8)).ToLowerInvariant(), turn.GetProperty("user").GetString());
+        Assert.Equal(Digest("user", "user-42"), turn.GetProperty("user").GetString());
         Assert.Equal("app", turn.GetProperty("user_source").GetString());
-        Assert.Equal("conv-from-app", turn.GetProperty("conversation").GetString());
+        Assert.Equal(Digest("conversation", "conv-from-app"), turn.GetProperty("conversation").GetString());
         Assert.Equal("app", turn.GetProperty("conversation_source").GetString());
         var traits = turn.GetProperty("properties");
         Assert.Equal("pro", traits.GetProperty("plan").GetString());
@@ -50,7 +50,7 @@ public class IdentifyTests : RuntimeTest
 
         var turn = Assert.Single(await Sink.Wait(1));
         Assert.Equal("app", turn.GetProperty("user_source").GetString());
-        Assert.Equal(Convert.ToHexString(SHA256.HashData("cortad:user:signed-in-user"u8)).ToLowerInvariant(), turn.GetProperty("user").GetString());
+        Assert.Equal(Digest("user", "signed-in-user"), turn.GetProperty("user").GetString());
     }
 
     [Fact]

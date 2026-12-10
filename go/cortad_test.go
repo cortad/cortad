@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -206,6 +207,7 @@ func TestWithoutAKeyNothingIsKeptOrSent(t *testing.T) {
 
 func TestAHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived(t *testing.T) {
 	s := start(t)
+	t.Setenv("CORTAD_USER_HEADER", "X-User-Id")
 	model := newModel(t)
 	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Message string }
@@ -242,11 +244,10 @@ func TestAHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived(t *testing.T) {
 	}
 
 	turn := s.wait(t, 1)[0]
-	sum := sha256.Sum256([]byte("cortad:user:user-7"))
 	switch {
-	case turn.User != hex.EncodeToString(sum[:]) || turn.UserSource != "header":
+	case turn.User != idDigest(testKey, "user", "user-7") || turn.UserSource != "header":
 		t.Errorf("user %q from %q", turn.User, turn.UserSource)
-	case turn.Conversation != "conv-12345" || turn.ConversationSource != "request":
+	case turn.Conversation != idDigest(testKey, "conversation", "conv-12345") || turn.ConversationSource != "request":
 		t.Errorf("conversation %q from %q", turn.Conversation, turn.ConversationSource)
 	case turn.Visit != "0f0e0d0c-aaaa" || turn.Status != 200 || turn.Aborted || turn.Error != nil:
 		t.Errorf("visit %q status %d aborted %v error %v", turn.Visit, turn.Status, turn.Aborted, turn.Error)
@@ -266,6 +267,152 @@ func TestAHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived(t *testing.T) {
 	}
 	if !strings.Contains(c.Got, `"content":"Your claim is open."`) || !strings.Contains(c.Got, `"id":"c1"`) {
 		t.Errorf("got %s", c.Got)
+	}
+}
+
+func TestNothingAClientSendsNamesAPersonUnlessTheAppNamesItsHeader(t *testing.T) {
+	s := start(t)
+	model := newModel(t)
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+	})))
+	defer app.Close()
+	claims := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"token-user"}`))
+	req, _ := http.NewRequest(http.MethodPost, app.URL, strings.NewReader(`{"userId":"body-user","user":"named-user","conversationId":"conv-12345"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-User-Id", "header-user")
+	req.Header.Set("Authorization", "Bearer eyJhbGciOiJIUzI1NiJ9."+claims+".c2lnbmF0dXJl")
+	req.AddCookie(&http.Cookie{Name: "connect.sid", Value: "s%3Asession-of-someone"})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	turn := s.wait(t, 1)[0]
+	if turn.User != "" || turn.UserSource != "" || turn.Conversation != idDigest(testKey, "conversation", "conv-12345") {
+		t.Errorf("user %q from %q, conversation %q", turn.User, turn.UserSource, turn.Conversation)
+	}
+}
+
+func TestTheUserHeaderSentTwiceNamesNoOne(t *testing.T) {
+	s := start(t)
+	t.Setenv("CORTAD_USER_HEADER", "X-User-Id")
+	model := newModel(t)
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+	})))
+	defer app.Close()
+	req, _ := http.NewRequest(http.MethodGet, app.URL+"/chat?conversationId=conv-12345", nil)
+	req.Header.Add("X-User-Id", "client-user")
+	req.Header.Add("X-User-Id", "gateway-user")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	turn := s.wait(t, 1)[0]
+	if turn.User != "" || turn.UserSource != "" || turn.Conversation != idDigest(testKey, "conversation", "conv-12345") {
+		t.Errorf("user %q from %q, conversation %q", turn.User, turn.UserSource, turn.Conversation)
+	}
+}
+
+func TestAGoroutineTheHandlerLeftCanWriteItsHeadersWhileTheTurnIsEncoded(t *testing.T) {
+	s := start(t)
+	t.Setenv("CORTAD_USER_HEADER", "X-User-Id")
+	model := newModel(t)
+	answered, stop := make(chan struct{}), make(chan struct{})
+	var left sync.WaitGroup
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+		left.Add(1)
+		go func() {
+			defer left.Done()
+			<-answered
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					r.Header.Set("X-Later", "1")
+				}
+			}
+		}()
+	})))
+	defer app.Close()
+	req, _ := http.NewRequest(http.MethodGet, app.URL+"/chat?conversationId=conv-12345", nil)
+	req.Header.Set("X-User-Id", "user-7")
+	req.Header.Set("X-Cortad-Visit", "0f0e0d0c-aaaa")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	close(answered)
+	turn := s.wait(t, 1)[0]
+	close(stop)
+	left.Wait()
+	if turn.User != idDigest(testKey, "user", "user-7") || turn.Conversation != idDigest(testKey, "conversation", "conv-12345") || turn.Visit != "0f0e0d0c-aaaa" {
+		t.Errorf("user %q, conversation %q, visit %q", turn.User, turn.Conversation, turn.Visit)
+	}
+}
+
+func TestACallTheAppMakesAfterAnsweringIsStillThatPersonsTurn(t *testing.T) {
+	s := start(t)
+	model := newModel(t)
+	done := make(chan struct{})
+	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Identify(r.Context(), "member-42", nil)
+		ctx := detached{r.Context()}
+		go func() {
+			defer close(done)
+			<-time.After(20 * time.Millisecond)
+			chat(ctx, Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"summarise"}]}`)
+			chat(ctx, Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"remember"}]}`)
+		}()
+		w.WriteHeader(http.StatusAccepted)
+	})))
+	defer app.Close()
+	res, err := http.Get(app.URL + "/chats/conv-12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	<-done
+	turns := s.wait(t, 2)
+	for _, turn := range turns {
+		if turn.User != idDigest(testKey, "user", "member-42") || turn.UserSource != "app" || turn.Conversation != idDigest(testKey, "conversation", "conv-12345") || len(turn.Calls) != 1 {
+			t.Errorf("turn %+v", turn)
+		}
+	}
+	if turns[0].Status != http.StatusAccepted {
+		t.Errorf("the request's own turn has status %d", turns[0].Status)
+	}
+}
+
+// detached is a request's context that outlives it, as context.WithoutCancel makes one from Go 1.21.
+type detached struct{ context.Context }
+
+func (detached) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (detached) Done() <-chan struct{}       { return nil }
+func (detached) Err() error                  { return nil }
+
+func TestIdsLeaveAsTheDigestsEveryRuntimeMakes(t *testing.T) {
+	raw, err := os.ReadFile("../test/fixtures/ids.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Key string
+		IDs []struct{ Kind, ID, Digest string }
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range fixture.IDs {
+		if got := idDigest(fixture.Key, c.Kind, c.ID); got != c.Digest {
+			t.Errorf("%s %q leaves as %s, want %s", c.Kind, c.ID, got, c.Digest)
+		}
 	}
 }
 
@@ -388,7 +535,7 @@ func TestPathsLeaveMasked(t *testing.T) {
 	tr := newTurn()
 	tr.steps = []step{{Kind: "http", Method: http.MethodPost, Host: "api.telegram.org", Path: "/bot123456:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawq/sendMessage"}}
 	tr.calls = []*call{{host: "gateway.example.com", path: "/v1/ana@example.com/chat/completions"}}
-	out := encodeTurn(tr)
+	out := encodeTurn(tr, &wire{key: testKey})
 	if out.Steps[0].Path != "/bot123456:[redacted:token]/sendMessage" || out.Calls[0].Path != "/v1/[redacted:email]/chat/completions" {
 		t.Errorf("step %q, call %q", out.Steps[0].Path, out.Calls[0].Path)
 	}
@@ -693,6 +840,17 @@ func TestMasking(t *testing.T) {
 			t.Errorf("masked JSON %s lacks %s", body, want)
 		}
 	}
+	body = maskJSON([]byte(`{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}`))
+	for _, want := range []string{`"id":"chat:[redacted:email]"`, `"name":"[redacted:email]"`, `"tool_call_id":"call_0123456789abcdefghijklmnopqrstuv"`, `"name":"lookup"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("masked JSON %s lacks %s", body, want)
+		}
+	}
+	image := strings.Repeat("iVBORw0KGgo", 400)
+	body = maskJSON([]byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,` + image + `"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"` + image + `"}}]}],"note":{"data":"` + image + `"}}`))
+	if strings.Contains(body, "iVBORw0KGgo") || strings.Count(body, `"[inline 3 KB]"`) != 3 {
+		t.Errorf("inline bytes left as %s", body)
+	}
 	stream := maskBody([]byte("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n"), "text/event-stream")
 	if stream != "event: delta\ndata: {\"text\":\"[redacted:email]\"}\n\ndata: [DONE]\n\n" {
 		t.Errorf("masked stream %q", stream)
@@ -739,9 +897,8 @@ func TestIdentifyNamesThePersonAndLaysTheirTraits(t *testing.T) {
 	}
 	res.Body.Close()
 	turn := s.wait(t, 1)[0]
-	sum := sha256.Sum256([]byte("cortad:user:member-42"))
 	props, _ := turn.Properties.(map[string]any)
-	if turn.User != hex.EncodeToString(sum[:]) || turn.UserSource != "app" || turn.Conversation != "case-7" || turn.ConversationSource != "app" {
+	if turn.User != idDigest(testKey, "user", "member-42") || turn.UserSource != "app" || turn.Conversation != idDigest(testKey, "conversation", "case-7") || turn.ConversationSource != "app" {
 		t.Errorf("user %q (%s), conversation %q (%s)", turn.User, turn.UserSource, turn.Conversation, turn.ConversationSource)
 	}
 	if props["plan"] != "pro" || props["email"] != "[redacted:email]" {

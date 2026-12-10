@@ -38,8 +38,8 @@ class PairingTest {
         sink.close();
     }
 
-    private static String digest(String user) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(("cortad:user:" + user).getBytes(StandardCharsets.UTF_8)));
+    private static String digest(String user) {
+        return Sink.digest("user", user);
     }
 
     @Test
@@ -49,7 +49,7 @@ class PairingTest {
         for (int i = 0; i < REQUESTS; i++) {
             int n = i;
             pool.submit(() -> {
-                Incoming incoming = new Incoming("person-" + n, null, null, null, "conversationId=conv-" + n, "/chat");
+                Incoming incoming = new Incoming(null, "person-" + n, null, null, "conversationId=conv-" + n, "/chat");
                 Requests.serving(incoming, 200, turn -> {
                     client.send(HttpRequest.newBuilder(URI.create(model.url() + "/lookup/" + n)).build(), BodyHandlers.discarding());
                     Requests.ask(client, model.url(), Requests.QUESTION.replace("Is my claim open?", "question-" + n));
@@ -66,7 +66,7 @@ class PairingTest {
             String question = turn.at("calls").at(0).text("sent");
             int n = Integer.parseInt(question.substring(question.indexOf("question-") + 9, question.indexOf("\"}", question.indexOf("question-"))));
             boolean paired = digest("person-" + n).equals(turn.text("user"))
-                    && ("conv-" + n).equals(turn.text("conversation"))
+                    && Sink.digest("conversation", "conv-" + n).equals(turn.text("conversation"))
                     && ("/lookup/" + n).equals(turn.at("steps").at(0).text("path"))
                     && turn.at("calls").items().size() == 1;
             wrong += paired ? 0 : 1;

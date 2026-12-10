@@ -158,7 +158,8 @@ def run_verify(root):
     out(W["verified"])
     out(W["finish"])
     out()
-    out(W["recommend"].replace("{identify}", '   from cortad import deming\n   deming.identify(user.id, {"plan": user.plan})').replace("{run}", RUN))
+    identified = any(l["what"] == "deming.identify" for l in found["lines"])
+    out(W["recommendReplay" if identified else "recommend"].replace("{identify}", '   from cortad import deming\n   deming.identify(user.id, {"plan": user.plan})').replace("{run}", RUN))
 
 
 def _one_line(text, most=100):
@@ -192,8 +193,11 @@ def run_history(root, args):
     code = args[0].strip().upper() if args else ""
     if not _CODE.fullmatch(code):
         raise Stop("historyCode")
+    key = os.environ.get("CORTAD_API_KEY") or ""
+    if not key.startswith("ct_ing_"):
+        raise Stop("historyKey")
     open_session(root, api_of(os.environ.get("CORTAD_URL")), code)
-    r = send_history(sys.stdin, read_session(root))
+    r = send_history(sys.stdin, read_session(root), key)
     out(count("sent", r["taken"]))
     if r["already"]:
         out(count("already", r["already"]))

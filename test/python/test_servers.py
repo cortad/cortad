@@ -7,6 +7,7 @@ process in production run as one here, sending their own turns."""
 import harness  # noqa: I001  first: it imports cortad.auto before any server or framework
 
 import asyncio
+import http.client
 import json
 import os
 import socket
@@ -14,10 +15,11 @@ import subprocess
 import sys
 import threading
 import unittest
+import urllib.parse
 import wsgiref.simple_server
 
 import served
-from harness import ANSWER, ROOT, digest, post, sent_turns, turns_after, until
+from harness import ANSWER, ROOT, chat_id, digest, post, sent_turns, turns_after, until
 
 ASKED = {"message": "Is my claim open?"}
 
@@ -37,6 +39,21 @@ def accepting(port, most=30.0):
             return False
     until(accepts, most)
     return f"http://127.0.0.1:{port}"
+
+
+def sent_twice(url):
+    """The gateway's header on two lines, as a gateway that appends sends it."""
+    parts = urllib.parse.urlsplit(url)
+    body = json.dumps(ASKED).encode()
+    conn = http.client.HTTPConnection(parts.netloc, timeout=10)
+    try:
+        conn.putrequest("POST", parts.path)
+        for name, value in (("content-type", "application/json"), ("content-length", str(len(body))), ("x-forwarded-user", "client-user"), ("x-forwarded-user", "gateway-user")):
+            conn.putheader(name, value)
+        conn.endheaders(body)
+        conn.getresponse().read()
+    finally:
+        conn.close()
 
 
 def in_thread(main):
@@ -86,20 +103,28 @@ class Servers(unittest.TestCase):
         conversation = f"conv-{name}-01"
         url = f"{base}/chat/{conversation}"
         if own_process:
-            post(url, {**ASKED, "userId": f"u_{name}"})
-            until(lambda: any(t.get("conversation") == conversation for t in sent_turns()), 10)
-            turns = [t for t in sent_turns() if t.get("conversation") == conversation]
+            post(url, ASKED, {"x-forwarded-user": f"u_{name}"})
+            until(lambda: any(t.get("conversation") == chat_id(conversation) for t in sent_turns()), 10)
+            turns = [t for t in sent_turns() if t.get("conversation") == chat_id(conversation)]
         else:
-            turns = [t for t in turns_after(lambda: post(url, {**ASKED, "userId": f"u_{name}"})) if t.get("conversation") == conversation]
+            turns = [t for t in turns_after(lambda: post(url, ASKED, {"x-forwarded-user": f"u_{name}"})) if t.get("conversation") == chat_id(conversation)]
         self.assertEqual(len(turns), 1, f"{name}: one turn for the request")
         turn = turns[0]
-        self.assertEqual((turn["user"], turn["user_source"]), (digest(f"u_{name}"), "body"), f"{name}: the person, from the body the app read")
+        self.assertEqual((turn["user"], turn["user_source"]), (digest(f"u_{name}"), "header"), f"{name}: the person, from the gateway's header")
         self.assertEqual((turn["input"], turn["output"], turn["status"], len(turn["calls"])), ("Is my claim open?", ANSWER, 200, 1), name)
         self.assertEqual((turn["delivered"]["type"][:16], turn["delivered"]["text"]), ("application/json", ANSWER), f"{name}: what the person received")
         return turn
 
+    def names_no_one(self, base, name):
+        """The gateway's header sent twice, as the server hands it to the app: no person."""
+        conversation = f"conv-{name}-02"
+        turns = [t for t in turns_after(lambda: sent_twice(f"{base}/chat/{conversation}")) if t.get("conversation") == chat_id(conversation)]
+        self.assertEqual([(t.get("user"), t.get("user_source")) for t in turns], [(None, None)], f"{name}: the header sent twice names no one")
+
     def test_uvicorn_serves_any_asgi_app(self):
-        self.answered(uvicorn_server(served.asgi), "uvicorn")
+        base = uvicorn_server(served.asgi)
+        self.answered(base, "uvicorn")
+        self.names_no_one(base, "uvicorn")
 
     def test_hypercorn_serves_asgi_and_wsgi_apps(self):
         self.answered(hypercorn_server(served.asgi, "asgi"), "hypercorn-asgi")
@@ -113,7 +138,9 @@ class Servers(unittest.TestCase):
         threading.Thread(target=server.run, daemon=True).start()
         self.answered(accepting(server.effective_port), "waitress")
         self.answered(thread_server(werkzeug.serving.make_server("127.0.0.1", 0, served.wsgi, threaded=True)), "werkzeug")
-        self.answered(thread_server(wsgiref.simple_server.make_server("127.0.0.1", 0, served.wsgi, handler_class=QuietHandler)), "wsgiref")
+        base = thread_server(wsgiref.simple_server.make_server("127.0.0.1", 0, served.wsgi, handler_class=QuietHandler))
+        self.answered(base, "wsgiref")
+        self.names_no_one(base, "wsgiref")
 
     def test_gunicorn_workers_and_daphne_each_in_a_process_of_their_own(self):
         for name, args in (
@@ -156,8 +183,10 @@ class Servers(unittest.TestCase):
             await asyncio.Future()
 
         in_thread(main())
-        turn = self.answered(accepting(sockets[0].getsockname()[1]), "tornado")
+        base = accepting(sockets[0].getsockname()[1])
+        turn = self.answered(base, "tornado")
         self.assertEqual(turn["conversation_source"], "request")
+        self.names_no_one(base, "tornado")
 
     def test_aiohttp_web_from_its_own_server(self):
         from aiohttp import web
@@ -179,7 +208,9 @@ class Servers(unittest.TestCase):
 
         in_thread(main())
         until(lambda: "port" in where)
-        self.answered(accepting(where["port"]), "aiohttp")
+        base = accepting(where["port"])
+        self.answered(base, "aiohttp")
+        self.names_no_one(base, "aiohttp")
 
     def test_flask_under_werkzeug_is_watched_once_with_its_path_parameters(self):
         import werkzeug.serving
@@ -194,7 +225,7 @@ class Servers(unittest.TestCase):
         base = thread_server(werkzeug.serving.make_server("127.0.0.1", 0, app, threaded=True))
         turns = turns_after(lambda: post(f"{base}/ask/k-flask-1", ASKED))
         self.assertEqual(len(turns), 1, "the server and the framework watch the request once")
-        self.assertEqual((turns[0]["conversation"], turns[0]["output"]), ("k-flask-1", ANSWER), "the conversation from Flask's own path parameters")
+        self.assertEqual((turns[0]["conversation"], turns[0]["output"]), (chat_id("k-flask-1"), ANSWER), "the conversation from Flask's own path parameters")
 
     def test_quart_and_litestar_at_their_own_entry(self):
         from litestar import Litestar, post as route
@@ -212,11 +243,11 @@ class Servers(unittest.TestCase):
 
         for name, app in (("quart", quart), ("litestar", Litestar([litestar_chat]))):
             conversation = f"conv-{name}-01"
-            turns = turns_after(lambda: asyncio.run(_call(app, f"/chat/{conversation}", {**ASKED, "userId": f"u_{name}"})))
-            self.assertEqual([(t["conversation"], t["user"], t["output"]) for t in turns], [(conversation, digest(f"u_{name}"), ANSWER)], name)
+            turns = turns_after(lambda: asyncio.run(_call(app, f"/chat/{conversation}", ASKED, f"u_{name}")))
+            self.assertEqual([(t["conversation"], t["user"], t["output"]) for t in turns], [(chat_id(conversation), digest(f"u_{name}"), ANSWER)], name)
 
 
-async def _call(app, path, body):
+async def _call(app, path, body, user):
     """One request straight into an ASGI app, as a server it has no hook for would make it."""
     raw = json.dumps(body).encode()
     asked = [{"type": "http.request", "body": raw, "more_body": False}]
@@ -234,7 +265,7 @@ async def _call(app, path, body):
         if message["type"] == "http.response.body" and not message.get("more_body"):
             done.set()
 
-    headers = [(b"host", b"testserver"), (b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]
+    headers = [(b"host", b"testserver"), (b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode()), (b"x-forwarded-user", user.encode())]
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "", "headers": headers, "client": ("127.0.0.1", 1), "server": ("testserver", 80)}
     await app(scope, receive, send)
     return sent

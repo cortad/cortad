@@ -42,7 +42,7 @@ class ClientsTest {
     }
 
     private static Incoming chat() {
-        return new Incoming("user-1", null, null, null, null, "/chat");
+        return new Incoming(null, "user-1", null, null, null, "/chat");
     }
 
     private void checkOneTurnWithBothCalls() throws Exception {

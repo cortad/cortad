@@ -17,11 +17,12 @@ export const KEY_PREFIX = "ct_ing_";
 const KEY_ID_LENGTH = KEY_PREFIX.length + 8;
 
 export class Wire {
-  constructor({ endpoint, key, sdk, release }) {
+  constructor({ endpoint, key, sdk, release, userHeader }) {
     this.endpoint = endpoint;
     this.key = key;
     this.sdk = sdk;
     this.release = release;
+    this.userHeader = userHeader;
     this.turns = [];
     this.signals = [];
     this.dropped = 0;
@@ -31,6 +32,7 @@ export class Wire {
     this.failures = 0;
     this.refused = false;
     this.sign = null;
+    this.digest = null;
     // A script that ends on its own sends what is left before it exits.
     globalThis.process?.on?.("beforeExit", () => { if (this.pending()) void this.flush(); });
   }
@@ -84,10 +86,11 @@ export class Wire {
     let res;
     try {
       this.sign ??= signer(this.key);
+      this.digest ??= digester(this.key);
       // Encoded once: reading a call gives its bytes back, so a retried batch sends what it encoded.
       const turns = [];
       for (const t of batch.turns) {
-        if (t.encoded === undefined) t.encoded = await encoded(t);
+        if (t.encoded === undefined) t.encoded = await encoded(t, this.digest);
         if (t.encoded) turns.push(t.encoded);
         await breath();
       }
@@ -141,23 +144,27 @@ export function signer(key) {
   };
 }
 
-// The app's own id for a person never leaves the app: it goes out as this digest, the same one
-// send-history makes and Cortad makes of an exporter's spans, so one person is one person whichever
-// way they came and whichever key sent them. Cortad keys it again with the account's key on arrival.
-export async function subject(user) {
-  if (user == null || user === "") return undefined;
-  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`cortad:user:${user}`)));
+// The app's own ids for a person and a conversation never leave the app: each goes out as an HMAC
+// keyed with the API key, of which Cortad keeps only the SHA-256, so no one there can test a guessed id
+// (an email, a phone number) against it. send-history makes the same digests with the same key, and
+// Cortad keys them again with the account's own key on arrival.
+export function digester(key) {
+  const utf8 = (text) => new TextEncoder().encode(text);
+  const hmac = crypto.subtle.importKey("raw", utf8(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  hmac.catch(() => {});
+  return async (kind, id) => (id == null || id === "" ? undefined : hex(await crypto.subtle.sign("HMAC", await hmac, utf8(`cortad:${kind}:${id}`))));
 }
 
 export const bearer = (token) => async () => ({ authorization: `Bearer ${token}` });
 
 // A turn Cortad opened whose every call sent a body that read as no model's (a chat app's own
 // /messages, a mail API's) made no model call, and goes nowhere.
-async function encoded(t) {
+async function encoded(t, digest) {
   const spoke = t.auto && t.calls?.length > 0 && t.calls.every((c) => c.http?.sent?.length > 0);
   const s = shape(t);
   if (spoke && !s.calls.length) return null;
-  s.user = await subject(t.user);
+  s.user = await digest("user", t.user);
+  s.conversation = await digest("conversation", s.conversation);
   if (s.gists) {
     s.links = await digests(s.gists.links);
     s.answers = await digests(s.gists.answers);

@@ -3,7 +3,6 @@ package com.cortad;
 import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +11,9 @@ import java.util.regex.Pattern;
 
 /**
  * Who is talking and in which conversation, read when the request ends from what it already carries,
- * as the npm package reads it (js/infer.mjs). The body was kept only for this and is never sent.
+ * as the npm package reads it (js/infer.mjs). The person is the user the app's own authentication
+ * signed in, or the header its own gateway sets where CORTAD_USER_HEADER names it: nothing else a
+ * client sends names anyone. The body was kept only for the conversation and is never sent.
  */
 final class Infer {
     record Who(String id, String source) {
@@ -25,8 +26,6 @@ final class Infer {
             "threadId", "thread_id", "convoId", "convo_id");
     private static final Pattern IN_PATH = Pattern.compile(
             "/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|$)");
-    private static final Pattern SESSIONS = Pattern.compile(
-            "(?:^|;\\s*)(__session|__Secure-authjs\\.session-token|authjs\\.session-token|__Secure-next-auth\\.session-token|next-auth\\.session-token|sb-access-token|connect\\.sid|sessionid|session|sid)=([^;]{8,})");
     private static final Pattern VISIT = Pattern.compile("^[0-9a-f-]{8,64}$");
     private static final Pattern VISIT_COOKIE = Pattern.compile("(?:^|;\\s*)cortad_visit=([^;]*)");
 
@@ -37,7 +36,7 @@ final class Infer {
     /** Reads a request; the body is the JSON the app read, if any. */
     static Reading read(Incoming in, byte[] body) {
         Map<String, Object> json = jsonObject(body);
-        return new Reading(person(in, json), conversation(in, json), visit(in));
+        return new Reading(person(in), conversation(in, json), visit(in));
     }
 
     @SuppressWarnings("unchecked")
@@ -67,25 +66,11 @@ final class Infer {
         return "";
     }
 
-    private static Who person(Incoming in, Map<String, Object> body) {
-        if (idOk(in.user())) {
-            return new Who(in.user(), "header");
+    private static Who person(Incoming in) {
+        if (idOk(in.signedIn())) {
+            return new Who(in.signedIn(), "request");
         }
-        String fromBody = firstId(body.get("userId"), body.get("user_id"), stringOnly(body.get("user")));
-        if (!fromBody.isEmpty()) {
-            return new Who(fromBody, "body");
-        }
-        String subject = tokenSubject(in.authorization());
-        if (!subject.isEmpty()) {
-            return new Who(subject, "token");
-        }
-        Matcher m = in.cookie() == null ? null : SESSIONS.matcher(in.cookie());
-        if (m == null || !m.find() || m.group(2).length() > 4096) {
-            return Who.NOBODY;
-        }
-        String value = unescape(m.group(2));
-        String sub = tokenSubject("Bearer " + value);
-        return sub.isEmpty() ? new Who(m.group(1) + ":" + value, "session") : new Who(sub, "token");
+        return idOk(in.user()) ? new Who(in.user(), "header") : Who.NOBODY;
     }
 
     private static Who conversation(Incoming in, Map<String, Object> body) {
@@ -132,26 +117,6 @@ final class Infer {
         }
     }
 
-    /** The subject of a bearer JSON Web Token, read without verifying it: it names a person for grouping only. */
-    static String tokenSubject(String header) {
-        if (header == null || header.length() > 8192 || header.length() < 8 || !header.regionMatches(true, 0, "bearer ", 0, 7)) {
-            return "";
-        }
-        String[] parts = header.substring(7).strip().split("\\.", -1);
-        if (parts.length != 3) {
-            return "";
-        }
-        try {
-            byte[] raw = Base64.getUrlDecoder().decode(parts[1].replaceAll("=+$", ""));
-            if (Json.parse(new String(raw, StandardCharsets.UTF_8)) instanceof Map<?, ?> claims) {
-                return firstId(claims.get("sub"), claims.get("user_id"), claims.get("uid"), claims.get("id"));
-            }
-        } catch (IllegalArgumentException notAToken) {
-            return "";
-        }
-        return "";
-    }
-
     private static String firstId(Object... values) {
         for (Object v : values) {
             if (v instanceof String s && idOk(s)) {
@@ -184,10 +149,6 @@ final class Infer {
         }
         boolean fits = value.scale() <= MOST_ID && value.precision() - value.scale() <= MOST_ID;
         return fits ? value.toPlainString() : "";
-    }
-
-    private static Object stringOnly(Object v) {
-        return v instanceof String ? v : null;
     }
 
     private static boolean idOk(String s) {

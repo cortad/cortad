@@ -1,7 +1,7 @@
 import axios from "axios";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { KEY, fake } from "./fake.mjs";
+import { KEY, fake, idDigest } from "./fake.mjs";
 
 // Every provider's own API, read as a model call whichever transport carried it: Bedrock Converse and
 // InvokeModel (whole and as AWS's binary event stream), Anthropic on Vertex, Cohere's chat versions,
@@ -46,7 +46,7 @@ test("every provider's own API is read: the model, the question, the answer and 
   await deming.run(async () => { for (const [, via, path, body] of CALLS) await via(path, body); }, { conversation: "protocols" });
   await new Promise((r) => setTimeout(r, 30));
   await deming.flush();
-  const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === "protocols");
+  const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === idDigest("conversation", "protocols"));
   assert.ok(turn, "the turn arrived");
   assert.equal(turn.calls.length, CALLS.length, "every call was read as a model call");
   turn.calls.forEach((c, i) => {

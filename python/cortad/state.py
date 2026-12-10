@@ -4,6 +4,7 @@ wire."""
 import contextvars
 import logging
 import os
+import re
 import threading
 import time
 
@@ -28,6 +29,19 @@ capturing = False
 
 def now():
     return time.time()
+
+
+_HEADER_NAME = re.compile(r"[a-z0-9-]{1,64}")
+
+
+def _user_header(name):
+    """The header the app's own gateway sets to the person it signed in, where the app names one in
+    CORTAD_USER_HEADER. A client can send any header, so none is read unless the app says so."""
+    name = (name or "").strip().lower()
+    if name and not _HEADER_NAME.fullmatch(name):
+        _log.warning("cortad: CORTAD_USER_HEADER is not a header name, so no person is read from requests.")
+        return None
+    return name or None
 
 
 def on():
@@ -55,6 +69,6 @@ def on():
             _log.warning("cortad: CORTAD_URL is not Cortad, so Deming is off.")
         else:
             release = next((env[k] for k in _RELEASE if env.get(k)), None)
-            _wire = Wire(f"{api}/v1/turns", key, f"cortad-python/{VERSION}", release)
+            _wire = Wire(f"{api}/v1/turns", key, f"cortad-python/{VERSION}", release, _user_header(env.get("CORTAD_USER_HEADER")))
         _decided = True
     return _wire

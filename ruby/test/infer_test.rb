@@ -1,43 +1,33 @@
 require_relative "test_helper"
+require "warden"
 
 class InferTest < Minitest::Test
   def jwt(claims) = jwt_text(JSON.generate(claims))
 
   def jwt_text(claims) = "#{['{"alg":"none"}'].pack('m0').tr('+/', '-_').delete('=')}.#{[claims].pack('m0').tr('+/', '-_').delete('=')}.sig"
 
-  def read(env, body = nil)
-    Cortad::Infer.request({ "PATH_INFO" => "/", "QUERY_STRING" => "" }.merge(env), body)
+  def read(env, body = nil, header = nil)
+    Cortad::Infer.request({ "PATH_INFO" => "/", "QUERY_STRING" => "" }.merge(env), body, header)
   end
 
-  def test_the_person_is_read_from_the_header_first
-    who = read({ "HTTP_X_USER_ID" => "user-7", "HTTP_AUTHORIZATION" => "Bearer #{jwt(sub: 'other')}" }, '{"userId":"body-user"}')
+  def test_nothing_a_client_sends_names_a_person
+    who = read({ "HTTP_X_USER_ID" => "user-7", "HTTP_AUTHORIZATION" => "Bearer #{jwt(sub: 'sub-9')}", "HTTP_COOKIE" => "connect.sid=s%3Aabcdef123456; session=#{jwt(sub: 'cookie-user')}" }, '{"userId":"body-user","user":"u-3"}')
+    assert_equal [nil, nil], [who.user, who.user_source]
+  end
+
+  def test_the_header_the_app_names_names_the_person
+    who = read({ "HTTP_X_FORWARDED_USER" => "user-7", "HTTP_X_USER_ID" => "other" }, nil, "HTTP_X_FORWARDED_USER")
     assert_equal ["user-7", "header"], [who.user, who.user_source]
+    assert_nil read({ "HTTP_X_FORWARDED_USER" => "x" * 201 }, nil, "HTTP_X_FORWARDED_USER").user, "an id longer than the limit is not one"
   end
 
-  def test_then_the_json_body
-    assert_equal ["u-1", "body"], read({}, '{"userId":"u-1"}').then { [_1.user, _1.user_source] }
-    assert_equal ["u-2", "body"], read({}, '{"user_id":"u-2"}').then { [_1.user, _1.user_source] }
-    assert_equal ["u-3", "body"], read({}, '{"user":"u-3"}').then { [_1.user, _1.user_source] }
-    assert_equal ["42", "body"], read({}, '{"userId":42}').then { [_1.user, _1.user_source] }
-    assert_nil read({}, '{"user":{"name":"x"}}').user
-  end
-
-  def test_then_the_subject_of_a_bearer_token_without_verifying_it
-    who = read("HTTP_AUTHORIZATION" => "Bearer #{jwt(sub: 'sub-9')}")
-    assert_equal ["sub-9", "token"], [who.user, who.user_source]
-    assert_nil read("HTTP_AUTHORIZATION" => "Bearer not-a-token").user
-  end
-
-  def test_then_a_session_cookie
-    who = read("HTTP_COOKIE" => "theme=dark; connect.sid=s%3Aabcdef123456")
-    assert_equal ["connect.sid:s:abcdef123456", "session"], [who.user, who.user_source]
-    token = read("HTTP_COOKIE" => "session=#{jwt(sub: 'cookie-user')}")
-    assert_equal ["cookie-user", "token"], [token.user, token.user_source]
-    assert_nil read("HTTP_COOKIE" => "session=short").user
-  end
-
-  def test_an_id_longer_than_the_limit_is_not_one
-    assert_nil read({ "HTTP_X_USER_ID" => "x" * 201 }).user
+  def test_the_user_warden_already_loaded_names_the_person_first
+    member = Struct.new(:id).new(42)
+    env = { "HTTP_X_FORWARDED_USER" => "user-7" }
+    warden = Warden::Proxy.new(env, Warden::Manager.new(nil))
+    assert_equal ["user-7", "header"], read(env.merge("warden" => warden), nil, "HTTP_X_FORWARDED_USER").then { [_1.user, _1.user_source] }, "one it never loaded is never fetched"
+    warden.set_user(member, store: false, run_callbacks: false)
+    assert_equal ["42", "request"], read(env.merge("warden" => warden), nil, "HTTP_X_FORWARDED_USER").then { [_1.user, _1.user_source] }
   end
 
   def test_the_conversation_from_the_body_the_query_or_the_path
@@ -57,17 +47,15 @@ class InferTest < Minitest::Test
   end
 
   def test_a_number_json_cannot_hold_is_not_an_id
-    assert_nil read({}, '{"userId":1e999}').user
     assert_nil read({}, '{"chatId":-1e999}').conversation
-    assert_nil read("HTTP_AUTHORIZATION" => "Bearer #{jwt_text('{"sub":1e999}')}").user
-    assert_nil read({}, '{"userId":1e300}').user, "an id of 301 digits is longer than any id may be"
+    assert_nil read({}, '{"chatId":1e300}').conversation, "an id of 301 digits is longer than any id may be"
   end
 
   def test_a_number_is_an_id_as_every_runtime_writes_it
     {
       "42" => "42", "3.0" => "3", "100.0" => "100", "-2.5" => "-2.5", "1e-7" => "0.0000001", "123.456" => "123.456",
       "12345678901234567890" => "12345678901234567000", "1e20" => "100000000000000000000", "0" => "0"
-    }.each { |json, id| assert_equal id, read({}, %({"userId":#{json}})).user, json }
+    }.each { |json, id| assert_equal id, read({}, %({"chatId":#{json}})).conversation, json }
   end
 
   def test_headers_that_are_not_text_are_read_without_failing

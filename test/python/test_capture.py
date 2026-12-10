@@ -18,7 +18,7 @@ import httpx
 import openai
 
 from apps import CHAT, api, chat, serve, web
-from harness import KEY, M, ROOT, deming, digest, post, said, sent_turns, token, turns_after
+from harness import KEY, M, ROOT, chat_id, deming, digest, post, said, sent_turns, token, turns_after
 
 VISIT = "01938f2a-7b3c-7d4e-9f00-123456789abc"
 
@@ -34,12 +34,12 @@ class Capture(unittest.TestCase):
 
     def test_a_request_is_one_turn_with_who_asked_the_conversation_and_what_they_received(self):
         got = {}
-        turns = turns_after(lambda: got.update(text=post(f"{self.base}/chat/c-123", {"message": "Is my claim open? Reply to jo@example.com"}, {"authorization": token({"sub": "u_7"}), "x-cortad-visit": VISIT})))
+        turns = turns_after(lambda: got.update(text=post(f"{self.base}/chat/c-123", {"message": "Is my claim open? Reply to jo@example.com"}, {"x-forwarded-user": "u_7", "authorization": token({"sub": "u_someone_else"}), "x-cortad-visit": VISIT})))
         self.assertEqual(len(turns), 1, "one turn for the request")
         turn = turns[0]
         self.assertIn("Your claim is open.", got["text"], "the person got the answer as before")
-        self.assertEqual((turn["conversation"], turn["conversation_source"]), ("c-123", "request"))
-        self.assertEqual((turn["user"], turn["user_source"]), (digest("u_7"), "token"))
+        self.assertEqual((turn["conversation"], turn["conversation_source"]), (chat_id("c-123"), "request"))
+        self.assertEqual((turn["user"], turn["user_source"]), (digest("u_7"), "header"), "the gateway's header, never the token's own claim")
         self.assertEqual(len(turn["calls"]), 2, "the title call and the answer")
         self.assertEqual(turn["primary"], 1, "the answer is the call that read the conversation")
         self.assertEqual(turn["calls"][1]["messages"][0]["content"], "You are the claims assistant.")
@@ -86,11 +86,11 @@ class Capture(unittest.TestCase):
 
     def test_context_names_the_person_and_conversation_and_run_gives_a_job_its_own_turn(self):
         (named,) = turns_after(lambda: post(f"{self.base}/named", {}))
-        self.assertEqual((named["user"], named["user_source"], named["conversation"]), (digest("u_9"), "app", "k-1"))
+        self.assertEqual((named["user"], named["user_source"], named["conversation"]), (digest("u_9"), "app", chat_id("k-1")))
         (identified,) = turns_after(lambda: post(f"{self.base}/identified", {}))
         self.assertEqual((identified["user"], identified["user_source"]), (digest("member-42"), "app"))
         (job,) = turns_after(lambda: deming.run(lambda: httpx.post(CHAT, json=chat("gpt-test", "q")), conversation="job-1"))
-        self.assertEqual((job["conversation"], len(job["calls"])), ("job-1", 1))
+        self.assertEqual((job["conversation"], len(job["calls"])), (chat_id("job-1"), 1))
 
         async def work():
             async with httpx.AsyncClient() as client:
@@ -98,7 +98,7 @@ class Capture(unittest.TestCase):
 
         answer = {}
         (task,) = turns_after(lambda: answer.update(asyncio.run(deming.run(work, conversation="job-2"))))
-        self.assertEqual((task["conversation"], len(task["calls"]), answer["model"]), ("job-2", 1, "gpt-test"))
+        self.assertEqual((task["conversation"], len(task["calls"]), answer["model"]), (chat_id("job-2"), 1, "gpt-test"))
 
     def test_an_sdks_retries_are_one_call_and_a_failed_answer_marks_the_turn(self):
         (turn,) = turns_after(lambda: post(f"{self.base}/retry", {}))
@@ -116,9 +116,9 @@ class Capture(unittest.TestCase):
             with client.post(path, **kwargs) as r:
                 got[path] = r.get_data(as_text=True)
 
-        (turn,) = turns_after(lambda: call("/threads/t-12345678/reply", json={"message": "Is my claim open?"}, headers={"x-user-id": "u_3"}))
+        (turn,) = turns_after(lambda: call("/threads/t-12345678/reply", json={"message": "Is my claim open?"}, headers={"x-forwarded-user": "u_3", "x-user-id": "u_other"}))
         self.assertEqual(json.loads(got["/threads/t-12345678/reply"]), {"answer": "Your claim is open."})
-        self.assertEqual((turn["conversation"], turn["user"], turn["user_source"]), ("t-12345678", digest("u_3"), "header"))
+        self.assertEqual((turn["conversation"], turn["user"], turn["user_source"]), (chat_id("t-12345678"), digest("u_3"), "header"))
         self.assertEqual((turn["input"], turn["output"], turn["status"]), ("Is my claim open?", "Your claim is open.", 200))
         self.assertEqual(turn["delivered"], {"type": "application/json", "text": "Your claim is open."})
         (streamed,) = turns_after(lambda: call("/stream"))
@@ -130,7 +130,7 @@ class Capture(unittest.TestCase):
         from django.core.handlers.wsgi import WSGIHandler
 
         def wsgi():
-            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-1234567/ask", "HTTP_X_USER_ID": "u_5"}
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-1234567/ask", "HTTP_X_FORWARDED_USER": "u_5"}
             wsgiref.util.setup_testing_defaults(environ)
             body = WSGIHandler()(environ, lambda *args: None)
             b"".join(body)
@@ -146,12 +146,106 @@ class Capture(unittest.TestCase):
             async def send(message):
                 sent.append(message)
 
-            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-7654321/ask", "raw_path": b"/conversations/conv-7654321/ask", "query_string": b"", "headers": [(b"x-user-id", b"u_6")]}
+            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-7654321/ask", "raw_path": b"/conversations/conv-7654321/ask", "query_string": b"", "headers": [(b"x-forwarded-user", b"u_6")]}
             await ASGIHandler()(scope, receive, send)
 
         for run, conversation, user in ((wsgi, "conv-1234567", "u_5"), (lambda: asyncio.run(asgi()), "conv-7654321", "u_6")):
             (turn,) = turns_after(run)
-            self.assertEqual((turn["conversation"], turn["user"], turn["status"], turn["output"]), (conversation, digest(user), 200, "Your claim is open."))
+            self.assertEqual((turn["conversation"], turn["user"], turn["status"], turn["output"]), (chat_id(conversation), digest(user), 200, "Your claim is open."))
+
+    def test_the_gateways_header_sent_twice_names_no_one(self):
+        """ASGI keeps each copy; a WSGI server joins them with a comma before the app sees them."""
+        from django.core.handlers.asgi import ASGIHandler
+        from django.core.handlers.wsgi import WSGIHandler
+
+        def wsgi():
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/conversations/conv-2345678/ask", "HTTP_X_FORWARDED_USER": "client-user,gateway-user"}
+            wsgiref.util.setup_testing_defaults(environ)
+            body = WSGIHandler()(environ, lambda *args: None)
+            b"".join(body)
+            body.close()
+
+        async def asgi():
+            asked = [{"type": "http.request", "body": b""}]
+
+            async def receive():
+                return asked.pop() if asked else await asyncio.Future()
+
+            async def send(message):
+                pass
+
+            headers = [(b"x-forwarded-user", b"client-user"), (b"x-forwarded-user", b"gateway-user")]
+            scope = {"type": "http", "method": "GET", "path": "/conversations/conv-8765432/ask", "raw_path": b"/conversations/conv-8765432/ask", "query_string": b"", "headers": headers}
+            await ASGIHandler()(scope, receive, send)
+
+        for run, conversation in ((wsgi, "conv-2345678"), (lambda: asyncio.run(asgi()), "conv-8765432")):
+            (turn,) = turns_after(run)
+            self.assertEqual((turn["conversation"], turn.get("user"), turn.get("user_source")), (chat_id(conversation), None, None))
+
+    def test_the_user_a_frameworks_own_auth_verified_names_the_person(self):
+        from django.core.handlers.asgi import ASGIHandler
+        from django.core.handlers.wsgi import WSGIHandler
+
+        def django(path):
+            environ = {"REQUEST_METHOD": "GET", "PATH_INFO": path, "HTTP_X_USER_ID": "u_claimed"}
+            wsgiref.util.setup_testing_defaults(environ)
+            body = WSGIHandler()(environ, lambda *args: None)
+            b"".join(body)
+            body.close()
+
+        async def django_asgi():
+            asked = [{"type": "http.request", "body": b""}]
+
+            async def receive():
+                return asked.pop() if asked else await asyncio.Future()
+
+            async def send(message):
+                pass
+
+            path = "/conversations/conv-mine-002/mine"
+            await ASGIHandler()({"type": "http", "method": "GET", "path": path, "raw_path": path.encode(), "query_string": b"", "headers": []}, receive, send)
+
+        (read,) = turns_after(lambda: django("/conversations/conv-mine-001/mine"))
+        (read_async,) = turns_after(lambda: asyncio.run(django_asgi()))
+        (unread,) = turns_after(lambda: django("/conversations/conv-mine-003/ask"))
+        self.assertEqual([(t["user"], t["user_source"]) for t in (read, read_async)], [(digest("42"), "request")] * 2, "request.user, once the view read it")
+        self.assertEqual(unread.get("user"), None, "a user the app never read is never loaded")
+
+        with web.test_client() as client:
+            (flask,) = turns_after(lambda: client.post("/mine", json={"message": "Is my claim open?"}).close())
+        self.assertEqual((flask["user"], flask["user_source"]), (digest("7"), "request"), "Flask-Login's user")
+
+        from starlette.applications import Starlette
+        from starlette.authentication import AuthCredentials, AuthenticationBackend, SimpleUser
+        from starlette.middleware import Middleware
+        from starlette.middleware.authentication import AuthenticationMiddleware
+        from starlette.responses import JSONResponse as StarletteJson
+        from starlette.routing import Route
+
+        class Bearer(AuthenticationBackend):
+            async def authenticate(self, conn):
+                if conn.headers.get("authorization") == "Bearer good-token":
+                    return AuthCredentials(["authenticated"]), SimpleUser("u_starlette")
+
+        async def ask(request):
+            async with httpx.AsyncClient() as http:
+                await http.post(CHAT, json=chat("gpt-test", "q"))
+            return StarletteJson({"ok": True})
+
+        server, base = serve(Starlette(routes=[Route("/ask", ask, methods=["POST"])], middleware=[Middleware(AuthenticationMiddleware, backend=Bearer())]))
+        try:
+            (verified,) = turns_after(lambda: post(f"{base}/ask", {}, {"authorization": "Bearer good-token"}))
+            (unverified,) = turns_after(lambda: post(f"{base}/ask", {}, {"authorization": token({"sub": "u_claimed"})}))
+        finally:
+            server.should_exit = True
+        self.assertEqual((verified["user"], verified["user_source"]), (digest("u_starlette"), "request"), "Starlette's scope user")
+        self.assertEqual(unverified.get("user"), None)
+
+    def test_nothing_a_client_sends_names_a_person(self):
+        (turn,) = turns_after(lambda: post(f"{self.base}/chat/c-456", {"message": "Is my claim open?", "userId": "u_body", "user": "u_named"}, {
+            "x-user-id": "u_header", "authorization": token({"sub": "u_token"}), "cookie": "connect.sid=s%3Aopaque-session-value; __session=" + token({"sub": "u_clerk"})[7:],
+        }))
+        self.assertEqual((turn.get("user"), turn.get("user_source")), (None, None), "a turn with no verified person is anonymous")
 
     def test_bytes_kept_for_a_call_are_given_back_once_read_or_dropped(self):
         from cortad.capture import budget

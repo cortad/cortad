@@ -15,23 +15,20 @@ public class InferTests
     }
 
     [Fact]
-    public void ThePersonIsTheHeaderThenTheBodyThenTheTokenThenTheSession()
+    public void ThePersonIsTheSignedInUserThenTheHeaderTheAppNames()
     {
-        var body = Encoding.UTF8.GetBytes("""{"userId":"body-user","user_id":"later"}""");
-        Assert.Equal(("header-user", "header"), Person(new() { UserHeader = "header-user", Body = body }));
-        Assert.Equal(("body-user", "body"), Person(new() { Body = body, Authorization = "Bearer " + Jwt("""{"sub":"token-user"}""") }));
-        Assert.Equal(("token-user", "token"), Person(new() { Authorization = "Bearer " + Jwt("""{"sub":"token-user"}""") }));
-        Assert.Equal(("token-user", "token"), Person(new() { Cookie = "a=b; __session=" + Uri.EscapeDataString(Jwt("""{"sub":"token-user"}""")) }));
-        Assert.Equal(("sid:abcdefgh12", "session"), Person(new() { Cookie = "theme=dark; sid=abcdefgh12" }));
-        Assert.Equal(("", ""), Person(new() { Cookie = "theme=dark" }));
+        Assert.Equal(("member-42", "request"), Person(new() { SignedIn = "member-42", UserHeader = "header-user" }));
+        Assert.Equal(("header-user", "header"), Person(new() { UserHeader = "header-user" }));
+        Assert.Equal(("", ""), Person(new() { UserHeader = new string('x', 201) }));
     }
 
     [Fact]
-    public void ANumberOrAStringBodyUserIsAnIdAndAnObjectIsNot()
+    public void NothingElseAClientSendsNamesAPerson()
     {
-        Assert.Equal(("12345", "body"), Person(new() { Body = Encoding.UTF8.GetBytes("""{"user_id":12345}""") }));
-        Assert.Equal(("ana", "body"), Person(new() { Body = Encoding.UTF8.GetBytes("""{"user":"ana"}""") }));
-        Assert.Equal(("", ""), Person(new() { Body = Encoding.UTF8.GetBytes("""{"user":{"id":"x"}}""") }));
+        var body = Encoding.UTF8.GetBytes("""{"userId":"body-user","user":"ana","conversationId":"c-1"}""");
+        var turn = Read(new() { Body = body, Cookie = "sid=abcdefgh12; __session=" + Uri.EscapeDataString(Jwt("""{"sub":"token-user"}""")) });
+
+        Assert.Equal(("", "", "c-1"), (turn.User, turn.UserSource, turn.Conversation));
     }
 
     [Fact]
@@ -61,11 +58,7 @@ public class InferTests
         Assert.Equal(("app-user", "app"), (turn.User, turn.UserSource));
     }
 
-    static (string, string) Person(RequestFacts facts)
-    {
-        using var body = facts.Body.IsEmpty ? null : JsonDocument.Parse(facts.Body);
-        return Infer.Person(facts, body?.RootElement ?? default);
-    }
+    static (string, string) Person(RequestFacts facts) => Infer.Person(facts);
 
     static (string, string) Conversation(RequestFacts facts)
     {
@@ -76,23 +69,17 @@ public class InferTests
     [Fact]
     public void ALoneSurrogateInAnIdIsReadAsTheReplacementCharacter()
     {
-        const string lone = "\\ud83d";
-        var body = Encoding.UTF8.GetBytes($$"""{"userId":"{{lone}}","conversationId":"{{lone}}"}""");
-        var token = "Bearer " + Jwt($$"""{"sub":"{{lone}}"}""");
+        var body = Encoding.UTF8.GetBytes("""{"conversationId":"\ud83d"}""");
 
-        var fromBody = Read(new() { Body = body });
-        var fromToken = Read(new() { Authorization = token });
-
-        Assert.Equal(("\uFFFD", "body", "\uFFFD"), (fromBody.User, fromBody.UserSource, fromBody.Conversation));
-        Assert.Equal(("\uFFFD", "token"), (fromToken.User, fromToken.UserSource));
+        Assert.Equal("\uFFFD", Read(new() { Body = body }).Conversation);
     }
 
     [Fact]
     public void ABodyWithBytesThatAreNotUtf8IsReadWithTheReplacementCharacter()
     {
-        var body = Encoding.UTF8.GetBytes("""{"userId":"a""").Concat(new byte[] { 0xff }).Concat("\"}"u8.ToArray()).ToArray();
+        var body = Encoding.UTF8.GetBytes("""{"chatId":"a""").Concat(new byte[] { 0xff }).Concat("\"}"u8.ToArray()).ToArray();
 
-        Assert.Equal("a\uFFFD", Read(new() { Body = body }).User);
+        Assert.Equal("a\uFFFD", Read(new() { Body = body }).Conversation);
     }
 
     [Theory]
@@ -101,7 +88,7 @@ public class InferTests
     [InlineData("1e999", "1e999")]
     [InlineData("-7", "-7")]
     public void ANumericIdIsTheDigitsAsTheyWereWritten(string written, string id) =>
-        Assert.Equal(id, Read(new() { Body = Encoding.UTF8.GetBytes($$"""{"userId":{{written}}}""") }).User);
+        Assert.Equal(id, Read(new() { Body = Encoding.UTF8.GetBytes($$"""{"chatId":{{written}}}""") }).Conversation);
 
     [Fact]
     public void TheVisitFallsBackToTheCookieWhenTheHeaderIsNotOne()

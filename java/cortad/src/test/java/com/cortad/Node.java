@@ -36,7 +36,7 @@ public final class Node {
             String origin = new BufferedReader(new InputStreamReader(node.getInputStream(), StandardCharsets.UTF_8)).readLine().strip();
             Config.reset();
             Wire.idleMillis = 5;
-            Config.environment = Map.of("CORTAD_API_KEY", KEY, "CORTAD_URL", origin)::get;
+            Config.environment = Map.of("CORTAD_API_KEY", KEY, "CORTAD_URL", origin, "CORTAD_USER_HEADER", "X-User-Id")::get;
             return origin;
         } catch (IOException e) {
             throw new IllegalStateException("node test/serve.mjs would not start", e);
