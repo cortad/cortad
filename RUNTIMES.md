@@ -23,15 +23,24 @@ another.
 3. **Steps.** Any other outbound request made while a turn is open: method, host, path without query
    (masked, as a call's is), status, start, end. Never a body, a header or a query string.
 4. **Who and which conversation.** Read when the request ends, from what it already carries
-   (`go/infer.go`): `x-user-id` header, a JSON body's `userId`/`user_id`/`user`, the subject of a bearer
-   JWT (decoded, never verified), a session cookie. None of these is verified: a client can send any
-   header or body, so each goes with its `user_source`, and `identify` (source `app`) wins over them.
-   Node reads first the user its framework already parsed (`req.user`, `req.auth`, `req.session.user`),
-   as source `request`; the other runtimes read no framework's user yet. The conversation from a JSON body's
-   `conversationId`, `sessionId`, `chatId`, `threadId` (and snake_case), the query, or a path segment
-   after `/chats/`, `/conversations/`, `/threads/`, `/sessions/`. The page tag's visit from
-   `x-cortad-visit` or the `cortad_visit` cookie. The incoming body is kept (JSON only, 256 KiB) only
-   as the app reads it, only for these ids, and is never sent.
+   (`go/infer.go`). The person, in this order: `identify` (source `app`); the user the app's own
+   server-side auth already verified and loaded, where the runtime can read it without a lookup of its
+   own (source `request`); the header the app names in `CORTAD_USER_HEADER`, for an app whose own
+   gateway sets it (source `header`). The verified user is Node's `req.user`, `req.auth` and
+   `req.session.user`, an API Gateway authorizer's for a Lambda, and Socket.IO's `socket.data.user`;
+   Python's Django `request.user` once the app has read it, the ASGI scope's `user` (Starlette, FastAPI)
+   and Flask-Login's; Ruby's Warden user once the app has loaded it; PHP's Laravel guard user once
+   resolved; .NET's authenticated `HttpContext.User`; Java's servlet user principal, which inside Spring
+   Security's filter chain is the one it authenticated. Go reads none: it has no request user of its
+   own. Nothing else a client sends names a person: no header the app has not named, no body field, no
+   token, no cookie. A turn with no person is anonymous and goes without `user`. The conversation from a
+   JSON body's `conversationId`, `sessionId`, `chatId`, `threadId` (and snake_case), the query, or a path
+   segment after `/chats/`, `/conversations/`, `/threads/`, `/sessions/`. The page tag's visit from
+   `x-cortad-visit` or the `cortad_visit` cookie. The incoming body is kept (JSON only, 256 KiB) only as
+   the app reads it, only for these ids, and is never sent. `CORTAD_USER_HEADER` is a header name of
+   letters, digits and dashes, at most 64; anything else is ignored with one warning. A model call made
+   with a request's context after the response went out joins that request's turn, or one of its own for
+   the same person and conversation once the turn has gone.
 5. **What the person received.** The bytes the app writes after the turn's first model call, for
    text, JSON and event streams, up to 128 KiB.
 6. **identify.** `identify(userId, traits)` names the person of the current turn (source `app`) and
@@ -40,11 +49,16 @@ another.
    and a call costs the same however many people came before it.
 7. **Masking.** Before anything leaves the app: every string of words is masked with the patterns of
    `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. JSON bodies are masked
-   value by value, leaving the keys in `go/mask.go`'s `keep` untouched; event streams and NDJSON line
-   by line; anything else as text. Languages whose regular expressions have lookbehind port the
-   patterns exactly. A key in `keep` leaves a string alone, never an object under it; `user` is not
-   one, since in a provider's body it is the app's own name for a person.
-8. **The person** leaves only as the SHA-256 hex of `cortad:user:<id>`.
+   value by value, the values of the keys in `go/mask.go`'s `keep` for email addresses alone; event
+   streams and NDJSON line by line; anything else as text. Languages whose regular expressions have
+   lookbehind port the patterns exactly. A key in `keep` covers a string, never an object under it;
+   `user` is not one, since in a provider's body it is the app's own name for a person. A string over
+   2,048 characters that is a base64 data URL, or base64 under the key `data`, is an image or a sound
+   sent inline, and goes as `[inline <n> KB]`, n its decoded size in whole KiB, rounded.
+8. **The person and the conversation** leave only as the hex HMAC-SHA256 of `cortad:user:<id>` and
+   `cortad:conversation:<id>`, keyed with `CORTAD_API_KEY`. Cortad keeps only the key's SHA-256, so it
+   cannot test a guessed id against what arrives. `test/fixtures/ids.json` holds the digests every
+   runtime must make.
 
 ## The wire
 
@@ -62,8 +76,8 @@ Body: `{"sdk": "cortad-<lang>/<version>", "release": <commit or null>, "dropped"
 ```json
 {
   "id": "uuid", "start": 0, "end": 0,
-  "user": "64 hex", "user_source": "app|request|header|body|token|session",
-  "conversation": "id", "conversation_source": "app|request",
+  "user": "64 hex", "user_source": "app|request|header",
+  "conversation": "64 hex", "conversation_source": "app|request",
   "status": 200, "aborted": false, "error": {"name": "", "message": "", "status": 0},
   "visit": "", "release": "", "properties": {"plan": "pro"},
   "delivered": {"type": "text/event-stream", "text": "..."},
@@ -90,7 +104,8 @@ of the runtime's own, after about a second of quiet, never on a request's path.
   with one warning and the app's work goes on.
 - Replace a global the app or a library may type-check (Go's `http.DefaultTransport` is the lesson:
   Google's own auth library type-asserts it). Wrap where wrapping is invisible.
-- Read a header of the app's beyond those named above, or the provider key, or a query string.
+- Read a header of the app's beyond those named above, or the provider key, or a query string, or
+  take a person from anything a client sends unless the app names its header.
 - Add a runtime dependency. Framework integrations depend only on the framework the app already has.
 - Block, sleep or do I/O on the app's request path. Parsing, masking and sending happen off it.
 
@@ -100,7 +115,9 @@ of the runtime's own, after about a second of quiet, never on a request's path.
   was received; a call outside a request; bytes unchanged (request and response, compressed and not);
   streaming unchanged; the app's own exceptions unchanged; a stream cut short is marked, one read to
   its end is not; many requests at once; no key, a late key, a wrong key, a wrong address, a refused
-  key; masking (the cases in `go/cortad_test.go`'s `TestMasking`); `test/fixtures/paths.json` parity.
+  key; masking (the cases in `go/cortad_test.go`'s `TestMasking`); `test/fixtures/paths.json` and
+  `test/fixtures/ids.json` parity; a header, body, token and cookie that name no one, and the header
+  `CORTAD_USER_HEADER` names; model calls over HTTP/2 as well as HTTP/1.1.
 - Real SDK tests against `node test/serve.mjs` (it prints its origin; providers at `/openai/v1`,
   `/anthropic`, `/google/`; Cortad at `/api/v1/turns`; `GET /__batches` returns every delivery with
   its raw turns already read by `fromRaw`, as the API reads them). Each SDK, whole and streamed,

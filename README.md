@@ -83,7 +83,7 @@ Import the conversations into Cortad. Export instructions are available at https
 
 `import "cortad/register"`
 
-Each request the server answers is a turn, and every model call made while answering is in it, whichever client makes it. A turn carries the app's instructions, the messages, tool calls, the answer the person received, and the app's other requests on the way, with timing and status. The conversation is read from an id in the route, body or query, the person from the signed-in user, a bearer token or a session cookie; a conversation with no id is joined by what was said.
+Each request the server answers is a turn, and every model call made while answering is in it, whichever client makes it. A turn carries the app's instructions, the messages, tool calls, the answer the person received, and the app's other requests on the way, with timing and status. The conversation is read from an id in the route, body or query, and a conversation with no id is joined by what was said. The person is the user the app's own sign-in left on the request (Passport's `req.user`, express-jwt's `req.auth`, a server-side session's user, an API Gateway authorizer's), or the one `deming.identify` names; an app behind its own gateway can name the header that gateway sets in `CORTAD_USER_HEADER`. Nothing else a request carries names anyone, and a turn with no person is anonymous.
 
 | What | Covered |
 |---|---|
@@ -194,7 +194,7 @@ Network requests were replaced with fixed responses to isolate the cost of instr
 
 ## Identity and authentication
 
-A person's identifier is represented outside the application as the SHA-256 digest of `cortad:user:<id>`, and is stored by Cortad only as an HMAC digest generated with the account's key.
+A person's and a conversation's identifiers leave the application as HMAC-SHA256 digests keyed with its API key, of which Cortad keeps only a SHA-256, and Cortad keys them again with the account's own key before storing them.
 
 The API key remains inside the application. Each request is authenticated with an HMAC signature generated using that key.
 

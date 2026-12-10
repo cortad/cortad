@@ -30,8 +30,9 @@ $stack->push(Cortad\Cortad::guzzle());
 | Any client built on Guzzle 7 | `$stack->push(Cortad\Cortad::guzzle())` |
 | openai-php/laravel, other releases | bind your own client with the openai-php/client line |
 
-Nothing is kept or sent until `CORTAD_API_KEY` is set. Where your app knows who signed in, one line
-after authentication names them, with plain traits Deming groups people by:
+Nothing is kept or sent until `CORTAD_API_KEY` is set. Under Laravel, the user its guard resolved for the
+request is its person with no line. Where your app knows who signed in some other way, one line after
+authentication names them, with plain traits Deming groups people by:
 
 ```php
 Cortad\Cortad::identify($user->id, ['plan' => $user->plan]);
@@ -41,6 +42,7 @@ Cortad\Cortad::identify($user->id, ['plan' => $user->plan]);
 string, an integer or a `Stringable` (a guest's `null`) names no one, and neither call ever throws. In a
 queue worker, which serves no request, each model call is a turn of its own: name the person before the
 call, and call `Cortad::flush()` after each job. It sends what the job made and forgets who it named.
+Behind a gateway of your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 ## What it does to your app
 

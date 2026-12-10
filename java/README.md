@@ -30,14 +30,16 @@ and 2 and LangChain4j's Spring starter make theirs. A client you make yourself t
 Apache HttpClient, Jetty's client, Vert.x and the AWS, Azure and Google SDKs have no line yet: their
 calls are not seen.
 
-Nothing is kept or sent until `CORTAD_API_KEY` is set. Where your app knows who signed in, one line
-after authentication names them, with plain traits Deming groups people by:
+Nothing is kept or sent until `CORTAD_API_KEY` is set. In a servlet app, the request's user principal is
+its person with no line; `CortadFilter` runs just inside Spring Security's filter chain, so that is the
+user Spring Security authenticated. Where your app knows who signed in some other way, one line after
+authentication names them, with plain traits Deming groups people by:
 
 ```java
 Cortad.identify(user.id(), Map.of("plan", user.plan()));
 ```
 
-`Cortad.conversation(id)` names the conversation where the request does not. In WebFlux there is no
+`Cortad.conversation(id)` names the conversation where the request does not. Behind a gateway of your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. Nothing else a request carries names a person, and a turn with no person is anonymous. In WebFlux there is no
 thread to hold the request, so `CortadWebFilter.identify(id, traits)` and `CortadWebFilter.conversation(id)`
 return a `Mono` to put in the chain.
 
@@ -67,8 +69,8 @@ from a daemon thread of its own, in batches of 50 turns or 8 MiB, and no request
 
 Cortad keeps at most 4 MiB of each call's request and of its response, and 64 MiB of them in all; past
 that a call is sent without the rest. Turns it has read to send wait as bytes, one batch at a time.
-What a person sends in a JSON body, a token or a cookie is read only for their id and conversation, and
-a number there that would not make an id names nobody.
+What a person sends in a JSON body is read only for the conversation id, and a number there that would
+not make an id names no conversation.
 
 Two things differ from a bare client, both Java's own:
 
