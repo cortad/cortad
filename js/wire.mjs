@@ -77,8 +77,8 @@ export class Wire {
     }
   }
 
-  // Each turn is read, masked and encoded on its own, with the app given the event loop between
-  // turns, so a batch of long conversations never holds up a request.
+  // Each turn is read, masked and encoded on its own, and each of its calls, with the app given the
+  // event loop between, so a batch of long conversations never holds up a request.
   async post(batch) {
     const dropped = this.dropped;
     let res;
@@ -163,7 +163,14 @@ async function encoded(t) {
     s.answers = await digests(s.gists.answers);
     delete s.gists;
   }
-  return encode(s, scrub);
+  // Masking is most of the cost: each call is masked on its own, the app given the event loop between.
+  const { calls, ...rest } = s;
+  const parts = [];
+  for (const call of calls) {
+    parts.push(encode(call, scrub));
+    await breath();
+  }
+  return `{"calls":[${parts.join(",")}],${encode(rest, scrub).slice(1)}`;
 }
 
 // Words that let Cortad join a turn to its conversation, sent as digests only.
