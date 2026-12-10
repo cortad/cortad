@@ -21,7 +21,7 @@ class BenchTest < Minitest::Test
 
     assert_match "probe side did not finish in 1s. It printed:\n", error.message
     assert_match(/^started$/, error.message)
-    assert_match(/-e:1:in .*sleep/, error.message)
+    assert_match(/^TERM at the bench deadline; every Ruby thread:\n.*-e:1:in .*sleep/m, error.message)
     return unless RUBY_PLATFORM.include?("linux")
 
     assert_match(/^\d+ ruby: S \(sleeping\), in \S+/, error.message)

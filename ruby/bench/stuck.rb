@@ -16,6 +16,7 @@ end
 # the lock STDERR's writes do; it never runs at all if the side is stuck holding Ruby's own lock.
 trap("TERM") do
   Thread.new do
+    STDERR.puts "TERM at the bench deadline; every Ruby thread:"
     Thread.list.each { |thread| STDERR.puts "#{thread.inspect}\n  #{Array(thread.backtrace).join("\n  ")}" }
     exit!(1)
   end

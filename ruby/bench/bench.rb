@@ -99,7 +99,9 @@ module Bench
     gdb = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).map { File.join(_1, "gdb") }.find { File.executable?(_1) }
     return "No gdb on this machine, so no native stacks." unless gdb
 
-    out, _, stuck = finish([gdb, "-p", pid.to_s, "-batch", "-nx", "-ex", "thread apply all bt"], GDB_SECONDS) do
+    # Frame arguments can point at request data, and a hang needs only functions and lines.
+    command = [gdb, "-p", pid.to_s, "-batch", "-nx", "-ex", "set print frame-arguments none", "-ex", "thread apply all bt"]
+    out, _, stuck = finish(command, GDB_SECONDS) do
       "gdb did not finish in #{GDB_SECONDS}s."
     end
     [stuck, out].compact.join("\n")
