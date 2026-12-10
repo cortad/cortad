@@ -1,4 +1,5 @@
 require_relative "test_helper"
+require "warden"
 
 class InferTest < Minitest::Test
   def jwt(claims) = jwt_text(JSON.generate(claims))
@@ -18,6 +19,15 @@ class InferTest < Minitest::Test
     who = read({ "HTTP_X_FORWARDED_USER" => "user-7", "HTTP_X_USER_ID" => "other" }, nil, "HTTP_X_FORWARDED_USER")
     assert_equal ["user-7", "header"], [who.user, who.user_source]
     assert_nil read({ "HTTP_X_FORWARDED_USER" => "x" * 201 }, nil, "HTTP_X_FORWARDED_USER").user, "an id longer than the limit is not one"
+  end
+
+  def test_the_user_warden_already_loaded_names_the_person_first
+    member = Struct.new(:id).new(42)
+    env = { "HTTP_X_FORWARDED_USER" => "user-7" }
+    warden = Warden::Proxy.new(env, Warden::Manager.new(nil))
+    assert_equal ["user-7", "header"], read(env.merge("warden" => warden), nil, "HTTP_X_FORWARDED_USER").then { [_1.user, _1.user_source] }, "one it never loaded is never fetched"
+    warden.set_user(member, store: false, run_callbacks: false)
+    assert_equal ["42", "request"], read(env.merge("warden" => warden), nil, "HTTP_X_FORWARDED_USER").then { [_1.user, _1.user_source] }
   end
 
   def test_the_conversation_from_the_body_the_query_or_the_path

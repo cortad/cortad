@@ -4,9 +4,10 @@ require_relative "text"
 
 module Cortad
   # Who is talking and in which conversation, read when the request ends from what it already carries,
-  # as the npm package reads it (js/infer.mjs). The person is the header the app's own gateway sets,
-  # where CORTAD_USER_HEADER names it: nothing else a client sends names anyone. The body was kept only
-  # for the conversation and is never sent.
+  # as the npm package reads it (js/infer.mjs). The person is the user the app's own sign-in already
+  # loaded (Warden's, so Devise's), or the header the app's own gateway sets where CORTAD_USER_HEADER
+  # names it: nothing else a client sends names anyone. The body was kept only for the conversation and
+  # is never sent.
   module Infer
     MOST_ID = 200
     CONVERSATION_KEYS = %w[conversationId conversation_id sessionId session_id chatId chat_id threadId thread_id
@@ -38,8 +39,21 @@ module Cortad
     end
 
     def person(env, header)
+      user = signed_in(env["warden"])
+      return [user, "request"] if user
+
       given = text(env, header) if header
       id?(given) ? [given, "header"] : [nil, nil]
+    end
+
+    # The user Warden (and so Devise) already loaded for this request, read from what it holds: one it never
+    # loaded is never fetched here, which would cost a session read.
+    def signed_in(warden)
+      users = warden.instance_variable_get(:@users) if warden.respond_to?(:authenticated?)
+      user = users[warden.config.default_scope] if users.is_a?(Hash)
+      first_id(user.id) if user.respond_to?(:id)
+    rescue StandardError
+      nil
     end
 
     def conversation(env, body)
