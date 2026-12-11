@@ -11,6 +11,10 @@ class BudgetTest < Minitest::Test
   BUDGETS = { "request" => 6_000, "outbound" => 2_500, "step" => 8_000, "model" => 48_000, "turn" => 190_000 }.freeze
   REFERENCE_BARE_NS = 13_800.0
 
+  # On a slow runner the bench outlasts the test watchdog's limit while every side is still working, so the
+  # watchdog waits for the bench's own deadlines, which also say where a stuck side stood.
+  def watchdog_seconds = Bench.longest + 30
+
   def test_overhead_stays_within_budget
     skip "set CORTAD_BUDGETS=1 to measure" unless ENV["CORTAD_BUDGETS"] || ENV["CI"]
 

@@ -7,6 +7,31 @@ require_relative "support/stand_ins"
 Cortad.start
 Cortad::Wire.idle = 0.005
 
+# A test that hangs fails within four minutes, naming itself and where every thread stood, instead of
+# holding CI until the job is cancelled with nothing in the log to say which test it was. The budget
+# test sets a limit of its own.
+module Watchdog
+  LIMIT = 240
+
+  def watchdog_seconds = LIMIT
+
+  def run
+    test = "#{self.class}##{name}"
+    limit = watchdog_seconds
+    dog = Thread.new do
+      sleep limit
+      # STDERR, not $stderr: a test that captures $stderr would take the dump with it when exit! drops it.
+      STDERR.puts "#{test} still running after #{limit}s; every thread:"
+      Thread.list.each { |thread| STDERR.puts "#{thread.inspect}\n  #{Array(thread.backtrace).join("\n  ")}" }
+      exit!(1)
+    end
+    super
+  ensure
+    dog&.kill
+  end
+end
+Minitest::Test.prepend(Watchdog)
+
 # Puts Cortad back as a process starts it, between tests.
 module Fresh
   module_function

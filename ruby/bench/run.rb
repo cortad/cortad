@@ -5,6 +5,7 @@ require "json"
 require "rbconfig"
 require "rack"
 require_relative "canned"
+require_relative "stuck"
 
 MODE = ARGV.fetch(0)
 ROUNDS = 7
@@ -14,9 +15,12 @@ TURN_ITERATIONS = 5_000
 
 if MODE == "with"
   $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
-  sink = IO.popen([RbConfig.ruby, File.expand_path("sink.rb", __dir__)])
+  # The sink must not hold this side's output open, or bench.rb waits on a side that already died.
+  sink = IO.popen([RbConfig.ruby, File.expand_path("sink.rb", __dir__)], err: File::NULL)
+  at_exit { Process.kill("KILL", sink.pid) }
   ENV["CORTAD_API_KEY"] = "ct_ing_TESTKEY1abcdefghijklmnopqrstuvwx"
-  ENV["CORTAD_URL"] = "http://127.0.0.1:#{sink.gets.to_i}"
+  port = sink.gets or abort "the sink did not start"
+  ENV["CORTAD_URL"] = "http://127.0.0.1:#{port.to_i}"
   require "cortad/auto"
   abort "Cortad is off" unless Cortad.on?
 end
@@ -86,4 +90,3 @@ results["turn"] = measure(TURN_ITERATIONS) do
 end
 
 puts JSON.generate(results)
-Process.kill("KILL", sink.pid) if sink

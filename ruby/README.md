@@ -52,6 +52,10 @@ it likes:
   Cortad cannot tell them apart;
 - the app cannot be reached except through the gateway.
 
+Your web server joins a header sent more than once into one value with commas, so Cortad cannot tell a
+value with a comma in it from two values. Such a turn names no one and stays anonymous; use an
+identifier without commas.
+
 Nothing else a request carries names a person, and a turn with no person is anonymous.
 
 ## What it does to your app
