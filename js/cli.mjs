@@ -192,10 +192,20 @@ async function runHistory(root, args) {
 // The page tag for session replay, with a public key made for this account; given the app's address,
 // the key answers that site alone.
 async function runReplay(root, site) {
+  if (site !== undefined) site = siteOf(site);
   const session = await readSession(root);
   const { tag } = await post(session.api, "/v1/setup/replay", site ? { site } : {}, session.session);
   out(tag);
   out(WORDS.replay.add);
+}
+
+// The app's address as the person wrote it, with https:// when they left it out.
+function siteOf(given) {
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(given) ? given : `https://${given}`);
+    if (/^https?:$/.test(url.protocol) && url.hostname.includes(".")) return url.origin;
+  } catch {}
+  throw new Stop("replaySite");
 }
 
 function fail(e) {
@@ -214,5 +224,6 @@ const [command, ...args] = process.argv.slice(2);
 const root = process.cwd();
 const commands = { describe: () => runDescribe(root, args[0]), send: () => runSend(root, args), add: async () => runAdd(root, args), verify: () => runVerify(root), remove: () => runRemove(root), replay: () => runReplay(root, args[0]), "send-history": () => runHistory(root, args) };
 if (command === "--version" || command === "-v") out(VERSION);
+else if ([command, ...args].some((a) => a === "--help" || a === "-h") || command === "help") out(say(WORDS.errors.usage));
 else if (commands[command]) await commands[command]().catch(fail);
 else { process.stderr.write(`${say(WORDS.errors.usage)}\n`); process.exitCode = command ? 2 : 0; }

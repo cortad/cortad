@@ -51,6 +51,25 @@ class InferTest < Minitest::Test
     assert_equal "0f0e0d0c-aaaa", read("HTTP_X_CORTAD_VISIT" => "0f0e0d0c-aaaa").visit
     assert_equal "0f0e0d0c-bbbb", read("HTTP_COOKIE" => "a=b; cortad_visit=0f0e0d0c-bbbb").visit
     assert_nil read("HTTP_X_CORTAD_VISIT" => "not a visit!").visit
+    assert_equal "0f0e0d0c-cccc", read("HTTP_COOKIE" => "cortad_visit=0f0e0d0c-cccc.w1.p1").visit
+    assert_equal "01937c4e-7b3c-7d4e-9f00-123456789abc",
+                 read("HTTP_CONTENT_LANGUAGE" => "ar, x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc",
+                      "HTTP_SEC_FETCH_SITE" => "same-site", "HTTP_COOKIE" => "cortad_visit=1111bbbb.w.p").visit
+    assert_nil read("HTTP_CONTENT_LANGUAGE" => "x-cortad-01937c4e-7b3c-7d4e-9f00-123456789abc",
+                    "HTTP_SEC_FETCH_SITE" => "same-site").visit
+    assert_nil read("HTTP_CONTENT_LANGUAGE" => "x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC",
+                    "HTTP_SEC_FETCH_SITE" => "same-site").visit
+  end
+
+  def test_content_language_carries_a_visit_only_from_the_apps_own_site
+    language = "x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc"
+    assert_equal "01937c4e-7b3c-7d4e-9f00-123456789abc",
+                 read("HTTP_CONTENT_LANGUAGE" => language, "HTTP_SEC_FETCH_SITE" => "same-origin").visit
+    ["cross-site", "none", "same-site, cross-site", nil].each do |site|
+      env = { "HTTP_CONTENT_LANGUAGE" => language, "HTTP_COOKIE" => "cortad_visit=1111bbbb.w.p" }
+      env["HTTP_SEC_FETCH_SITE"] = site if site
+      assert_equal "1111bbbb", read(env).visit, site.inspect
+    end
   end
 
   def test_a_number_json_cannot_hold_is_not_an_id
@@ -67,7 +86,7 @@ class InferTest < Minitest::Test
 
   def test_headers_that_are_not_text_are_read_without_failing
     broken = "\xff\xfe abc".dup.force_encoding("UTF-8")
-    %w[HTTP_COOKIE PATH_INFO QUERY_STRING HTTP_AUTHORIZATION HTTP_X_CORTAD_VISIT HTTP_X_USER_ID].each do |name|
+    %w[HTTP_COOKIE PATH_INFO QUERY_STRING HTTP_AUTHORIZATION HTTP_X_CORTAD_VISIT HTTP_CONTENT_LANGUAGE HTTP_SEC_FETCH_SITE HTTP_X_USER_ID].each do |name|
       value = name == "HTTP_AUTHORIZATION" ? "Bearer #{broken}.#{broken}.#{broken}" : "session=#{broken}#{broken}12345678"
       read(name => value)
     end
@@ -76,7 +95,7 @@ class InferTest < Minitest::Test
   def test_random_bytes_in_every_header_are_read_without_failing
     random = Random.new(7)
     200.times do
-      env = %w[HTTP_COOKIE PATH_INFO QUERY_STRING HTTP_AUTHORIZATION HTTP_X_CORTAD_VISIT HTTP_X_USER_ID].to_h do |name|
+      env = %w[HTTP_COOKIE PATH_INFO QUERY_STRING HTTP_AUTHORIZATION HTTP_X_CORTAD_VISIT HTTP_CONTENT_LANGUAGE HTTP_SEC_FETCH_SITE HTTP_X_USER_ID].to_h do |name|
         [name, Array.new(random.rand(0..40)) { random.rand(256).chr }.join.force_encoding("UTF-8")]
       end
       read(env, Array.new(random.rand(0..40)) { random.rand(256).chr }.join)

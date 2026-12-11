@@ -1,6 +1,6 @@
 import { turnAround } from "./capture/runtimes.mjs";
 import { hook } from "./hooks.mjs";
-import { conversationOf, personOf } from "./infer.mjs";
+import { conversationOf, personOf, visitOf } from "./infer.mjs";
 import { Scope, alone, current, enter, keepAlive, leave, within } from "./scope.mjs";
 import { capture, context, now, on } from "./state.mjs";
 import { KEY_PREFIX } from "./wire.mjs";
@@ -163,7 +163,7 @@ export const deming = {
     return function (event, context, ...rest) {
       const req = requestOf(event);
       const out = within(undefined, () => handler.call(this, event, context, ...rest), (res) => ({
-        status: res?.statusCode, user: personOf(req), conversation: conversationOf(req),
+        status: res?.statusCode, user: personOf(req), conversation: conversationOf(req), visit: visitOf(req),
         delivered: typeof res?.body === "string" ? { type: headerOf(res.headers, "content-type") ?? "application/json", parts: [res.body] } : undefined,
       }));
       const sent = () => sendWithin(context);

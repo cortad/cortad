@@ -19,7 +19,7 @@ module Cortad
       ["ssn", '\b\d{3}-\d{2}-\d{4}\b'],
       ["card", '\b\d(?:[ -]?\d){12,18}\b'],
       ["iban", '\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b'],
-      ["phone", '\+\d[\d ()-]{6,}\d|\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b'],
+      ["phone", '\+\d[\d ()-]{6,}\d|\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b|\b0[1-9](?:[ -]?\d){7,10}\b'],
       ["ip", '\b\d{1,3}(?:\.\d{1,3}){3}\b'],
       ["token", "[A-Za-z0-9_-]{32,}"]
     ].freeze
@@ -56,6 +56,10 @@ module Cortad
     # masking one leaves every other id as the evaluation needs it.
     EMAIL = Regexp.new("(?a)#{PII.assoc('email')[1]}")
 
+    # A phone match that is exactly dd-mm-yyyy and an hour, followed by a ":", is a date and its time, as in
+    # 05-11-2026 09:15. 07-92-004566 is masked.
+    DATE_HOUR = /\A[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}\z/
+
     module_function
 
     def emails(text) = Text.utf8(text).gsub(EMAIL, "[redacted:email]")
@@ -65,11 +69,44 @@ module Cortad
       text = Text.utf8(text)
       return text if text.length < 7
 
-      private_keys(text).gsub(ANY) do |match|
-        groups = Regexp.last_match
-        label = LABELS[(1..LABELS.length).find { |i| groups[i] } - 1]
-        label == "card" && !luhn?(match) ? match : "[redacted:#{label}]"
+      text = private_keys(text)
+      out = +""
+      last = 0
+      spans(text) do |label, start, stop|
+        out << text.byteslice(last, start - last) << "[redacted:#{label}]"
+        last = stop
       end
+      out << text.byteslice(last, text.bytesize - last)
+    end
+
+    # Each span of text to mask: its label and byte offsets. A card candidate that fails the Luhn check is
+    # left as it is, and the scan goes on from the first separator inside it, so a number that starts inside
+    # it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+    def spans(text)
+      at = 0
+      while text.byteindex(ANY, at)
+        found = Regexp.last_match
+        label = LABELS[(1..LABELS.length).find { |i| found[i] } - 1]
+        start, stop = found.byteoffset(0)
+        at = stop
+        if label == "card" && !luhn?(found[0])
+          at = start + (found[0].index(/[ -]/) || found[0].length)
+        elsif label != "phone" || !(inside_number?(text, start) || date_and_time?(text, start, stop))
+          yield label, start, stop
+        end
+      end
+    end
+
+    def date_and_time?(text, start, stop)
+      text.getbyte(stop) == 0x3A && DATE_HOUR.match?(text.byteslice(start, stop - start))
+    end
+
+    # A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789
+    # does, is the rest of a number and is left as it is. Anything else, "Tel.0792004566" included, is masked.
+    def inside_number?(text, at)
+      return false if at < 2 || text.getbyte(at) != 0x30 || text.getbyte(at - 1) != 0x2E
+
+      text.getbyte(at - 2).between?(0x30, 0x39)
     end
 
     # Every private key block of up to MOST_KEY characters, masked.

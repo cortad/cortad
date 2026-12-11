@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,7 +29,10 @@ final class Infer {
     private static final Pattern IN_PATH = Pattern.compile(
             "/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|$)");
     private static final Pattern VISIT = Pattern.compile("^[0-9a-f-]{8,64}$");
-    private static final Pattern VISIT_COOKIE = Pattern.compile("(?:^|;\\s*)cortad_visit=([^;]*)");
+    private static final Pattern VISIT_LANGUAGE = Pattern.compile(
+            "(?:^|,)[ \\t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \\t]*(?:,|\\z)");
+    private static final Pattern VISIT_COOKIE = Pattern.compile("(?:^|;\\s*)cortad_visit=([^;.]*)");
+    private static final Set<String> SAME_SITE = Set.of("same-origin", "same-site");
 
     private Infer() {}
 
@@ -53,6 +58,34 @@ final class Infer {
         }
     }
 
+    /**
+     * The page tag's visit in a request's headers, or null: its header on the page's own server; on the
+     * app's other hosts a Content-Language entry x-cortad- and its 32 hex digits in four groups of 8, a
+     * valid BCP 47 tag CORS lets through unasked. Any site's page can send that Content-Language unasked
+     * too, so it counts only on a request the browser marks as from the app's own site, which page script
+     * cannot fake.
+     */
+    static String visitOf(Function<String, List<String>> headers) {
+        String header = first(headers.apply("X-Cortad-Visit"));
+        if (header != null && VISIT.matcher(header).matches()) {
+            return header;
+        }
+        List<String> site = headers.apply("Sec-Fetch-Site");
+        if (site == null || site.size() != 1 || !SAME_SITE.contains(site.get(0))) {
+            return null;
+        }
+        String language = first(headers.apply("Content-Language"));
+        Matcher m = language == null ? null : VISIT_LANGUAGE.matcher(language);
+        return m != null && m.find()
+                ? m.group(1) + "-" + m.group(2) + "-" + m.group(3) + "-" + m.group(4) + "-" + m.group(5) + m.group(6)
+                : null;
+    }
+
+    private static String first(List<String> values) {
+        return values == null || values.isEmpty() ? null : values.get(0);
+    }
+
+    // The visit Incoming.of found, else the tag's cookie, up to the first dot, where the app sends credentials.
     private static String visit(Incoming in) {
         if (in.visit() != null && VISIT.matcher(in.visit()).matches()) {
             return in.visit();

@@ -51,6 +51,42 @@ class MaskTest {
     }
 
     @Test
+    void aDecimalsFractionIsNoPhoneNumberAndALocalNumberStillIs() {
+        assertEquals("p=0.0123456789", Mask.scrub("p=0.0123456789"));
+        assertEquals("confidence 0.0123456789", Mask.scrub("confidence 0.0123456789"));
+        assertEquals("call [redacted:phone] now", Mask.scrub("call 0792004566 now"));
+        assertEquals("Tel.[redacted:phone]", Mask.scrub("Tel.0792004566"));
+        assertEquals("Tel.[redacted:phone]", Mask.scrub("Tel.020 7946 0958"));
+    }
+
+    @Test
+    void aDateAndItsTimeAreNoPhoneNumber() {
+        assertEquals("05-11-2026 09:15", Mask.scrub("05-11-2026 09:15"));
+        assertEquals("on 01-02-2024 10:30 the call", Mask.scrub("on 01-02-2024 10:30 the call"));
+        assertEquals("call [redacted:phone] now", Mask.scrub("call 0792004566 now"));
+        assertEquals("[redacted:phone]", Mask.scrub("06-12-34-56-78"));
+        assertEquals("[redacted:phone]", Mask.scrub("090-1234-5678"));
+        assertEquals("call [redacted:phone] now", Mask.scrub("call 07-92-004566 now"));
+    }
+
+    @Test
+    void aNumberJoinedToADateOrAnotherNumberIsStillMasked() {
+        assertEquals("05-11-2026 [redacted:phone]", Mask.scrub("05-11-2026 0792004566"));
+        assertEquals("order 12345 [redacted:phone]", Mask.scrub("order 12345 0792004566"));
+        assertEquals("order 1234 5678 9012 3456 ok", Mask.scrub("order 1234 5678 9012 3456 ok"));
+    }
+
+    @Test
+    void aNumberThatStartsInsideACardCandidateThatFailsLuhnIsFound() {
+        assertEquals("order 12345 [redacted:ssn]", Mask.scrub("order 12345 123-45-6789"));
+        assertEquals("ref 123456789 [redacted:phone]", Mask.scrub("ref 123456789 020 7946 0958"));
+        assertEquals("on 05-12-2026 [redacted:phone]", Mask.scrub("on 05-12-2026 07 92 00 45 66"));
+        assertEquals("account 1234567890 [redacted:phone]", Mask.scrub("account 1234567890 07 92 00 45 66"));
+        // The candidate from 05 fails the Luhn check and the one from 11 passes it.
+        assertEquals("05-[redacted:card]", Mask.scrub("05-11-2026 020 7946 0958"));
+    }
+
+    @Test
     void aWordEdgeIsAsciiOnEveryJdk() {
         assertEquals("caf\u00e9 [redacted:apikey]", Mask.scrub("caf\u00e9 sk-abcdefghijklmnop1234"));
         assertEquals("\u00e9[redacted:apikey]", Mask.scrub("\u00e9sk-abcdefghijklmnop1234"));

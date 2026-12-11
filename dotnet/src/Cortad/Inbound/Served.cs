@@ -79,6 +79,8 @@ internal static class Served
             UserHeader = Runtime.Wire?.UserHeader is { } header ? Only(request.Headers[header]) : null,
             Cookie = First(request.Headers.Cookie),
             VisitHeader = First(request.Headers["X-Cortad-Visit"]),
+            ContentLanguage = First(request.Headers.ContentLanguage),
+            SecFetchSite = Only(request.Headers["Sec-Fetch-Site"]),
             Path = request.Path.Value ?? "",
             Query = query.GetValueOrDefault,
         };

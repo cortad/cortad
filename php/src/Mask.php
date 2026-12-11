@@ -34,7 +34,7 @@ final class Mask
         ['ssn', '\b\d{3}-\d{2}-\d{4}\b'],
         ['card', '\b\d(?:[ -]?\d){12,18}\b'],
         ['iban', '\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b'],
-        ['phone', '\+\d[\d ()-]{6,}\d|\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b'],
+        ['phone', '\+\d[\d ()-]{6,}\d|\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b|\b0[1-9](?:[ -]?\d){7,10}\b'],
         ['ip', '\b\d{1,3}(?:\.\d{1,3}){3}\b'],
         ['token', '[A-Za-z0-9_-]{32,}'],
     ];
@@ -50,6 +50,7 @@ final class Mask
         'system_fingerprint',
     ];
 
+    private const DATE_HOUR = '/\A[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}\z/';
     private const JSON_OUT = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION;
 
     private static ?string $pattern = null;
@@ -57,34 +58,56 @@ final class Mask
     /** @var array<string, true>|null */
     private static ?array $keep = null;
 
-    /** Masks one string of words. */
+    /** Masks one string of words, where the patterns match in the same bytes with the wide spaces made vertical tabs. */
     public static function scrub(string $text): string
     {
         if (strlen($text) < 7) {
             return $text;
         }
         $seen = preg_replace_callback(self::WIDE_SPACE, static fn (array $space): string => str_repeat("\v", strlen($space[0])), $text);
-        if ($seen === $text) {
-            return preg_replace_callback(self::pattern(), self::replacement(...), $text, -1, $count, PREG_UNMATCHED_AS_NULL) ?? self::UNREADABLE;
-        }
-
-        return self::scrubSeen($text, (string) $seen);
-    }
-
-    /** Masks where the patterns matched in $seen, the same bytes with the wide spaces made vertical tabs. */
-    private static function scrubSeen(string $text, string $seen): string
-    {
-        if (!preg_match_all(self::pattern(), $seen, $found, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL)) {
-            return $text;
+        $spans = $seen === null ? null : self::spans($seen);
+        if ($spans === null) {
+            return self::UNREADABLE;
         }
         $out = '';
         $at = 0;
-        foreach ($found as $match) {
-            $out .= substr($text, $at, $match[0][1] - $at) . self::replacement(array_column($match, 0));
-            $at = $match[0][1] + strlen($match[0][0]);
+        foreach ($spans as [$label, $start, $end]) {
+            $out .= substr($text, $at, $start - $at) . "[redacted:{$label}]";
+            $at = $end;
         }
 
         return $out . substr($text, $at);
+    }
+
+    /**
+     * Each span of $seen to mask: its label and byte offsets, or null when the patterns could not read it.
+     * A card candidate that fails the Luhn check is left as it is, and the scan goes on from the first
+     * separator inside it, so a number that starts inside it is still found, as in order 12345 123-45-6789
+     * and on 05-12-2026 07 92 00 45 66.
+     *
+     * @return list<array{string, int, int}>|null
+     */
+    private static function spans(string $seen): ?array
+    {
+        $spans = [];
+        $at = 0;
+        while (($matched = preg_match(self::pattern(), $seen, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $at)) === 1) {
+            [$value, $start] = $match[0];
+            $end = $start + strlen($value);
+            $at = $end;
+            $group = 1;
+            while ($match[$group][0] === null) {
+                $group++;
+            }
+            $label = self::PII[$group - 1][0];
+            if ($label === 'card' && !self::luhn($value)) {
+                $at = $start + strcspn($value, ' -');
+            } elseif ($label !== 'phone' || !(self::insideNumber($seen, $start) || self::dateAndTime($seen, $start, $end))) {
+                $spans[] = [$label, $start, $end];
+            }
+        }
+
+        return $matched === false ? null : $spans;
     }
 
     /** Masks a body as it crossed the network: JSON value by value, a stream line by line, else words. */
@@ -189,17 +212,16 @@ final class Mask
         return $json === false ? '"' . self::UNREADABLE . '"' : $json;
     }
 
-    private static function replacement(array $match): string
+    /** A phone match that is exactly dd-mm-yyyy and an hour, followed by a ":", is a date and its time, as in 05-11-2026 09:15. 07-92-004566 is masked. */
+    private static function dateAndTime(string $text, int $start, int $end): bool
     {
-        foreach (self::PII as $i => [$label]) {
-            if ($match[$i + 1] === null) {
-                continue;
-            }
+        return ($text[$end] ?? '') === ':' && preg_match(self::DATE_HOUR, substr($text, $start, $end - $start)) === 1;
+    }
 
-            return $label === 'card' && !self::luhn($match[0]) ? $match[0] : "[redacted:{$label}]";
-        }
-
-        return $match[0];
+    /** A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789 does, is the rest of a number. Anything else, "Tel.0792004566" included, is masked. */
+    private static function insideNumber(string $text, int $at): bool
+    {
+        return $at >= 2 && $text[$at] === '0' && $text[$at - 1] === '.' && str_contains('0123456789', $text[$at - 2]);
     }
 
     private static function luhn(string $text): bool

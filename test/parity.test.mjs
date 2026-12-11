@@ -8,7 +8,7 @@ import { encode } from "../js/encode.mjs";
 import { messageOf } from "../js/history.mjs";
 import { plain as plainText } from "../js/infer.mjs";
 import { mask } from "../js/masking.mjs";
-import { PII, scrub } from "../js/pii.mjs";
+import { PII, personal, scrub } from "../js/pii.mjs";
 import { shape } from "../js/shapes.mjs";
 import { apiOf } from "../js/capture/match.mjs";
 import { PY_VERSION, VERSION } from "../js/version.mjs";
@@ -88,6 +88,49 @@ sys.stdout.write(json.dumps({"pii": PII, "text": scrub(sys.argv[2])}))`, PYTHON,
   assert.deepEqual(python.pii, PII);
   assert.equal(python.text, scrub(text));
   assert.match(python.text, /order 1234 5678 9012 3456/, "a number that fails the card check is left alone");
+  assert.equal(scrub("اتصل على 0792004566 أو 020 7946 0958، 01-02-2024"), "اتصل على [redacted:phone] أو [redacted:phone]، 01-02-2024", "a number written the local way, as most of the world writes it");
+});
+
+test("a decimal's fraction and a date with its time are no phone number, in Node and in Python alike, and a local number still is", () => {
+  const texts = [
+    "p=0.0123456789", "confidence 0.0123456789", "call 0792004566 now", "Tel.0792004566", "Tel.020 7946 0958", "05-11-2026 09:15",
+    "on 01-02-2024 10:30 the call", "06-12-34-56-78", "090-1234-5678", "call 07-92-004566 now", "05-11-2026 0792004566", "order 12345 0792004566",
+  ];
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.pii import scrub
+sys.stdout.write(json.dumps([scrub(t) for t in json.loads(sys.argv[2])]))`, PYTHON, JSON.stringify(texts)], { encoding: "utf8" }));
+  assert.deepEqual(texts.map(scrub), [
+    "p=0.0123456789", "confidence 0.0123456789", "call [redacted:phone] now", "Tel.[redacted:phone]", "Tel.[redacted:phone]", "05-11-2026 09:15",
+    "on 01-02-2024 10:30 the call", "[redacted:phone]", "[redacted:phone]", "call [redacted:phone] now", "05-11-2026 [redacted:phone]", "order 12345 [redacted:phone]",
+  ]);
+  assert.deepEqual(python, texts.map(scrub));
+  const phoneAt = (index) => [{ label: "phone", index }];
+  assert.deepEqual(
+    texts.map(personal),
+    [[], [], phoneAt(5), phoneAt(4), phoneAt(4), [], [], phoneAt(0), phoneAt(0), phoneAt(5), phoneAt(11), phoneAt(12)],
+    "describe reports the phone numbers alone",
+  );
+});
+
+test("a card candidate that fails the Luhn check is left as it is, and a number that starts inside it is still found, in Node and in Python alike", () => {
+  const cases = [
+    ["order 12345 123-45-6789", "order 12345 [redacted:ssn]", [{ label: "ssn", index: 12 }]],
+    ["ref 123456789 020 7946 0958", "ref 123456789 [redacted:phone]", [{ label: "phone", index: 14 }]],
+    ["on 05-12-2026 07 92 00 45 66", "on 05-12-2026 [redacted:phone]", [{ label: "phone", index: 14 }]],
+    ["account 1234567890 07 92 00 45 66", "account 1234567890 [redacted:phone]", [{ label: "phone", index: 19 }]],
+    ["order 1234 5678 9012 3456 ok", "order 1234 5678 9012 3456 ok", []],
+    // The candidate from 05 fails the Luhn check and the one from 11 passes it.
+    ["05-11-2026 020 7946 0958", "05-[redacted:card]", [{ label: "card", index: 3 }]],
+  ];
+  const texts = cases.map(([text]) => text);
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.pii import scrub
+sys.stdout.write(json.dumps([scrub(t) for t in json.loads(sys.argv[2])]))`, PYTHON, JSON.stringify(texts)], { encoding: "utf8" }));
+  assert.deepEqual(texts.map(scrub), cases.map(([, masked]) => masked));
+  assert.deepEqual(python, texts.map(scrub));
+  assert.deepEqual(texts.map(personal), cases.map(([, , found]) => found), "describe reports what scrub masks");
 });
 
 // Random texts built from the pieces each pattern looks for, and the boundaries around them.

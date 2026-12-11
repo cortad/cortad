@@ -15,6 +15,9 @@ const MOST_TEXT = 32 * 1024;
 
 const id = (v) => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v !== "" && v.length <= MOST_ID);
 const firstId = (...vs) => vs.find(id);
+const VISIT = /^[0-9a-f-]{8,64}$/;
+const VISIT_LANGUAGE = /(?:^|,)[ \t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \t]*(?:,|$)/;
+const SAME_SITE = new Set(["same-origin", "same-site"]);
 
 // The person the app's own server-side auth already verified and left on the request (Passport's
 // req.user, express-jwt's req.auth, a server-side session's user), else the header the app's own
@@ -56,6 +59,20 @@ export function fromBody(parts) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return {};
   const conversation = CONVERSATION.map((k) => body[k]).find(id) ?? (id(body.id) && Array.isArray(body.messages) ? body.id : undefined);
   return { conversation: conversation === undefined ? undefined : String(conversation) };
+}
+
+// The Cortad page tag's visit, which links the turn to its recording: its header on a request to the
+// page's own server; on the app's other hosts a Content-Language entry x-cortad- and its 32 hex digits
+// in four groups of 8, a valid BCP 47 tag CORS lets through unasked; or its cookie (up to the first
+// dot) where the app sends credentials. Any site's page can send that Content-Language unasked too, so
+// it counts only on a request the browser marks as from the app's own site, which page script cannot fake.
+export function visitOf(req) {
+  const header = req.headers?.["x-cortad-visit"];
+  if (typeof header === "string" && VISIT.test(header)) return header;
+  const language = SAME_SITE.has(req.headers?.["sec-fetch-site"]) && VISIT_LANGUAGE.exec(req.headers["content-language"] ?? "");
+  if (language) return `${language[1]}-${language[2]}-${language[3]}-${language[4]}-${language[5]}${language[6]}`;
+  const cookie = /(?:^|;\s*)cortad_visit=([^;.]+)/.exec(req.headers?.cookie ?? "")?.[1];
+  return cookie && VISIT.test(cookie) ? cookie : undefined;
 }
 
 export function conversationOf(req) {

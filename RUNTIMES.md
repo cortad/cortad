@@ -47,7 +47,17 @@ another.
    - **The conversation** from a JSON body's `conversationId`, `sessionId`, `chatId`, `threadId` (and
      snake_case), the query, or a path segment after `/chats/`, `/conversations/`, `/threads/`,
      `/sessions/`.
-   - **The visit** of the page tag from `x-cortad-visit` or the `cortad_visit` cookie.
+   - **The visit** of the page tag from `x-cortad-visit`, else a `Content-Language` entry, else the
+     `cortad_visit` cookie up to its first dot. `Content-Language` is how the tag reaches the app's
+     other hosts: CORS lets it through without a preflight, so no CORS rule changes. The tag sends
+     `x-cortad-` and the visit's 32 hex digits in four groups of 8, lower case, a valid BCP 47
+     private-use tag: visit `01937c4e-7b3c-7d4e-9f00-123456789abc` is
+     `x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc`. A runtime takes only an entry of the
+     comma-separated value, spaces trimmed, that is exactly `x-cortad-[0-9a-f]{8}(-[0-9a-f]{8}){3}`,
+     rebuilds the visit in its 8-4-4-4-12 form from the 32 digits, and ignores anything else. Any
+     site's page can send that header unasked, so a runtime reads it only when the request carries
+     `Sec-Fetch-Site` once, as `same-origin` or `same-site`, which the browser sets and page script
+     cannot. A request without it falls back to the cookie.
    - **The incoming body** is kept (JSON only, 256 KiB) only as the app reads it, only for these ids,
      and is never sent.
    - **Late calls.** A model call made with a request's context after the response went out joins
@@ -60,7 +70,12 @@ another.
    call's traits over the ones before. Traits are held for at least the 10,000 people identified last,
    and a call costs the same however many people came before it.
 7. **Masking.** Before anything leaves the app: every string of words is masked with the patterns of
-   `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. JSON bodies are masked
+   `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. A card candidate that
+   fails the Luhn check is left as it is, and the scan goes on from the first separator inside it, so
+   a number that starts inside it is still found, as in `order 12345 123-45-6789` and
+   `on 05-12-2026 07 92 00 45 66`. A phone match is kept when it starts with 0
+   right after a digit and a "." (the fraction of `0.0123456789`), or is a dd-mm-yyyy date followed by
+   an hour and a `:` (as in `05-11-2026 09:15`). JSON bodies are masked
    value by value, the values of the keys in `go/mask.go`'s `keep` for email addresses alone; event
    streams and NDJSON line by line; anything else as text. Languages whose regular expressions have
    lookbehind port the patterns exactly. A key in `keep` covers a string, never an object under it;

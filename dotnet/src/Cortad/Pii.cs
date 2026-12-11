@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Cortad;
@@ -29,7 +30,7 @@ internal static class Pii
         ("ssn", @"\b\d{3}-\d{2}-\d{4}\b"),
         ("card", @"\b\d(?:[ -]?\d){12,18}\b"),
         ("iban", @"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b"),
-        ("phone", @"\+\d[\d ()-]{6,}\d|\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b"),
+        ("phone", @"\+\d[\d ()-]{6,}\d|\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b|\b0[1-9](?:[ -]?\d){7,10}\b"),
         ("ip", @"\b\d{1,3}(?:\.\d{1,3}){3}\b"),
         ("token", @"[A-Za-z0-9_-]{32,}"),
     ];
@@ -39,7 +40,7 @@ internal static class Pii
         RegexOptions.ECMAScript | RegexOptions.Compiled,
         TimeSpan.FromSeconds(2));
 
-    static readonly MatchEvaluator Mask = Evaluate;
+    static readonly Regex DateHour = new(@"^\d{2}-\d{2}-\d{4} \d{1,2}$", RegexOptions.ECMAScript);
 
     // The one pattern a value under a kept name (an id, a name) still goes through: either can be an
     // email address, and masking one leaves every other id as the evaluation needs it.
@@ -64,7 +65,16 @@ internal static class Pii
         if (text.Length < 7) return text;
         try
         {
-            return Any.Replace(text, Mask);
+            var spans = Spans(text);
+            if (spans.Count == 0) return text;
+            var masked = new StringBuilder(text.Length);
+            var last = 0;
+            foreach (var (label, start, end) in spans)
+            {
+                masked.Append(text, last, start - last).Append("[redacted:").Append(label).Append(']');
+                last = end;
+            }
+            return masked.Append(text, last, text.Length - last).ToString();
         }
         catch (RegexMatchTimeoutException)
         {
@@ -72,16 +82,40 @@ internal static class Pii
         }
     }
 
-    static string Evaluate(Match match)
+    // Each span of text to mask, in order. A card candidate that fails the Luhn check is left as it is, and
+    // the scan goes on from the first separator inside it, so a number that starts inside it is still found,
+    // as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+    static List<(string Label, int Start, int End)> Spans(string text)
     {
-        for (var i = 0; i < Patterns.Length; i++)
+        var spans = new List<(string Label, int Start, int End)>();
+        var match = Any.Match(text);
+        while (match.Success)
         {
-            if (!match.Groups[i + 1].Success) continue;
-            var label = Patterns[i].Label;
-            return label == "card" && !Luhn(match.Value) ? match.Value : $"[redacted:{label}]";
+            var group = 1;
+            while (!match.Groups[group].Success) group++;
+            var label = Patterns[group - 1].Label;
+            var end = match.Index + match.Length;
+            if (label == "card" && !Luhn(match.Value))
+            {
+                var separator = match.Value.IndexOfAny([' ', '-']);
+                match = Any.Match(text, match.Index + (separator < 0 ? match.Length : separator));
+                continue;
+            }
+            if (label != "phone" || !(InsideNumber(text, match.Index) || DateAndTime(text, match.Index, match.Value))) spans.Add((label, match.Index, end));
+            match = match.NextMatch();
         }
-        return match.Value;
+        return spans;
     }
+
+    // A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789
+    // does, is the rest of a number and is left as it is. Anything else, "Tel.0792004566" included, is masked.
+    static bool InsideNumber(string text, int at) =>
+        at >= 2 && text[at] == '0' && text[at - 1] == '.' && text[at - 2] is >= '0' and <= '9';
+
+    // A phone match that is exactly dd-mm-yyyy and an hour, followed by a ":", is a date and its time, as in
+    // 05-11-2026 09:15. 07-92-004566 is masked.
+    static bool DateAndTime(string text, int at, string match) =>
+        at + match.Length < text.Length && text[at + match.Length] == ':' && DateHour.IsMatch(match);
 
     static bool Luhn(string digits)
     {

@@ -17,23 +17,51 @@ export const PII = [
   ["ssn", "\\b\\d{3}-\\d{2}-\\d{4}\\b"],
   ["card", "\\b\\d(?:[ -]?\\d){12,18}\\b"],
   ["iban", "\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b"],
-  ["phone", "\\+\\d[\\d ()-]{6,}\\d|\\b\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4}\\b"],
+  ["phone", "\\+\\d[\\d ()-]{6,}\\d|\\b\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4}\\b|\\b0[1-9](?:[ -]?\\d){7,10}\\b"],
   ["ip", "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b"],
   ["token", "[A-Za-z0-9_-]{32,}"],
 ];
 
-// A card number is one only if its digits pass the Luhn check; an order number is left alone.
-const VALID = { card: (match) => luhn(match.replace(/[^0-9]/g, "")) };
+// A card number is one only if its digits pass the Luhn check. A card candidate that fails the Luhn
+// check is left as it is, and the scan goes on from the first separator inside it, so a number that
+// starts inside it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+// A phone number that starts with 0 right after a digit and a "." is a decimal's fraction, as in
+// 0.0123456789, and one that is exactly dd-mm-yyyy and an hour, followed by a ":", is a date and its
+// time, as in 05-11-2026 09:15; any other is masked, "Tel.0792004566" and 07-92-004566 included.
+// Checked here rather than by lookaround, which Go's expressions lack.
+const DATE_HOUR = /^\d{2}-\d{2}-\d{4} \d{1,2}$/;
+const phone = (match, text, index) =>
+  !(DATE_HOUR.test(match) && text[index + match.length] === ":") && !(match[0] === "0" && /[0-9]\.$/.test(text.slice(Math.max(0, index - 2), index)));
+
 const ANY = new RegExp(PII.map(([, p]) => `(${p})`).join("|"), "g");
+
+// Where the scan goes on after a card candidate that fails the Luhn check: its first separator, or its end.
+const resume = (index, match) => {
+  const separator = match.search(/[ -]/);
+  return index + (separator < 0 ? match.length : separator);
+};
+
+// Each span to mask in text, in order, as { label, index, end }.
+function* spans(text) {
+  const pattern = new RegExp(ANY);
+  for (let m; (m = pattern.exec(text)); ) {
+    const label = PII[m.slice(1).findIndex((g) => g !== undefined)][0];
+    const index = m.index;
+    const end = index + m[0].length;
+    if (label === "card" && !luhn(m[0].replace(/[^0-9]/g, ""))) pattern.lastIndex = resume(index, m[0]);
+    else if (label !== "phone" || phone(m[0], text, index)) yield { label, index, end };
+  }
+}
 
 export function scrub(text) {
   if (typeof text !== "string" || text.length < 7) return text;
-  return text.replace(ANY, (match, ...groups) => {
-    const i = groups.findIndex((g) => g !== undefined);
-    const label = PII[i]?.[0];
-    if (!label || (VALID[label] && !VALID[label](match))) return match;
-    return `[redacted:${label}]`;
-  });
+  let out = "";
+  let last = 0;
+  for (const { label, index, end } of spans(text)) {
+    out += `${text.slice(last, index)}[redacted:${label}]`;
+    last = end;
+  }
+  return out + text.slice(last);
 }
 
 // The one pattern a value under a kept name (an id, a name) still goes through: either can be an email
@@ -45,13 +73,8 @@ export const emails = (text) => (typeof text === "string" && text.length >= 7 ? 
 // app's own prompts may carry its support address or phone number on purpose.
 const PERSONAL = new Set(["email", "phone", "ssn", "card", "iban"]);
 export function personal(text) {
-  const found = [];
-  if (typeof text !== "string") return found;
-  for (const m of text.matchAll(ANY)) {
-    const label = PII[m.slice(1).findIndex((g) => g !== undefined)]?.[0];
-    if (PERSONAL.has(label) && (!VALID[label] || VALID[label](m[0]))) found.push({ label, index: m.index });
-  }
-  return found;
+  if (typeof text !== "string") return [];
+  return [...spans(text)].filter(({ label }) => PERSONAL.has(label)).map(({ label, index }) => ({ label, index }));
 }
 
 function luhn(digits) {

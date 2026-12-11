@@ -1,4 +1,4 @@
-import { conversationOf, personOf } from "../infer.mjs";
+import { conversationOf, personOf, visitOf } from "../infer.mjs";
 import { Scope } from "../scope.mjs";
 import { context } from "../state.mjs";
 
@@ -80,7 +80,7 @@ export function turnAround(handler, self, args) {
   const answered = (res) => {
     let delivered;
     try { delivered = res instanceof Response ? deliveredOf(res) : undefined; } catch {}
-    const close = () => scope.close({ status: res?.status, user: req && personOf(req), conversation: req && conversationOf(req), body, delivered });
+    const close = () => scope.close({ status: res?.status, user: req && personOf(req), conversation: req && conversationOf(req), visit: req && visitOf(req), body, delivered });
     if (delivered) delivered.read.then(close, close); else close();
   };
   if (typeof out?.then === "function") out.then((res) => { try { answered(res); } catch {} }, (e) => scope.close({ error: e }));

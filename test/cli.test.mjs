@@ -109,6 +109,19 @@ test("replay: the page tag for this account, asked for the app's address when on
   assert.deepEqual([asked.auth, asked.body], ["Bearer ss_test", { site: "https://app.example.com" }]);
 });
 
+test("replay: an address without its scheme is the https one; --help and a word that is no address ask Cortad nothing", async () => {
+  await run("replay", "corrsy.example.com/chat");
+  assert.deepEqual(server.batches.findLast((b) => b.url === "/api/v1/setup/replay").body, { site: "https://corrsy.example.com" });
+  const before = server.batches.length;
+  const help = await run("replay", "--help");
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /^usage: /);
+  const wrong = await run("replay", "localhost:3000");
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.stderr, /replay needs the address people open the app at, such as https:\/\/app\.example\.com\. A local address such as localhost will not work\./);
+  assert.equal(server.batches.length, before, "nothing was sent");
+});
+
 test("send-history: a preview sends nothing; the send carries digests and masked words, and stops once the account takes no more", async () => {
   const lines = [
     { conversation: "c_1", user: "u_42", role: "user", text: `My claim was denied. My key is sk-ant-api03-${"a1B2c3D4e5".repeat(4)}`, at: "2026-11-30T10:04:00Z" },

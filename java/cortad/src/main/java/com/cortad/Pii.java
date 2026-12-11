@@ -1,5 +1,6 @@
 package com.cortad;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,12 +33,14 @@ final class Pii {
             new Kind("ssn", "\\b\\d{3}-\\d{2}-\\d{4}\\b"),
             new Kind("card", "\\b\\d(?:[ -]?\\d){12,18}\\b"),
             new Kind("iban", "\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b"),
-            new Kind("phone", "\\+\\d[\\d ()-]{6,}\\d|\\b\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4}\\b"),
+            new Kind("phone", "\\+\\d[\\d ()-]{6,}\\d|\\b\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4}\\b|\\b0[1-9](?:[ -]?\\d){7,10}\\b"),
             new Kind("ip", "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b"),
             new Kind("token", "[A-Za-z0-9_-]{32,}"));
 
-    private static final Pattern ANY = Pattern.compile(String.join("|",
-            KINDS.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
+    record Span(String label, int start, int end) {}
+
+    private static final Pattern ANY = Pattern.compile(String.join("|", KINDS.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
+    private static final Pattern DATE_HOUR = Pattern.compile("[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}");
 
     private Pii() {}
 
@@ -46,22 +49,68 @@ final class Pii {
         return Pattern.compile(KINDS.stream().filter(k -> k.label().equals(label)).findFirst().orElseThrow().pattern().replace("\\b", WORD_EDGE));
     }
 
-    static Matcher matcher(CharSequence text) {
-        return ANY.matcher(text);
-    }
-
-    /** The label of the pattern that matched, or null. */
-    static String label(Matcher m) {
-        for (int i = 0; i < KINDS.size(); i++) {
-            if (m.start(i + 1) >= 0) {
-                return KINDS.get(i).label();
+    /**
+     * Each span of text to mask, in order. A card candidate that fails the Luhn check is left as it is,
+     * and the scan goes on from the first separator inside it, so a number that starts inside it is still
+     * found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+     */
+    static List<Span> spans(String text) {
+        List<Span> found = new ArrayList<>();
+        Matcher m = ANY.matcher(text);
+        int at = 0;
+        while (m.find(at)) {
+            String label = label(m);
+            at = m.end();
+            if ("card".equals(label) && !luhn(m.group())) {
+                at = m.start() + separator(m.group());
+            } else if (!"phone".equals(label) || !(insideNumber(text, m.start()) || dateAndTime(text, m.start(), m.end()))) {
+                found.add(new Span(label, m.start(), m.end()));
             }
         }
-        return null;
+        return found;
     }
 
-    /** A card number is one only if its digits pass the Luhn check; an order number is left alone. */
-    static boolean luhn(String digits) {
+    private static String label(Matcher m) {
+        int i = 0;
+        while (m.start(i + 1) < 0) {
+            i++;
+        }
+        return KINDS.get(i).label();
+    }
+
+    /** The offset of the first separator in a card candidate, or its length if it has none. */
+    private static int separator(String candidate) {
+        for (int i = 0; i < candidate.length(); i++) {
+            if (candidate.charAt(i) == ' ' || candidate.charAt(i) == '-') {
+                return i;
+            }
+        }
+        return candidate.length();
+    }
+
+    /**
+     * Whether a phone match at {@code at} starts with 0 right after a digit and a ".", as the fraction of
+     * 0.0123456789 does: the rest of a number, left as it is. Anything else, "Tel.0792004566" included,
+     * is masked.
+     */
+    private static boolean insideNumber(String text, int at) {
+        if (at < 2 || text.charAt(at) != '0' || text.charAt(at - 1) != '.') {
+            return false;
+        }
+        char c = text.charAt(at - 2);
+        return c >= '0' && c <= '9';
+    }
+
+    /**
+     * Whether a phone match is exactly dd-mm-yyyy and an hour, followed by a ":", as a date and its time
+     * are in 05-11-2026 09:15. 07-92-004566 is masked.
+     */
+    private static boolean dateAndTime(String text, int start, int end) {
+        return end < text.length() && text.charAt(end) == ':' && DATE_HOUR.matcher(text).region(start, end).matches();
+    }
+
+    /** A card number is one only if its digits pass the Luhn check. */
+    private static boolean luhn(String digits) {
         int sum = 0;
         boolean doubled = false;
         int count = 0;
