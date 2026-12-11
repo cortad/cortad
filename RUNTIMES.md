@@ -71,8 +71,9 @@ another.
    and a call costs the same however many people came before it.
 7. **Masking.** Before anything leaves the app: every string of words is masked with the patterns of
    `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. A card candidate that
-   fails the Luhn check is read again with the kinds after `card`, at its offsets in the whole text,
-   so `05-11-2026 0792004566` masks the phone number. A phone match is kept when it starts with 0
+   fails the Luhn check is left as it is, and the scan goes on from the first separator inside it, so
+   a number that starts inside it is still found, as in `order 12345 123-45-6789` and
+   `on 05-12-2026 07 92 00 45 66`. A phone match is kept when it starts with 0
    right after a digit and a "." (the fraction of `0.0123456789`), or is a dd-mm-yyyy date followed by
    an hour and a `:` (as in `05-11-2026 09:15`). JSON bodies are masked
    value by value, the values of the keys in `go/mask.go`'s `keep` for email addresses alone; event

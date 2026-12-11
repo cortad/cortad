@@ -113,6 +113,26 @@ sys.stdout.write(json.dumps([scrub(t) for t in json.loads(sys.argv[2])]))`, PYTH
   );
 });
 
+test("a card candidate that fails the Luhn check is left as it is, and a number that starts inside it is still found, in Node and in Python alike", () => {
+  const cases = [
+    ["order 12345 123-45-6789", "order 12345 [redacted:ssn]", [{ label: "ssn", index: 12 }]],
+    ["ref 123456789 020 7946 0958", "ref 123456789 [redacted:phone]", [{ label: "phone", index: 14 }]],
+    ["on 05-12-2026 07 92 00 45 66", "on 05-12-2026 [redacted:phone]", [{ label: "phone", index: 14 }]],
+    ["account 1234567890 07 92 00 45 66", "account 1234567890 [redacted:phone]", [{ label: "phone", index: 19 }]],
+    ["order 1234 5678 9012 3456 ok", "order 1234 5678 9012 3456 ok", []],
+    // The candidate from 05 fails the Luhn check and the one from 11 passes it.
+    ["05-11-2026 020 7946 0958", "05-[redacted:card]", [{ label: "card", index: 3 }]],
+  ];
+  const texts = cases.map(([text]) => text);
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.pii import scrub
+sys.stdout.write(json.dumps([scrub(t) for t in json.loads(sys.argv[2])]))`, PYTHON, JSON.stringify(texts)], { encoding: "utf8" }));
+  assert.deepEqual(texts.map(scrub), cases.map(([, masked]) => masked));
+  assert.deepEqual(python, texts.map(scrub));
+  assert.deepEqual(texts.map(personal), cases.map(([, , found]) => found), "describe reports what scrub masks");
+});
+
 // Random texts built from the pieces each pattern looks for, and the boundaries around them.
 const PIECES = ["Bearer ", "\u00a0", " ", "\u2003", "\n", "ana@example.com", "x.ana@mail.example.co.uk", "4111 1111 1111 1111", "1234 5678 9012 3456", "123-45-6789", "http://u:p@h/", "https://user:pw@db.local:5432/x", "+1 (415) 555-0100", "415.555.0100", "10.0.0.12", "AKIAABCDEFGHIJKLMNOP", "ghp_abcdefghijklmnop1234", "xoxb-1234567890-abc", `AIza${"a".repeat(35)}`, "sk-proj-abcdefghijklmnop1234", "pk_live_abcdefghijklmnopqrst", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop", "GB82WEST12345698765432", "a".repeat(31), "b".repeat(33), "chatcmpl-0123456789abcdefghijklmnopqrstuv", "\u00e9", "\u65e5\u672c", "@", ".", "-", "_", ":", "/", "x", "1", "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----", "ftp://a:b@c", "a@b.c", "user+tag@sub.example.com"];
 function randomTexts(n, seed = 7) {

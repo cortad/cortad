@@ -44,11 +44,7 @@ module Cortad
       pattern.gsub('\s+', "[\\s#{SPACES}]+").gsub('[^\s', "[^\\s#{SPACES}")
     end
 
-    def self.alternation(kinds) = Regexp.new("(?a)#{kinds.map { |label, pattern| "(#{alternative(label, pattern)})" }.join("|")}")
-
-    AFTER_CARD = PII[(LABELS.index("card") + 1)..].freeze
-    ANY = alternation(PII)
-    REST = alternation(AFTER_CARD)
+    ANY = Regexp.new("(?a)#{PII.map { |label, pattern| "(#{alternative(label, pattern)})" }.join("|")}")
 
     # Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs). `user` is not
     # one: in a provider's body it is the app's own name for a person, often an email.
@@ -76,23 +72,25 @@ module Cortad
       text = private_keys(text)
       out = +""
       last = 0
-      spans(text, text, 0, PII, ANY) do |label, start, stop|
+      spans(text) do |label, start, stop|
         out << text.byteslice(last, start - last) << "[redacted:#{label}]"
         last = stop
       end
       out << text.byteslice(last, text.bytesize - last)
     end
 
-    # Each span of segment, which starts at byte from in text, to mask: its label and byte offsets in text.
-    # A card candidate that fails the Luhn check is read again with the kinds after card, so an order
-    # number is left alone and a phone number joined to a date or another number by a space is still masked.
-    def spans(text, segment, from, kinds, pattern, &block)
-      segment.scan(pattern) do
+    # Each span of text to mask: its label and byte offsets. A card candidate that fails the Luhn check is
+    # left as it is, and the scan goes on from the first separator inside it, so a number that starts inside
+    # it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+    def spans(text)
+      at = 0
+      while text.byteindex(ANY, at)
         found = Regexp.last_match
-        label = kinds[(1..kinds.length).find { |i| found[i] } - 1][0]
-        start, stop = found.byteoffset(0).map { _1 + from }
+        label = LABELS[(1..LABELS.length).find { |i| found[i] } - 1]
+        start, stop = found.byteoffset(0)
+        at = stop
         if label == "card" && !luhn?(found[0])
-          spans(text, found[0], start, AFTER_CARD, REST, &block)
+          at = start + (found[0].index(/[ -]/) || found[0].length)
         elsif label != "phone" || !(inside_number?(text, start) || date_and_time?(text, start, stop))
           yield label, start, stop
         end

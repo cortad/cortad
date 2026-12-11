@@ -41,13 +41,8 @@ def _as_python(pattern):
     return "".join(out)
 
 
-def _alternation(kinds):
-    return re.compile("|".join(f"({_as_python(p)})" for _, p in kinds), re.ASCII)
-
-
-_AFTER_CARD = PII[[label for label, _ in PII].index("card") + 1:]
-_ANY = _alternation(PII)
-_REST = _alternation(_AFTER_CARD)
+_ANY = re.compile("|".join(f"({_as_python(p)})" for _, p in PII), re.ASCII)
+_SEPARATOR = re.compile("[ -]")
 _DATE_HOUR = re.compile("[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}")
 
 
@@ -64,21 +59,24 @@ def scrub(text):
     if not isinstance(text, str) or len(text) < 7:
         return text
     out, last = [], 0
-    for label, start, end in _spans(text, 0, len(text), PII, _ANY):
+    for label, start, end in _spans(text):
         out.append(f"{text[last:start]}[redacted:{label}]")
         last = end
     out.append(text[last:])
     return "".join(out)
 
 
-def _spans(text, start, end, kinds, pattern):
-    for m in pattern.finditer(text, start, end):
-        label = kinds[m.lastindex - 1][0]
-        # A card number is one only if its digits pass the Luhn check. A candidate that fails it is read
-        # again with the kinds after card, so an order number is left alone and a phone number joined to a
-        # date or another number by a space is still masked.
+def _spans(text):
+    at = 0
+    while m := _ANY.search(text, at):
+        label = PII[m.lastindex - 1][0]
+        at = m.end()
+        # A card number is one only if its digits pass the Luhn check. A card candidate that fails the
+        # Luhn check is left as it is, and the scan goes on from the first separator inside it, so a number
+        # that starts inside it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
         if label == "card" and not _luhn(re.sub("[^0-9]", "", m.group())):
-            yield from _spans(text, m.start(), m.end(), _AFTER_CARD, _REST)
+            separator = _SEPARATOR.search(text, m.start(), m.end())
+            at = separator.start() if separator else m.end()
         elif label != "phone" or _phone(text, m.start(), m.end()):
             yield label, m.start(), m.end()
 

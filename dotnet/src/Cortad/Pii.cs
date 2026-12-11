@@ -35,17 +35,12 @@ internal static class Pii
         ("token", @"[A-Za-z0-9_-]{32,}"),
     ];
 
-    static readonly (string Label, string Pattern)[] AfterCard = Patterns[(Array.FindIndex(Patterns, p => p.Label == "card") + 1)..];
-
-    static readonly Regex Any = Alternation(Patterns);
-    static readonly Regex Rest = Alternation(AfterCard);
-
-    static readonly Regex DateHour = new(@"^\d{2}-\d{2}-\d{4} \d{1,2}$", RegexOptions.ECMAScript);
-
-    static Regex Alternation((string Label, string Pattern)[] kinds) => new(
-        string.Join('|', kinds.Select(p => $"({p.Pattern})")),
+    static readonly Regex Any = new(
+        string.Join('|', Patterns.Select(p => $"({p.Pattern})")),
         RegexOptions.ECMAScript | RegexOptions.Compiled,
         TimeSpan.FromSeconds(2));
+
+    static readonly Regex DateHour = new(@"^\d{2}-\d{2}-\d{4} \d{1,2}$", RegexOptions.ECMAScript);
 
     // The one pattern a value under a kept name (an id, a name) still goes through: either can be an
     // email address, and masking one leaves every other id as the evaluation needs it.
@@ -70,8 +65,7 @@ internal static class Pii
         if (text.Length < 7) return text;
         try
         {
-            var spans = new List<(string Label, int Start, int End)>();
-            Find(text, 0, text.Length, Patterns, Any, spans);
+            var spans = Spans(text);
             if (spans.Count == 0) return text;
             var masked = new StringBuilder(text.Length);
             var last = 0;
@@ -88,20 +82,29 @@ internal static class Pii
         }
     }
 
-    // Adds each span of text[from..to] to mask, in order. A card candidate that fails the Luhn check is
-    // read again with the kinds after card, so an order number is left alone and a phone number joined to
-    // a date or another number by a space is still masked.
-    static void Find(string text, int from, int to, (string Label, string Pattern)[] kinds, Regex pattern, List<(string Label, int Start, int End)> spans)
+    // Each span of text to mask, in order. A card candidate that fails the Luhn check is left as it is, and
+    // the scan goes on from the first separator inside it, so a number that starts inside it is still found,
+    // as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+    static List<(string Label, int Start, int End)> Spans(string text)
     {
-        for (var match = pattern.Match(text, from, to - from); match.Success; match = match.NextMatch())
+        var spans = new List<(string Label, int Start, int End)>();
+        var match = Any.Match(text);
+        while (match.Success)
         {
             var group = 1;
             while (!match.Groups[group].Success) group++;
-            var label = kinds[group - 1].Label;
+            var label = Patterns[group - 1].Label;
             var end = match.Index + match.Length;
-            if (label == "card" && !Luhn(match.Value)) Find(text, match.Index, end, AfterCard, Rest, spans);
-            else if (label != "phone" || !(InsideNumber(text, match.Index) || DateAndTime(text, match.Index, match.Value))) spans.Add((label, match.Index, end));
+            if (label == "card" && !Luhn(match.Value))
+            {
+                var separator = match.Value.IndexOfAny([' ', '-']);
+                match = Any.Match(text, match.Index + (separator < 0 ? match.Length : separator));
+                continue;
+            }
+            if (label != "phone" || !(InsideNumber(text, match.Index) || DateAndTime(text, match.Index, match.Value))) spans.Add((label, match.Index, end));
+            match = match.NextMatch();
         }
+        return spans;
     }
 
     // A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789

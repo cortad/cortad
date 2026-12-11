@@ -22,29 +22,33 @@ export const PII = [
   ["token", "[A-Za-z0-9_-]{32,}"],
 ];
 
-// A card number is one only if its digits pass the Luhn check. A candidate that fails it is read again
-// with the kinds after card, so an order number is left alone and a phone number joined to a date or
-// another number by a space is still masked. A phone number that starts with 0 right after a digit and
-// a "." is a decimal's fraction, as in 0.0123456789, and one that is exactly dd-mm-yyyy and an hour,
-// followed by a ":", is a date and its time, as in 05-11-2026 09:15; any other is masked,
-// "Tel.0792004566" and 07-92-004566 included. Checked here rather than by lookaround, which Go's
-// expressions lack.
+// A card number is one only if its digits pass the Luhn check. A card candidate that fails the Luhn
+// check is left as it is, and the scan goes on from the first separator inside it, so a number that
+// starts inside it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+// A phone number that starts with 0 right after a digit and a "." is a decimal's fraction, as in
+// 0.0123456789, and one that is exactly dd-mm-yyyy and an hour, followed by a ":", is a date and its
+// time, as in 05-11-2026 09:15; any other is masked, "Tel.0792004566" and 07-92-004566 included.
+// Checked here rather than by lookaround, which Go's expressions lack.
 const DATE_HOUR = /^\d{2}-\d{2}-\d{4} \d{1,2}$/;
 const phone = (match, text, index) =>
   !(DATE_HOUR.test(match) && text[index + match.length] === ":") && !(match[0] === "0" && /[0-9]\.$/.test(text.slice(Math.max(0, index - 2), index)));
 
-const alternation = (kinds) => new RegExp(kinds.map(([, p]) => `(${p})`).join("|"), "g");
-const AFTER_CARD = PII.slice(PII.findIndex(([label]) => label === "card") + 1);
-const ANY = alternation(PII);
-const REST = alternation(AFTER_CARD);
+const ANY = new RegExp(PII.map(([, p]) => `(${p})`).join("|"), "g");
+
+// Where the scan goes on after a card candidate that fails the Luhn check: its first separator, or its end.
+const resume = (index, match) => {
+  const separator = match.search(/[ -]/);
+  return index + (separator < 0 ? match.length : separator);
+};
 
 // Each span to mask in text, in order, as { label, index, end }.
-function* spans(text, from = 0, to = text.length, kinds = PII, pattern = ANY) {
-  for (const m of text.slice(from, to).matchAll(pattern)) {
-    const label = kinds[m.slice(1).findIndex((g) => g !== undefined)][0];
-    const index = from + m.index;
+function* spans(text) {
+  const pattern = new RegExp(ANY);
+  for (let m; (m = pattern.exec(text)); ) {
+    const label = PII[m.slice(1).findIndex((g) => g !== undefined)][0];
+    const index = m.index;
     const end = index + m[0].length;
-    if (label === "card" && !luhn(m[0].replace(/[^0-9]/g, ""))) yield* spans(text, index, end, AFTER_CARD, REST);
+    if (label === "card" && !luhn(m[0].replace(/[^0-9]/g, ""))) pattern.lastIndex = resume(index, m[0]);
     else if (label !== "phone" || phone(m[0], text, index)) yield { label, index, end };
   }
 }

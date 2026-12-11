@@ -77,6 +77,16 @@ class MaskTest {
     }
 
     @Test
+    void aNumberThatStartsInsideACardCandidateThatFailsLuhnIsFound() {
+        assertEquals("order 12345 [redacted:ssn]", Mask.scrub("order 12345 123-45-6789"));
+        assertEquals("ref 123456789 [redacted:phone]", Mask.scrub("ref 123456789 020 7946 0958"));
+        assertEquals("on 05-12-2026 [redacted:phone]", Mask.scrub("on 05-12-2026 07 92 00 45 66"));
+        assertEquals("account 1234567890 [redacted:phone]", Mask.scrub("account 1234567890 07 92 00 45 66"));
+        // The candidate from 05 fails the Luhn check and the one from 11 passes it.
+        assertEquals("05-[redacted:card]", Mask.scrub("05-11-2026 020 7946 0958"));
+    }
+
+    @Test
     void aWordEdgeIsAsciiOnEveryJdk() {
         assertEquals("caf\u00e9 [redacted:apikey]", Mask.scrub("caf\u00e9 sk-abcdefghijklmnop1234"));
         assertEquals("\u00e9[redacted:apikey]", Mask.scrub("\u00e9sk-abcdefghijklmnop1234"));

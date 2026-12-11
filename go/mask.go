@@ -43,28 +43,13 @@ var email = func() *regexp.Regexp {
 	panic("no email pattern")
 }()
 
-// afterCard is the kinds after card, which a candidate that fails the Luhn check is read again with.
-var afterCard = func() []piiKind {
+var anyPII = func() *regexp.Regexp {
+	parts := make([]string, len(pii))
 	for i, p := range pii {
-		if p.label == "card" {
-			return pii[i+1:]
-		}
-	}
-	panic("no card pattern")
-}()
-
-var (
-	anyPII       = alternation(pii)
-	afterCardPII = alternation(afterCard)
-)
-
-func alternation(kinds []piiKind) *regexp.Regexp {
-	parts := make([]string, len(kinds))
-	for i, p := range kinds {
 		parts[i] = "(" + p.pattern + ")"
 	}
 	return regexp.MustCompile(strings.Join(parts, "|"))
-}
+}()
 
 const (
 	keyBegin = "-----BEGIN "
@@ -78,7 +63,7 @@ func scrub(text string) string {
 		return text
 	}
 	text = privateKeys(text)
-	found := spans(text, 0, len(text), pii, anyPII, nil)
+	found := spans(text)
 	if found == nil {
 		return text
 	}
@@ -98,28 +83,52 @@ type span struct {
 	start, end int
 }
 
-// spans appends each span of text[from:to] to mask, in order. A card candidate that fails the Luhn
-// check is read again with the kinds after card, so an order number is left alone and a phone number
-// joined to a date or another number by a space is still masked.
-func spans(text string, from, to int, kinds []piiKind, pattern *regexp.Regexp, found []span) []span {
-	for _, m := range pattern.FindAllStringSubmatchIndex(text[from:to], -1) {
-		start, end := from+m[0], from+m[1]
-		label := ""
-		for i := range kinds {
-			if m[2+2*i] >= 0 {
-				label = kinds[i].label
-				break
+// spans returns each span of text to mask, in order. A card candidate that fails the Luhn check is
+// left as it is, and the scan goes on from the first separator inside it, so a number that starts
+// inside it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+//
+// Go cannot search from an offset and still see the text before it, so the scan goes on in a slice
+// that starts at the separator, which is no word character: each \b reads as in the whole text. Matches
+// are taken in batches that double, so going on costs only the text up to the next match.
+func spans(text string) []span {
+	var found []span
+	from, done, batch := 0, 0, 1
+scan:
+	for {
+		matches := anyPII.FindAllStringSubmatchIndex(text[from:], batch)
+		for _, m := range matches[done:] {
+			start, end := from+m[0], from+m[1]
+			label := labelOf(m)
+			if label == "card" && !luhn(text[start:end]) {
+				from, done, batch = start+separator(text[start:end]), 0, 1
+				continue scan
+			}
+			if !(label == "phone" && (insideNumber(text, start) || dateAndTime(text, start, end))) {
+				found = append(found, span{label, start, end})
 			}
 		}
-		if label == "card" && !luhn(text[start:end]) {
-			found = spans(text, start, end, afterCard, afterCardPII, found)
-			continue
+		if len(matches) < batch {
+			return found
 		}
-		if label != "" && !(label == "phone" && (insideNumber(text, start) || dateAndTime(text, start, end))) {
-			found = append(found, span{label, start, end})
+		done, batch = len(matches), 2*batch
+	}
+}
+
+func labelOf(m []int) string {
+	for i := range pii {
+		if m[2+2*i] >= 0 {
+			return pii[i].label
 		}
 	}
-	return found
+	panic("a match with no kind")
+}
+
+// separator is the offset of the first separator in a card candidate, or its length if it has none.
+func separator(candidate string) int {
+	if i := strings.IndexAny(candidate, " -"); i >= 0 {
+		return i
+	}
+	return len(candidate)
 }
 
 // privateKeys masks PEM private key blocks, which RE2 cannot bound as the other patterns do.
