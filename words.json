@@ -89,7 +89,7 @@
     "skippedMany": "{n} lines were left out because they were not messages."
   },
   "errors": {
-    "replaySite": "replay needs the address people open the app at, such as https://app.example.com; localhost is not one",
+    "replaySite": "replay needs the address people open the app at, such as https://app.example.com. A local address such as localhost will not work.",
     "usage": "usage: {run} describe <setup code> | send [--site <domain>] | add [--entry <file>] | verify | replay [the app's address] | send-history <setup code> [--preview] | remove",
     "code": "describe needs the setup code from the person's message: {run} describe <setup code>",
     "expired": "This setup code has expired. Ask the person to copy the prompt again in Cortad for a new one.",

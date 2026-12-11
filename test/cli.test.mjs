@@ -118,7 +118,7 @@ test("replay: an address without its scheme is the https one; --help and a word 
   assert.match(help.stdout, /^usage: /);
   const wrong = await run("replay", "localhost:3000");
   assert.equal(wrong.code, 1);
-  assert.match(wrong.stderr, /replay needs the address people open the app at, such as https:\/\/app\.example\.com; localhost is not one/);
+  assert.match(wrong.stderr, /replay needs the address people open the app at, such as https:\/\/app\.example\.com\. A local address such as localhost will not work\./);
   assert.equal(server.batches.length, before, "nothing was sent");
 });
 
