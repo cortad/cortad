@@ -1,5 +1,6 @@
 package com.cortad;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,9 +37,12 @@ final class Pii {
             new Kind("ip", "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b"),
             new Kind("token", "[A-Za-z0-9_-]{32,}"));
 
-    private static final Pattern ANY = Pattern.compile(String.join("|",
-            KINDS.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
-    private static final Pattern DATE = Pattern.compile("[0-9]{2}-[0-9]{2}-[0-9]{4}");
+    record Span(String label, int start, int end) {}
+
+    private static final List<Kind> AFTER_CARD = KINDS.subList(KINDS.stream().map(Kind::label).toList().indexOf("card") + 1, KINDS.size());
+    private static final Pattern ANY = alternation(KINDS);
+    private static final Pattern REST = alternation(AFTER_CARD);
+    private static final Pattern DATE_HOUR = Pattern.compile("[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}");
 
     private Pii() {}
 
@@ -47,18 +51,39 @@ final class Pii {
         return Pattern.compile(KINDS.stream().filter(k -> k.label().equals(label)).findFirst().orElseThrow().pattern().replace("\\b", WORD_EDGE));
     }
 
-    static Matcher matcher(CharSequence text) {
-        return ANY.matcher(text);
+    private static Pattern alternation(List<Kind> kinds) {
+        return Pattern.compile(String.join("|", kinds.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
     }
 
-    /** The label of the pattern that matched, or null. */
-    static String label(Matcher m) {
-        for (int i = 0; i < KINDS.size(); i++) {
-            if (m.start(i + 1) >= 0) {
-                return KINDS.get(i).label();
+    /** Each span of text to mask, in order. */
+    static List<Span> spans(String text) {
+        List<Span> found = new ArrayList<>();
+        find(text, 0, text.length(), KINDS, ANY, found);
+        return found;
+    }
+
+    /**
+     * A card candidate that fails the Luhn check is read again with the kinds after card, so an order
+     * number is left alone and a phone number joined to a date or another number by a space is still masked.
+     */
+    private static void find(String text, int from, int to, List<Kind> kinds, Pattern pattern, List<Span> found) {
+        Matcher m = pattern.matcher(text).region(from, to);
+        while (m.find()) {
+            String label = label(kinds, m);
+            if ("card".equals(label) && !luhn(m.group())) {
+                find(text, m.start(), m.end(), AFTER_CARD, REST, found);
+            } else if (!"phone".equals(label) || !(insideNumber(text, m.start()) || dateAndTime(text, m.start(), m.end()))) {
+                found.add(new Span(label, m.start(), m.end()));
             }
         }
-        return null;
+    }
+
+    private static String label(List<Kind> kinds, Matcher m) {
+        int i = 0;
+        while (m.start(i + 1) < 0) {
+            i++;
+        }
+        return kinds.get(i).label();
     }
 
     /**
@@ -66,7 +91,7 @@ final class Pii {
      * 0.0123456789 does: the rest of a number, left as it is. Anything else, "Tel.0792004566" included,
      * is masked.
      */
-    static boolean insideNumber(CharSequence text, int at) {
+    private static boolean insideNumber(String text, int at) {
         if (at < 2 || text.charAt(at) != '0' || text.charAt(at - 1) != '.') {
             return false;
         }
@@ -74,13 +99,16 @@ final class Pii {
         return c >= '0' && c <= '9';
     }
 
-    /** Whether a phone match opens with dd-mm-yyyy, as a date and the hour after it do in 05-11-2026 09:15. */
-    static boolean opensWithDate(String match) {
-        return DATE.matcher(match).lookingAt();
+    /**
+     * Whether a phone match is exactly dd-mm-yyyy and an hour, followed by a ":", as a date and its time
+     * are in 05-11-2026 09:15. 07-92-004566 is masked.
+     */
+    private static boolean dateAndTime(String text, int start, int end) {
+        return end < text.length() && text.charAt(end) == ':' && DATE_HOUR.matcher(text).region(start, end).matches();
     }
 
-    /** A card number is one only if its digits pass the Luhn check; an order number is left alone. */
-    static boolean luhn(String digits) {
+    /** A card number is one only if its digits pass the Luhn check. */
+    private static boolean luhn(String digits) {
         int sum = 0;
         boolean doubled = false;
         int count = 0;

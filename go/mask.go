@@ -12,7 +12,9 @@ import (
 // Secrets and personal identifiers, masked in every word a turn carries before it leaves the app:
 // the list js/pii.mjs holds, in its order. Go's regular expressions have no lookbehind, so the two
 // patterns that use one here match from any position, which can only mask more.
-var pii = []struct{ label, pattern string }{
+type piiKind struct{ label, pattern string }
+
+var pii = []piiKind{
 	{"jwt", `\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`},
 	{"aws", `\b(?:AKIA|ASIA|AIDA|AROA|AGPA)[0-9A-Z]{16}\b`},
 	{"github", `\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\b`},
@@ -41,13 +43,28 @@ var email = func() *regexp.Regexp {
 	panic("no email pattern")
 }()
 
-var anyPII = func() *regexp.Regexp {
-	parts := make([]string, len(pii))
+// afterCard is the kinds after card, which a candidate that fails the Luhn check is read again with.
+var afterCard = func() []piiKind {
 	for i, p := range pii {
+		if p.label == "card" {
+			return pii[i+1:]
+		}
+	}
+	panic("no card pattern")
+}()
+
+var (
+	anyPII       = alternation(pii)
+	afterCardPII = alternation(afterCard)
+)
+
+func alternation(kinds []piiKind) *regexp.Regexp {
+	parts := make([]string, len(kinds))
+	for i, p := range kinds {
 		parts[i] = "(" + p.pattern + ")"
 	}
 	return regexp.MustCompile(strings.Join(parts, "|"))
-}()
+}
 
 const (
 	keyBegin = "-----BEGIN "
@@ -61,29 +78,48 @@ func scrub(text string) string {
 		return text
 	}
 	text = privateKeys(text)
-	matches := anyPII.FindAllStringSubmatchIndex(text, -1)
-	if matches == nil {
+	found := spans(text, 0, len(text), pii, anyPII, nil)
+	if found == nil {
 		return text
 	}
 	var out strings.Builder
 	last := 0
-	for _, m := range matches {
-		label := ""
-		for i := range pii {
-			if m[2+2*i] >= 0 {
-				label = pii[i].label
-				break
-			}
-		}
-		if label == "" || (label == "card" && !luhn(text[m[0]:m[1]])) || (label == "phone" && (insideNumber(text, m[0]) || opensWithDate(text[m[0]:m[1]]))) {
-			continue
-		}
-		out.WriteString(text[last:m[0]])
-		out.WriteString("[redacted:" + label + "]")
-		last = m[1]
+	for _, s := range found {
+		out.WriteString(text[last:s.start])
+		out.WriteString("[redacted:" + s.label + "]")
+		last = s.end
 	}
 	out.WriteString(text[last:])
 	return out.String()
+}
+
+type span struct {
+	label      string
+	start, end int
+}
+
+// spans appends each span of text[from:to] to mask, in order. A card candidate that fails the Luhn
+// check is read again with the kinds after card, so an order number is left alone and a phone number
+// joined to a date or another number by a space is still masked.
+func spans(text string, from, to int, kinds []piiKind, pattern *regexp.Regexp, found []span) []span {
+	for _, m := range pattern.FindAllStringSubmatchIndex(text[from:to], -1) {
+		start, end := from+m[0], from+m[1]
+		label := ""
+		for i := range kinds {
+			if m[2+2*i] >= 0 {
+				label = kinds[i].label
+				break
+			}
+		}
+		if label == "card" && !luhn(text[start:end]) {
+			found = spans(text, start, end, afterCard, afterCardPII, found)
+			continue
+		}
+		if label != "" && !(label == "phone" && (insideNumber(text, start) || dateAndTime(text, start, end))) {
+			found = append(found, span{label, start, end})
+		}
+	}
+	return found
 }
 
 // privateKeys masks PEM private key blocks, which RE2 cannot bound as the other patterns do.
@@ -124,18 +160,12 @@ func insideNumber(text string, i int) bool {
 	return c >= '0' && c <= '9'
 }
 
-// opensWithDate reports whether a phone match opens with dd-mm-yyyy, as a date and the hour after it
-// do in 05-11-2026 09:15, and is left as it is.
-func opensWithDate(match string) bool {
-	if len(match) < 10 || match[2] != '-' || match[5] != '-' {
-		return false
-	}
-	for _, i := range [...]int{0, 1, 3, 4, 6, 7, 8, 9} {
-		if match[i] < '0' || match[i] > '9' {
-			return false
-		}
-	}
-	return true
+var dateHour = regexp.MustCompile(`^\d{2}-\d{2}-\d{4} \d{1,2}$`)
+
+// dateAndTime reports whether the phone match text[start:end] is exactly dd-mm-yyyy and an hour,
+// followed by a ":", as in 05-11-2026 09:15, and is left as it is. 07-92-004566 is masked.
+func dateAndTime(text string, start, end int) bool {
+	return end < len(text) && text[end] == ':' && dateHour.MatchString(text[start:end])
 }
 
 func luhn(s string) bool {

@@ -44,7 +44,11 @@ module Cortad
       pattern.gsub('\s+', "[\\s#{SPACES}]+").gsub('[^\s', "[^\\s#{SPACES}")
     end
 
-    ANY = Regexp.new("(?a)#{PII.map { |label, pattern| "(#{alternative(label, pattern)})" }.join("|")}")
+    def self.alternation(kinds) = Regexp.new("(?a)#{kinds.map { |label, pattern| "(#{alternative(label, pattern)})" }.join("|")}")
+
+    AFTER_CARD = PII[(LABELS.index("card") + 1)..].freeze
+    ANY = alternation(PII)
+    REST = alternation(AFTER_CARD)
 
     # Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs). `user` is not
     # one: in a provider's body it is the app's own name for a person, often an email.
@@ -56,8 +60,9 @@ module Cortad
     # masking one leaves every other id as the evaluation needs it.
     EMAIL = Regexp.new("(?a)#{PII.assoc('email')[1]}")
 
-    # A phone match that opens with dd-mm-yyyy is a date and the hour after it, as in 05-11-2026 09:15.
-    DATE = /\A[0-9]{2}-[0-9]{2}-[0-9]{4}/
+    # A phone match that is exactly dd-mm-yyyy and an hour, followed by a ":", is a date and its time, as in
+    # 05-11-2026 09:15. 07-92-004566 is masked.
+    DATE_HOUR = /\A[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}\z/
 
     module_function
 
@@ -69,13 +74,33 @@ module Cortad
       return text if text.length < 7
 
       text = private_keys(text)
-      text.gsub(ANY) do |match|
-        groups = Regexp.last_match
-        label = LABELS[(1..LABELS.length).find { |i| groups[i] } - 1]
-        kept = (label == "card" && !luhn?(match)) ||
-               (label == "phone" && (inside_number?(text, groups.byteoffset(0)[0]) || DATE.match?(match)))
-        kept ? match : "[redacted:#{label}]"
+      out = +""
+      last = 0
+      spans(text, text, 0, PII, ANY) do |label, start, stop|
+        out << text.byteslice(last, start - last) << "[redacted:#{label}]"
+        last = stop
       end
+      out << text.byteslice(last, text.bytesize - last)
+    end
+
+    # Each span of segment, which starts at byte from in text, to mask: its label and byte offsets in text.
+    # A card candidate that fails the Luhn check is read again with the kinds after card, so an order
+    # number is left alone and a phone number joined to a date or another number by a space is still masked.
+    def spans(text, segment, from, kinds, pattern, &block)
+      segment.scan(pattern) do
+        found = Regexp.last_match
+        label = kinds[(1..kinds.length).find { |i| found[i] } - 1][0]
+        start, stop = found.byteoffset(0).map { _1 + from }
+        if label == "card" && !luhn?(found[0])
+          spans(text, found[0], start, AFTER_CARD, REST, &block)
+        elsif label != "phone" || !(inside_number?(text, start) || date_and_time?(text, start, stop))
+          yield label, start, stop
+        end
+      end
+    end
+
+    def date_and_time?(text, start, stop)
+      text.getbyte(stop) == 0x3A && DATE_HOUR.match?(text.byteslice(start, stop - start))
     end
 
     # A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789

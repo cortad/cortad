@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -54,23 +53,15 @@ final class Mask {
     }
 
     private static String replace(String text) {
-        Matcher m = Pii.matcher(text);
-        StringBuilder out = null;
-        int last = 0;
-        while (m.find()) {
-            String label = Pii.label(m);
-            if (label == null || ("card".equals(label) && !Pii.luhn(m.group()))
-                    || ("phone".equals(label) && (Pii.insideNumber(text, m.start()) || Pii.opensWithDate(m.group())))) {
-                continue;
-            }
-            if (out == null) {
-                out = new StringBuilder(text.length());
-            }
-            out.append(text, last, m.start()).append("[redacted:").append(label).append(']');
-            last = m.end();
-        }
-        if (out == null) {
+        List<Pii.Span> spans = Pii.spans(text);
+        if (spans.isEmpty()) {
             return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        int last = 0;
+        for (Pii.Span span : spans) {
+            out.append(text, last, span.start()).append("[redacted:").append(span.label()).append(']');
+            last = span.end();
         }
         return out.append(text, last, text.length()).toString();
     }

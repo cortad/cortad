@@ -60,12 +60,20 @@ class MaskTest {
     }
 
     @Test
-    void aDateAndTheHourAfterItAreNoPhoneNumber() {
+    void aDateAndItsTimeAreNoPhoneNumber() {
         assertEquals("05-11-2026 09:15", Mask.scrub("05-11-2026 09:15"));
         assertEquals("on 01-02-2024 10:30 the call", Mask.scrub("on 01-02-2024 10:30 the call"));
         assertEquals("call [redacted:phone] now", Mask.scrub("call 0792004566 now"));
         assertEquals("[redacted:phone]", Mask.scrub("06-12-34-56-78"));
         assertEquals("[redacted:phone]", Mask.scrub("090-1234-5678"));
+        assertEquals("call [redacted:phone] now", Mask.scrub("call 07-92-004566 now"));
+    }
+
+    @Test
+    void aNumberJoinedToADateOrAnotherNumberIsStillMasked() {
+        assertEquals("05-11-2026 [redacted:phone]", Mask.scrub("05-11-2026 0792004566"));
+        assertEquals("order 12345 [redacted:phone]", Mask.scrub("order 12345 0792004566"));
+        assertEquals("order 1234 5678 9012 3456 ok", Mask.scrub("order 1234 5678 9012 3456 ok"));
     }
 
     @Test

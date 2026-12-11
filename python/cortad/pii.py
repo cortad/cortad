@@ -41,8 +41,14 @@ def _as_python(pattern):
     return "".join(out)
 
 
-_ANY = re.compile("|".join(f"({_as_python(p)})" for _, p in PII), re.ASCII)
-_DATE = re.compile("[0-9]{2}-[0-9]{2}-[0-9]{4}")
+def _alternation(kinds):
+    return re.compile("|".join(f"({_as_python(p)})" for _, p in kinds), re.ASCII)
+
+
+_AFTER_CARD = PII[[label for label, _ in PII].index("card") + 1:]
+_ANY = _alternation(PII)
+_REST = _alternation(_AFTER_CARD)
+_DATE_HOUR = re.compile("[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}")
 
 
 # The one pattern a value under a kept name (an id, a name) still goes through: either can be an email
@@ -57,22 +63,33 @@ def emails(text):
 def scrub(text):
     if not isinstance(text, str) or len(text) < 7:
         return text
-    return _ANY.sub(_masked, text)
+    out, last = [], 0
+    for label, start, end in _spans(text, 0, len(text), PII, _ANY):
+        out.append(f"{text[last:start]}[redacted:{label}]")
+        last = end
+    out.append(text[last:])
+    return "".join(out)
 
 
-def _masked(m):
-    label = PII[m.lastindex - 1][0]
-    # A card number is one only if its digits pass the Luhn check; an order number is left alone.
-    if label == "card" and not _luhn(re.sub("[^0-9]", "", m.group())):
-        return m.group()
+def _spans(text, start, end, kinds, pattern):
+    for m in pattern.finditer(text, start, end):
+        label = kinds[m.lastindex - 1][0]
+        # A card number is one only if its digits pass the Luhn check. A candidate that fails it is read
+        # again with the kinds after card, so an order number is left alone and a phone number joined to a
+        # date or another number by a space is still masked.
+        if label == "card" and not _luhn(re.sub("[^0-9]", "", m.group())):
+            yield from _spans(text, m.start(), m.end(), _AFTER_CARD, _REST)
+        elif label != "phone" or _phone(text, m.start(), m.end()):
+            yield label, m.start(), m.end()
+
+
+def _phone(text, start, end):
     # A phone number that starts with 0 right after a digit and a "." is a decimal's fraction, and one that
-    # opens with dd-mm-yyyy is a date and the hour after it; any other is masked, "Tel.0792004566" included.
-    at = m.start()
-    if label == "phone" and m.group()[0] == "0" and at >= 2 and m.string[at - 1] == "." and m.string[at - 2] in "0123456789":
-        return m.group()
-    if label == "phone" and _DATE.match(m.group()):
-        return m.group()
-    return f"[redacted:{label}]"
+    # is exactly dd-mm-yyyy and an hour, followed by a ":", is a date and its time; any other is masked,
+    # "Tel.0792004566" and 07-92-004566 included.
+    if text[start] == "0" and start >= 2 and text[start - 1] == "." and text[start - 2] in "0123456789":
+        return False
+    return not (_DATE_HOUR.fullmatch(text, start, end) and text[end:end + 1] == ":")
 
 
 def _luhn(digits):

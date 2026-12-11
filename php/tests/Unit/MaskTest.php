@@ -36,6 +36,10 @@ final class MaskTest extends TestCase
         yield 'a date and a time in a sentence' => ['on 01-02-2024 10:30 the call', 'on 01-02-2024 10:30 the call'];
         yield 'a French number' => ['06-12-34-56-78', '[redacted:phone]'];
         yield 'a Japanese number' => ['090-1234-5678', '[redacted:phone]'];
+        yield 'a local number grouped like a date' => ['call 07-92-004566 now', 'call [redacted:phone] now'];
+        yield 'a local number after a date' => ['05-11-2026 0792004566', '05-11-2026 [redacted:phone]'];
+        yield 'a local number after an order number' => ['order 12345 0792004566', 'order 12345 [redacted:phone]'];
+        yield 'a local number after a date and a no-break space' => ["05-11-2026\u{A0}0792004566", "05-11-2026\u{A0}[redacted:phone]"];
         yield 'a spaced local phone number after an abbreviation' => ['Tel.020 7946 0958', 'Tel.[redacted:phone]'];
         yield 'an iban' => ['pay GB82WEST12345698765432 now', 'pay [redacted:iban] now'];
         yield 'words that carry nothing' => ['Is my claim open?', 'Is my claim open?'];
