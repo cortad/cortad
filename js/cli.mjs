@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { add } from "./add.mjs";
 import { Stop, VERSION, apiOf, openSession, post, readSession, writePrivate } from "./api.mjs";
 import { KINDS, describe } from "./describe.mjs";
+import { healthMask } from "./health.mjs";
 import { previewHistory, sendHistory } from "./history.mjs";
 import { remove } from "./remove.mjs";
 import { send } from "./send.mjs";
@@ -164,13 +165,15 @@ const oneLine = (text, most = 100) => { const t = text.replace(/\s+/g, " ").trim
 async function runHistory(root, args) {
   const W = WORDS.history;
   const count = (key, n) => say(W[`${key}${n === 1 ? "One" : "Many"}`], { n });
+  const health = healthMask(process.env.CORTAD_MASK);
   if (args.includes("--preview")) {
-    const p = await previewHistory(process.stdin);
+    const p = await previewHistory(process.stdin, health);
     if (!p.conversations) throw new Stop("historyEmpty");
     out(say(W.preview, { messages: count("message", p.messages), conversations: count("conversation", p.conversations), from: day(p.from), to: day(p.to) }));
     out(W.sample);
     for (const m of p.first.messages.slice(0, 6)) out(`  ${m.role.padEnd(10)}${oneLine(m.text)}`);
     if (p.masked) out(count("masked", p.masked));
+    if (p.health) out(count("health", p.health));
     if (p.skipped) out(count("skipped", p.skipped));
     out();
     out(W.previewNext);
@@ -181,11 +184,12 @@ async function runHistory(root, args) {
   const key = process.env.CORTAD_API_KEY ?? "";
   if (!key.startsWith("ct_ing_")) throw new Stop("historyKey");
   const session = await openSession(root, apiOf(process.env.CORTAD_URL), code);
-  const r = await sendHistory(process.stdin, session, key);
+  const r = await sendHistory(process.stdin, session, key, health);
   out(count("sent", r.taken));
   if (r.already) out(count("already", r.already));
   if (r.full || r.over) out(W.full);
   if (r.masked) out(count("masked", r.masked));
+  if (r.health) out(count("health", r.health));
   if (r.skipped) out(count("skipped", r.skipped));
 }
 

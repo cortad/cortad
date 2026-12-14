@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from .add import add
 from .api import Stop, api_of, open_session, post, read_session, write_private
 from .describe import KINDS, describe
+from .health import health_mask
 from .history import preview_history, send_history
 from .project import node_cli, node_services_of
 from .remove import remove
@@ -178,8 +179,9 @@ def run_history(root, args):
     def count(key, n):
         return say(W[f"{key}{'One' if n == 1 else 'Many'}"], n=n)
 
+    health = health_mask(os.environ.get("CORTAD_MASK"))
     if "--preview" in args:
-        p = preview_history(sys.stdin)
+        p = preview_history(sys.stdin, health)
         if not p["conversations"]:
             raise Stop("historyEmpty")
         out(say(W["preview"], messages=count("message", p["messages"]), conversations=count("conversation", p["conversations"]), **{"from": p["from"][:10], "to": p["to"][:10]}))
@@ -188,6 +190,8 @@ def run_history(root, args):
             out(f"  {m['role'].ljust(10)}{_one_line(m['text'])}")
         if p["masked"]:
             out(count("masked", p["masked"]))
+        if p["health"]:
+            out(count("health", p["health"]))
         if p["skipped"]:
             out(count("skipped", p["skipped"]))
         out()
@@ -200,7 +204,7 @@ def run_history(root, args):
     if not key.startswith("ct_ing_"):
         raise Stop("historyKey")
     open_session(root, api_of(os.environ.get("CORTAD_URL")), code)
-    r = send_history(sys.stdin, read_session(root), key)
+    r = send_history(sys.stdin, read_session(root), key, health)
     out(count("sent", r["taken"]))
     if r["already"]:
         out(count("already", r["already"]))
@@ -208,6 +212,8 @@ def run_history(root, args):
         out(W["full"])
     if r["masked"]:
         out(count("masked", r["masked"]))
+    if r["health"]:
+        out(count("health", r["health"]))
     if r["skipped"]:
         out(count("skipped", r["skipped"]))
 

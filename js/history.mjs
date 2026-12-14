@@ -1,12 +1,14 @@
 import { createInterface } from "node:readline";
 import { Stop, post } from "./api.mjs";
+import { cleaner } from "./health.mjs";
 import { digester } from "./wire.mjs";
 import { mask } from "./masking.mjs";
 
 // send-history: the app's past conversations, read as JSON lines from the agent's export and sent in
 // parts as each fills, so a large export streams. The conversation and person ids leave as the digests
-// the app's own turns carry, keyed with its API key, and every text is masked as the preview is. The export keeps each conversation's lines
-// together; Cortad keeps each conversation once, so running a cut-short send again resumes it.
+// the app's own turns carry, keyed with its API key, and every text is masked as the preview is: for
+// secrets, and with CORTAD_MASK=health as the app's own turns are. The export keeps each conversation's
+// lines together; Cortad keeps each conversation once, so running a cut-short send again resumes it.
 
 const PART_CONVERSATIONS = 500;
 const PART_BYTES = 900_000;
@@ -45,8 +47,12 @@ export function messageOf(line) {
   return { conversation, user: named(m.user), role: m.role, text: m.text, at };
 }
 
+const REDACTED = /\[redacted:/g;
+const redactions = (text) => text.match(REDACTED)?.length ?? 0;
+
 // Every conversation in the export, in its order, each once its last line has been read.
-async function* conversationsOf(input, tally) {
+async function* conversationsOf(input, tally, health) {
+  const clean = health ? cleaner(true) : null;
   const seen = new Set();
   let open = null;
   for await (const line of createInterface({ input, crlfDelay: Infinity })) {
@@ -59,8 +65,10 @@ async function* conversationsOf(input, tally) {
       seen.add(m.conversation);
       open = { conversation: m.conversation, user: m.user, messages: [] };
     }
-    const { text, found } = mask(m.text);
+    const { text: kept, found } = mask(m.text);
+    const text = clean ? clean(kept) : kept;
     tally.masked += found.length;
+    if (clean) tally.health += redactions(text) - redactions(kept);
     tally.messages++;
     tally.from = tally.from && tally.from < m.at ? tally.from : m.at;
     tally.to = tally.to && tally.to > m.at ? tally.to : m.at;
@@ -72,11 +80,12 @@ async function* conversationsOf(input, tally) {
 
 const wire = async (c, digest) => ({ id: await digest("conversation", c.conversation), ...(c.user ? { user: await digest("user", c.user) } : {}), messages: c.messages.slice(-MOST_MESSAGES) });
 
-export async function previewHistory(input) {
-  const tally = { messages: 0, masked: 0, skipped: 0 };
+// health: CORTAD_MASK is set, so every text is masked for health too.
+export async function previewHistory(input, health = false) {
+  const tally = { messages: 0, masked: 0, health: 0, skipped: 0 };
   let conversations = 0;
   let first = null;
-  for await (const c of conversationsOf(input, tally)) {
+  for await (const c of conversationsOf(input, tally, health)) {
     conversations++;
     first ??= c;
   }
@@ -84,9 +93,9 @@ export async function previewHistory(input) {
 }
 
 // key: the app's CORTAD_API_KEY, so each id is the digest the app's own turns carry.
-export async function sendHistory(input, session, key) {
+export async function sendHistory(input, session, key, health = false) {
   const digest = digester(key);
-  const tally = { messages: 0, masked: 0, skipped: 0 };
+  const tally = { messages: 0, masked: 0, health: 0, skipped: 0 };
   const sent = { taken: 0, already: 0, over: 0, ours: 0, old: 0, conversations: 0, full: false };
   let part = [];
   let bytes = 0;
@@ -98,7 +107,7 @@ export async function sendHistory(input, session, key) {
     part = [];
     bytes = 0;
   };
-  for await (const c of conversationsOf(input, tally)) {
+  for await (const c of conversationsOf(input, tally, health)) {
     sent.conversations++;
     const w = await wire(c, digest);
     const size = JSON.stringify(w).length;

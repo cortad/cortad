@@ -71,7 +71,7 @@ final class Runtime
             return $this->refuse('CORTAD_URL is not Cortad, so Deming is off.');
         }
 
-        return $this->wire = new Wire($api . '/v1/turns', $key, Settings::release());
+        return $this->wire = new Wire($api . '/v1/turns', $key, Settings::release(), Settings::health());
     }
 
     /**
@@ -116,6 +116,27 @@ final class Runtime
             [$turn->user, $turn->userSource] = [$user, 'app'];
         } else {
             $this->ambientUser = $user;
+        }
+    }
+
+    /**
+     * Words masked anywhere in the open request's turn. While Deming is on, each way they can go unmasked
+     * is said once.
+     *
+     * @param array<mixed> $phrases
+     */
+    public function hide(array $phrases): void
+    {
+        if ($this->wire() === null) {
+            return;
+        }
+        $turn = $this->current;
+        if ($turn === null) {
+            Guard::warn('hide outside', 'hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.');
+        } elseif ($turn->queued) {
+            Guard::warn('hide late', "hide was called after the request's turn ended, so these words are not masked. Call it before the request ends.");
+        } elseif (!Health::hide($turn->hidden, $phrases)) {
+            Guard::warn('hide limits', 'hide holds at most 100 phrases of 200 characters; the rest are not masked.');
         }
     }
 

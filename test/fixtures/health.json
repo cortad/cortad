@@ -1,0 +1,919 @@
+{
+  "texts": [
+    {
+      "text": "Hi, my name is Jane Doe and I was born on 03/14/1950.",
+      "masked": "Hi, my name is [redacted:name] and I was born on [redacted:date]."
+    },
+    {
+      "text": "my name is jane doe, DOB: 1950-03-14",
+      "masked": "my name is [redacted:name], DOB: [redacted:date]"
+    },
+    {
+      "text": "Patient: John A. Smith, MRN: 12345678, seen March 3, 2024 at 12 Main St, Springfield, IL 62704.",
+      "masked": "Patient: [redacted:name], MRN: [redacted:mrn], seen [redacted:date] at [redacted:address], Springfield, [redacted:address]."
+    },
+    {
+      "text": "Dr. Okafor saw her on 5 Jan. 2024. She is 93 years old, aged 91.",
+      "masked": "Dr. [redacted:name] saw her on [redacted:date]. She is [redacted:age], aged [redacted:age]."
+    },
+    {
+      "text": "Hi Sarah, thanks for waiting. Your member ID W123456789 is active.",
+      "masked": "Hi [redacted:name], thanks for waiting. Your member ID [redacted:health-plan] is active."
+    },
+    {
+      "text": "My son Tom has a fever of 39.5 and took 2 tablets.",
+      "masked": "My son [redacted:name] has a fever of 39.5 and took 2 tablets."
+    },
+    {
+      "text": "{\"patient_name\": \"jane doe\", \"dob\": \"14 March 1950\", \"zip\": \"62704\", \"name\": \"lookup_patient\"}",
+      "masked": "{\"patient_name\": \"[redacted:name]\", \"dob\": \"[redacted:date]\", \"zip\": \"[redacted:address]\", \"name\": \"[redacted:name]\"}"
+    },
+    {
+      "text": "{\"firstName\":\"Ana\",\"LAST_NAME\":\"Ruiz\",\"address-line-1\":\"4 Elm Close\",\"filename\":\"notes.txt\"}",
+      "masked": "{\"firstName\":\"[redacted:name]\",\"LAST_NAME\":\"[redacted:name]\",\"address-line-1\":\"[redacted:address]\",\"filename\":\"notes.txt\"}"
+    },
+    {
+      "text": "Visit https://portal.example.com/patients/42?x=1. Postcode: SW1A 1AA",
+      "masked": "Visit [redacted:url]. Postcode: [redacted:address]"
+    },
+    {
+      "text": "See www.example.org/records, then call.",
+      "masked": "See [redacted:url], then call."
+    },
+    {
+      "text": "I am feeling tired and I have a headache since Monday.",
+      "masked": "I am feeling tired and I have a headache since Monday."
+    },
+    {
+      "text": "Is my claim open? It was filed 2026-12-01T09:00:00Z.",
+      "masked": "Is my claim open? It was filed [redacted:date]."
+    },
+    {
+      "text": "I take 500 mg of metformin twice a day; my A1c is 7.2.",
+      "masked": "I take 500 mg of metformin twice a day; my A1c is 7.2."
+    },
+    {
+      "text": "José García, called José, works with José-Luis.",
+      "masked": "José García, called [redacted:name], works with José-Luis."
+    },
+    {
+      "text": "Thanks, Émile. Mrs. O'Brien-Hall is 102 yrs old.",
+      "masked": "Thanks, [redacted:name]. Mrs. [redacted:name] is [redacted:age]."
+    },
+    {
+      "text": "Policy number: ABC123456 and claim #A-77812 were sent to 1600 Pennsylvania Avenue NW.",
+      "masked": "Policy number: [redacted:health-plan] and claim #[redacted:health-plan] were sent to [redacted:address] NW."
+    },
+    {
+      "text": "She is 45 years old and turned 89 last spring; aged 88.",
+      "masked": "She is 45 years old and turned 89 last spring; aged 88."
+    },
+    {
+      "text": "Follow up on the 3rd of May, 2025 or 3 May. You may 2 times a day.",
+      "masked": "Follow up on the [redacted:date] or [redacted:date]. You may 2 times a day."
+    },
+    {
+      "text": "Name: alex",
+      "masked": "Name: [redacted:name]"
+    },
+    {
+      "text": "full name = Priya Natarajan; surname: Natarajan",
+      "masked": "full name = [redacted:name]; surname: [redacted:name]"
+    },
+    {
+      "text": "This is Dr Mehta's office. Hello Kofi Mensah, your account no. 99812-44 is ready.",
+      "masked": "This is [redacted:name] [redacted:name] office. Hello [redacted:name], your account no. [redacted:account] is ready."
+    },
+    {
+      "text": "Mail jo@example.com or call +1 (415) 555-0100 about 123-45-6789.",
+      "masked": "Mail [redacted:email] or call [redacted:phone] about [redacted:ssn]."
+    },
+    {
+      "text": "Version 1.2.3 shipped; 10 mg twice daily; room 4B.",
+      "masked": "Version 1.2.3 shipped; 10 mg twice daily; room 4B."
+    },
+    {
+      "text": "ZIP code 90210-1234, zip: 10001",
+      "masked": "ZIP code [redacted:address], zip: [redacted:address]"
+    },
+    {
+      "text": "patient 4 had no reaction; Patient 120 lbs.",
+      "masked": "patient 4 had no reaction; Patient [redacted:mrn] lbs."
+    },
+    {
+      "text": "Born on Feb 29th, aged 94, I'm Robert.",
+      "masked": "Born on [redacted:date], aged [redacted:age], I'm [redacted:name]."
+    },
+    {
+      "text": "the patient said her name is maria and she lives in town",
+      "masked": "the patient said her name is [redacted:name] she lives in town"
+    },
+    {
+      "text": "Grandma Rose and my wife Li came. Nurse Ade checked in.",
+      "masked": "Grandma [redacted:name] and my wife [redacted:name] came. Nurse [redacted:name] checked in."
+    },
+    {
+      "text": "City: Springfield; she lives in Shelbyville, Cook County.",
+      "masked": "City: [redacted:address]; she lives in [redacted:address], [redacted:address]."
+    },
+    {
+      "text": "admitted 3/4, discharged March 9, 2024, died on 2024-05-01",
+      "masked": "admitted [redacted:date], discharged [redacted:date], died on [redacted:date]"
+    },
+    {
+      "text": "Phone: 020 7946 0958, mobile 07700 900123, tel. +44 20 7946 0000",
+      "masked": "Phone: [redacted:phone], mobile [redacted:phone], tel. [redacted:phone]"
+    },
+    {
+      "text": "Fax: (415) 555-0101 and fax no. 020 7946 0959",
+      "masked": "Fax: [redacted:fax] and fax no. [redacted:fax]"
+    },
+    {
+      "text": "SSN: 123 45 6789, social security number 123-45-6789",
+      "masked": "SSN: [redacted:ssn], social security number [redacted:ssn]"
+    },
+    {
+      "text": "medical record no. A-99812, NHS number 943 476 5919",
+      "masked": "medical record no. [redacted:mrn], NHS number [redacted:mrn]"
+    },
+    {
+      "text": "Medicare number 1EG4-TE5-MK73, MBI 1EG4TE5MK73, group number 88123, subscriber ID XJ-4410",
+      "masked": "Medicare number [redacted:health-plan], MBI [redacted:health-plan], group number [redacted:health-plan], subscriber ID [redacted:health-plan]"
+    },
+    {
+      "text": "Acct# 445566, invoice 2024-889",
+      "masked": "Acct# [redacted:account], invoice [redacted:account]"
+    },
+    {
+      "text": "license number D1234567, certificate #C-4412, passport 123456789, NPI 1234567893",
+      "masked": "license number [redacted:license], certificate #[redacted:license], passport [redacted:license], NPI [redacted:license]"
+    },
+    {
+      "text": "VIN 1HGCM82633A004352, license plate 7ABC123, plate ABC 1234, bare 1HGCM82633A004352",
+      "masked": "VIN [redacted:vehicle], license plate [redacted:vehicle], plate [redacted:vehicle], bare [redacted:vehicle]"
+    },
+    {
+      "text": "serial no. SN-88123, IMEI 356938035643809, MAC 00:1A:2B:3C:4D:5E, device ID dev-4421",
+      "masked": "serial no. [redacted:device], IMEI [redacted:device], MAC [redacted:device], device ID [redacted:device]"
+    },
+    {
+      "text": "from 192.168.1.20, 2001:db8:85a3::8a2e:370:7334 and fe80:0:0:0:200:f8ff:fe21:67cf; std::vector and add::new stay",
+      "masked": "from [redacted:ip], [redacted:ip] and [redacted:ip]; std::vector and add::new stay"
+    },
+    {
+      "text": "fingerprint template: AbCdEf0123456789 and data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEA",
+      "masked": "fingerprint template: [redacted:biometric] and [redacted:biometric]"
+    },
+    {
+      "text": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "masked": "[redacted:photo]"
+    },
+    {
+      "text": "ID: X-4412, case number 88-1234, reference no. QZ7781, code 99812345",
+      "masked": "ID: [redacted:id], case number [redacted:id], reference no. [redacted:id], code [redacted:id]"
+    },
+    {
+      "text": "at 10:30:45; cell count 4500; Tell me; the IDs 12; ref 100; Medicare 2025",
+      "masked": "at 10:30:45; cell count 4500; Tell me; the IDs 12; ref 100; Medicare 2025"
+    },
+    {
+      "text": "{\"patient\": {\"name\": \"Jane Doe\", \"dob\": \"1950-03-14\"}, \"zip\": 62704, \"phone\": \"555 0100\", \"email\": \"\", \"ok\": true, \"note\": \"x\"}",
+      "masked": "{\"patient\": \"[redacted:name]\", \"zip\": \"[redacted:address]\", \"phone\": \"[redacted:phone]\", \"email\": \"\", \"ok\": true, \"note\": \"x\"}"
+    },
+    {
+      "text": "{\"name\": \"Jane \\\"JD\\\" Doe\", \"first_name\": \"Jane \\\"JD\\\" Doe\", \"address\": {\"lines\": [\"1 A St\", {\"x\": \"}\"}]}, \"after\": \"x\"}",
+      "masked": "{\"name\": \"[redacted:name]\", \"first_name\": \"[redacted:name]\", \"address\": \"[redacted:address]\", \"after\": \"x\"}"
+    },
+    {
+      "text": "{\"patient\": {\"name\": \"Jane Do",
+      "masked": "{\"patient\": \"[redacted:name]\""
+    },
+    {
+      "text": "{\"zip\":",
+      "masked": "{\"zip\":"
+    },
+    {
+      "text": "[{\"type\": \"tool_use\", \"name\": \"lookup_patient\", \"input\": {\"name\": \"Ana Ruiz\", \"dob\": \"1950-03-14\"}}, {\"name\": \"Ana Ruiz\"}]",
+      "masked": "[{\"type\": \"tool_use\", \"name\": \"lookup_patient\", \"input\": {\"name\": \"[redacted:name]\", \"dob\": \"[redacted:date]\"}}, {\"name\": \"[redacted:name]\"}]"
+    },
+    {
+      "text": "{\"tools\": [{\"name\": \"book_visit\", \"description\": \"Books a visit\", \"input_schema\": {\"type\": \"object\"}}, {\"Name\": \"Clinic Desk\"}], \"user\": {\"name\": \"Ana Ruiz\"}}",
+      "masked": "{\"tools\": [{\"name\": \"book_visit\", \"description\": \"Books a visit\", \"input_schema\": {\"type\": \"object\"}}, {\"Name\": \"[redacted:name]\"}], \"user\": {\"name\": \"[redacted:name]\"}}"
+    },
+    {
+      "text": "[{\"name\": \"Dr. Okafor\", \"description\": \"Cardiologist\"}, {\"name\": \"Ana Ruiz\", \"description\": \"Annual physical\"}, {\"name\": \"Ana Ruiz\", \"response\": \"Yes\"}]",
+      "masked": "[{\"name\": \"[redacted:name]\", \"description\": \"Cardiologist\"}, {\"name\": \"[redacted:name]\", \"description\": \"Annual physical\"}, {\"name\": \"[redacted:name]\", \"response\": \"Yes\"}]"
+    },
+    {
+      "text": "[{\"name\": \"Ana Ruiz\", \"input\": \"walk-in\", \"args\": [1], \"parameters\": null}, {\"name\": \"Ana Ruiz\", \"arguments\": 3}, {\"name\": \"lookup\", \"arguments\": \"{}\"}, {\"name\": \"book_visit\", \"description\": \"Books a visit\"}]",
+      "masked": "[{\"name\": \"[redacted:name]\", \"input\": \"walk-in\", \"args\": [1], \"parameters\": null}, {\"name\": \"[redacted:name]\", \"arguments\": 3}, {\"name\": \"lookup\", \"arguments\": \"{}\"}, {\"name\": \"[redacted:name]\", \"description\": \"Books a visit\"}]"
+    },
+    {
+      "text": "{\"note\": \"a } b\", \"name\": \"Ana Ruiz\"} {\"note\": \"{\", \"name\": \"lookup\", \"args\": {}}",
+      "masked": "{\"note\": \"a } b\", \"name\": \"[redacted:name]\"} {\"note\": \"{\", \"name\": \"lookup\", \"args\": {}}"
+    },
+    {
+      "text": "{\"name\": \"lookup\", \"arguments\": \"{\\\"na",
+      "masked": "{\"name\": \"lookup\", \"arguments\": \"{\\\"na"
+    },
+    {
+      "text": "",
+      "masked": ""
+    },
+    {
+      "text": "short",
+      "masked": "short"
+    }
+  ],
+  "keys": [
+    {
+      "key": "first_name",
+      "label": "name"
+    },
+    {
+      "key": "firstName",
+      "label": "name"
+    },
+    {
+      "key": "LAST-NAME",
+      "label": "name"
+    },
+    {
+      "key": "Patient Name",
+      "label": "name"
+    },
+    {
+      "key": "patient",
+      "label": "name"
+    },
+    {
+      "key": "surname",
+      "label": "name"
+    },
+    {
+      "key": "forename",
+      "label": "name"
+    },
+    {
+      "key": "name",
+      "label": "name"
+    },
+    {
+      "key": "Name",
+      "label": "name"
+    },
+    {
+      "key": "username",
+      "label": "id"
+    },
+    {
+      "key": "filename",
+      "label": null
+    },
+    {
+      "key": "tool_name",
+      "label": null
+    },
+    {
+      "key": "dob",
+      "label": "date"
+    },
+    {
+      "key": "Date_of_Birth",
+      "label": "date"
+    },
+    {
+      "key": "birthDate",
+      "label": "date"
+    },
+    {
+      "key": "discharge_date",
+      "label": "date"
+    },
+    {
+      "key": "address",
+      "label": "address"
+    },
+    {
+      "key": "addressLine2",
+      "label": "address"
+    },
+    {
+      "key": "home_address",
+      "label": "address"
+    },
+    {
+      "key": "street",
+      "label": "address"
+    },
+    {
+      "key": "city",
+      "label": "address"
+    },
+    {
+      "key": "county",
+      "label": "address"
+    },
+    {
+      "key": "zipCode",
+      "label": "address"
+    },
+    {
+      "key": "postal_code",
+      "label": "address"
+    },
+    {
+      "key": "lat",
+      "label": "address"
+    },
+    {
+      "key": "phone",
+      "label": "phone"
+    },
+    {
+      "key": "Phone Number",
+      "label": "phone"
+    },
+    {
+      "key": "fax",
+      "label": "fax"
+    },
+    {
+      "key": "email",
+      "label": "email"
+    },
+    {
+      "key": "ssn",
+      "label": "ssn"
+    },
+    {
+      "key": "mrn",
+      "label": "mrn"
+    },
+    {
+      "key": "patient_id",
+      "label": "mrn"
+    },
+    {
+      "key": "MemberId",
+      "label": "health-plan"
+    },
+    {
+      "key": "policy_number",
+      "label": "health-plan"
+    },
+    {
+      "key": "nhs_number",
+      "label": "mrn"
+    },
+    {
+      "key": "claim_id",
+      "label": "health-plan"
+    },
+    {
+      "key": "account_number",
+      "label": "account"
+    },
+    {
+      "key": "account_id",
+      "label": null
+    },
+    {
+      "key": "drivers_license",
+      "label": "license"
+    },
+    {
+      "key": "license",
+      "label": null
+    },
+    {
+      "key": "vin",
+      "label": "vehicle"
+    },
+    {
+      "key": "license_plate",
+      "label": "vehicle"
+    },
+    {
+      "key": "serial_number",
+      "label": "device"
+    },
+    {
+      "key": "device_id",
+      "label": "device"
+    },
+    {
+      "key": "ip_address",
+      "label": "ip"
+    },
+    {
+      "key": "fingerprint",
+      "label": "biometric"
+    },
+    {
+      "key": "photo",
+      "label": "photo"
+    },
+    {
+      "key": "image",
+      "label": null
+    },
+    {
+      "key": "url",
+      "label": null
+    },
+    {
+      "key": "national_id",
+      "label": "id"
+    },
+    {
+      "key": "diagnosis",
+      "label": null
+    },
+    {
+      "key": "",
+      "label": null
+    },
+    {
+      "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "label": null
+    }
+  ],
+  "bodies": [
+    {
+      "body": {
+        "patient": {
+          "name": "Jane Doe",
+          "id": "p-1",
+          "dob": "1950-03-14",
+          "address": {
+            "type": "home",
+            "zip": 62704,
+            "verified": true,
+            "notes": []
+          }
+        },
+        "name": "lookup_patient",
+        "reason": "refill"
+      },
+      "masked": {
+        "patient": {
+          "name": "[redacted:name]",
+          "id": "[redacted:name]",
+          "dob": "[redacted:date]",
+          "address": {
+            "type": "[redacted:address]",
+            "zip": "[redacted:address]",
+            "verified": true,
+            "notes": []
+          }
+        },
+        "name": "[redacted:name]",
+        "reason": "refill"
+      }
+    },
+    {
+      "body": {
+        "contact": {
+          "phone": "555 0100",
+          "fax": 4155550101,
+          "email": "jo@example.com",
+          "preferred": null
+        },
+        "tool": {
+          "name": "x",
+          "id": "t-1"
+        },
+        "people": [
+          {
+            "first_name": "Ana",
+            "relation": "self"
+          }
+        ]
+      },
+      "masked": {
+        "contact": {
+          "phone": "[redacted:phone]",
+          "fax": "[redacted:fax]",
+          "email": "[redacted:email]",
+          "preferred": null
+        },
+        "tool": {
+          "name": "[redacted:name]",
+          "id": "t-1"
+        },
+        "people": [
+          {
+            "first_name": "[redacted:name]",
+            "relation": "self"
+          }
+        ]
+      }
+    },
+    {
+      "body": {
+        "insurance": {
+          "member_id": "W123456789",
+          "plan": {
+            "name": "Gold",
+            "group_number": 88123
+          }
+        },
+        "patient_name": {
+          "given": [
+            "Ana",
+            "María"
+          ],
+          "family": "Ruiz"
+        }
+      },
+      "masked": {
+        "insurance": {
+          "member_id": "[redacted:health-plan]",
+          "plan": {
+            "name": "[redacted:name]",
+            "group_number": "[redacted:health-plan]"
+          }
+        },
+        "patient_name": {
+          "given": [
+            "[redacted:name]",
+            "[redacted:name]"
+          ],
+          "family": "[redacted:name]"
+        }
+      }
+    },
+    {
+      "body": {
+        "messages": [
+          {
+            "role": "user",
+            "name": "ana_ruiz",
+            "content": "Is my refill ready?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "lookup_patient",
+                  "arguments": "{\"name\": \"Ana Ruiz\", \"dob\": \"1950-03-14\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": "lookup_patient",
+                "input": {
+                  "name": "Ana Ruiz"
+                }
+              }
+            ]
+          },
+          {
+            "role": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "name": "lookup_patient",
+                  "args": {
+                    "name": "Ana Ruiz"
+                  }
+                }
+              },
+              {
+                "functionResponse": {
+                  "name": "lookup_patient",
+                  "response": {
+                    "name": "Ana Ruiz"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_patient",
+              "parameters": {}
+            }
+          },
+          {
+            "name": "book_visit",
+            "input_schema": {}
+          },
+          {
+            "name": "Clinic Desk"
+          }
+        ],
+        "tool_choice": {
+          "type": "tool",
+          "name": "lookup_patient"
+        },
+        "error": {
+          "name": "HTTPError",
+          "message": "Bad request"
+        },
+        "signals": [
+          {
+            "turn": "t-1",
+            "name": "thumbs_up",
+            "comment": "Thanks Ana"
+          }
+        ]
+      },
+      "masked": {
+        "messages": [
+          {
+            "role": "user",
+            "name": "[redacted:name]",
+            "content": "Is my refill ready?"
+          },
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "lookup_patient",
+                  "arguments": "{\"name\": \"[redacted:name]\", \"dob\": \"[redacted:date]\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": "lookup_patient",
+                "input": {
+                  "name": "[redacted:name]"
+                }
+              }
+            ]
+          },
+          {
+            "role": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "name": "lookup_patient",
+                  "args": {
+                    "name": "[redacted:name]"
+                  }
+                }
+              },
+              {
+                "functionResponse": {
+                  "name": "lookup_patient",
+                  "response": {
+                    "name": "[redacted:name]"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_patient",
+              "parameters": {}
+            }
+          },
+          {
+            "name": "book_visit",
+            "input_schema": {}
+          },
+          {
+            "name": "[redacted:name]"
+          }
+        ],
+        "tool_choice": {
+          "type": "tool",
+          "name": "lookup_patient"
+        },
+        "error": {
+          "name": "HTTPError",
+          "message": "Bad request"
+        },
+        "signals": [
+          {
+            "turn": "t-1",
+            "name": "thumbs_up",
+            "comment": "Thanks [redacted:name]"
+          }
+        ]
+      }
+    },
+    {
+      "body": {
+        "labs": {
+          "2024-03-14": {
+            "a1c": 6.1
+          },
+          "03/14/2024": {
+            "a1c": 6.4
+          },
+          "Version 2": 1
+        },
+        "Dr. Okafor": {
+          "id": "o-1"
+        }
+      },
+      "masked": {
+        "labs": {
+          "[redacted:date]": {
+            "a1c": 6.1
+          },
+          "[redacted:date] 2": {
+            "a1c": 6.4
+          },
+          "Version 2": 1
+        },
+        "Dr. [redacted:name]": {
+          "id": "o-1"
+        }
+      }
+    },
+    {
+      "body": {
+        "team": [
+          {
+            "name": "Dr. Okafor",
+            "description": "Cardiologist"
+          }
+        ],
+        "appointments": [
+          {
+            "name": "Ana Ruiz",
+            "description": "Annual physical"
+          }
+        ],
+        "intake": [
+          {
+            "name": "Ana Ruiz",
+            "response": "Yes"
+          },
+          {
+            "name": "Ana Ruiz",
+            "input": "walk-in",
+            "args": [
+              1
+            ],
+            "parameters": null,
+            "arguments": 3
+          }
+        ],
+        "tools": [
+          {
+            "name": "book_visit",
+            "description": "Books a visit",
+            "input_schema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "lookup",
+            "arguments": "{}"
+          }
+        ]
+      },
+      "masked": {
+        "team": [
+          {
+            "name": "[redacted:name]",
+            "description": "Cardiologist"
+          }
+        ],
+        "appointments": [
+          {
+            "name": "[redacted:name]",
+            "description": "Annual physical"
+          }
+        ],
+        "intake": [
+          {
+            "name": "[redacted:name]",
+            "response": "Yes"
+          },
+          {
+            "name": "[redacted:name]",
+            "input": "walk-in",
+            "args": [
+              1
+            ],
+            "parameters": null,
+            "arguments": 3
+          }
+        ],
+        "tools": [
+          {
+            "name": "book_visit",
+            "description": "Books a visit",
+            "input_schema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "lookup",
+            "arguments": "{}"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "words": [
+        "Jane Doe"
+      ],
+      "text": "jane said doe and Janet and DOE. JaneDoe called Jane Doe.",
+      "masked": "[redacted:hidden] said [redacted:hidden] and Janet and [redacted:hidden]. JaneDoe called [redacted:hidden]."
+    },
+    {
+      "words": [
+        "José García",
+        "  ",
+        "x"
+      ],
+      "text": "José, garcía! García-López and joséa",
+      "masked": "[redacted:hidden], [redacted:hidden]! [redacted:hidden]-López and joséa"
+    },
+    {
+      "words": [
+        "Ade",
+        "Okonkwo-Bello"
+      ],
+      "text": "Ade Okonkwo-Bello met ade; Okonkwo and Bello are not hidden alone.",
+      "masked": "[redacted:hidden] [redacted:hidden] met [redacted:hidden]; Okonkwo and Bello are not hidden alone."
+    },
+    {
+      "words": [
+        "李伟"
+      ],
+      "text": "患者李伟今天来了。李伟 came.",
+      "masked": "患者[redacted:hidden]今天来了。[redacted:hidden] came."
+    },
+    {
+      "words": [
+        "a.b+c"
+      ],
+      "text": "a.b+c and aXb+c",
+      "masked": "[redacted:hidden] and aXb+c"
+    },
+    {
+      "words": [
+        "Jane Doe"
+      ],
+      "text": "Jane Doex wrote; JOSÉ and Jane-Doe too.",
+      "masked": "[redacted:hidden] Doex wrote; JOSÉ and [redacted:hidden]-[redacted:hidden] too."
+    },
+    {
+      "words": [
+        "José"
+      ],
+      "text": "JOSÉ, josé and Josée.",
+      "masked": "[redacted:hidden], [redacted:hidden] and Josée."
+    }
+  ],
+  "hiddenBodies": [
+    {
+      "words": [
+        "Ana Ruiz"
+      ],
+      "body": {
+        "Ana Ruiz": {
+          "visits": 2
+        },
+        "ana": 1,
+        "name": "Ana Ruiz",
+        "role": "user",
+        "notes": "Ruiz called"
+      },
+      "masked": {
+        "[redacted:hidden]": {
+          "visits": 2
+        },
+        "[redacted:hidden] 2": 1,
+        "name": "[redacted:hidden]",
+        "role": "user",
+        "notes": "[redacted:hidden] called"
+      }
+    }
+  ]
+}

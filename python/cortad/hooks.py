@@ -13,7 +13,7 @@ _log = logging.getLogger("cortad")
 _warned = set()
 
 
-def _warn_once(key, text):
+def warn_once(key, text):
     if key not in _warned:
         _warned.add(key)
         _log.warning("cortad: %s", text)
@@ -31,7 +31,7 @@ def hook(client, track):
         for models in (client.models, getattr(getattr(client, "aio", None), "models", None)):
             _patch_google(models, track)
     else:
-        _warn_once("client", "deming.wrap does not know this client, so its calls are not captured.")
+        warn_once("client","deming.wrap does not know this client, so its calls are not captured.")
     return client
 
 

@@ -50,6 +50,15 @@ final class Cortad
         });
     }
 
+    /**
+     * Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters
+     * each. Outside a request it does nothing and warns once; mask the text yourself before the call.
+     */
+    public static function hide(string|array ...$phrases): void
+    {
+        Guard::run('hiding words', static fn () => Runtime::get()->hide($phrases));
+    }
+
     /** Names the conversation the current turn belongs to, where the request does not. */
     public static function conversation(mixed $id): void
     {

@@ -1,4 +1,5 @@
 require "json"
+require_relative "health"
 require_relative "text"
 
 module Cortad
@@ -61,11 +62,43 @@ module Cortad
     # masking one leaves every other id as the evaluation needs it.
     EMAIL = Regexp.new("(?a)#{PII.assoc('email')[1]}")
 
+    MOST_KEYS = 10_000
+
+    # How one turn's strings are masked: PII alone, or with Health's list after it, and the words the app
+    # hid on the turn. A kept name's value loses emails and hidden words alone; with health on, everything
+    # under a key Health.keyed names goes whole, numbers too. With either, keys are masked as words, each
+    # once a turn.
+    Clean = Struct.new(:health, :hide) do
+      def scrub(text)
+        out = Mask.scrub(text)
+        out = Health.health(out) if health
+        hide ? hide.call(out) : out
+      end
+
+      def kept(text)
+        out = Mask.emails(text)
+        hide ? hide.call(out) : out
+      end
+
+      def label(key, holder = nil, at = nil) = health ? Health.keyed_in(key, holder, at) : nil
+
+      def keys? = health || !hide.nil?
+
+      def key(text)
+        seen = (@keys ||= {})
+        seen.fetch(text) { seen.size < MOST_KEYS ? (seen[text] = scrub(text)) : scrub(text) }
+      end
+    end
+
+    PLAIN = Clean.new(false, nil).freeze
+
     # A phone match that is exactly dd-mm-yyyy and an hour, followed by a ":", is a date and its time, as in
     # 05-11-2026 09:15. 07-92-004566 is masked.
     DATE_HOUR = /\A[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}\z/
 
     module_function
+
+    def cleaner(health, words) = Clean.new(health, Health.hidden(words))
 
     def emails(text) = Text.utf8(text).gsub(EMAIL, "[redacted:email]")
 
@@ -185,19 +218,19 @@ module Cortad
 
     # A body as it crossed the network: JSON value by value, each event of a stream or line of NDJSON
     # the same way, anything else as words.
-    def body(bytes, type)
+    def body(bytes, type, clean = PLAIN)
       return "" if bytes.empty?
 
       text = Text.utf8(bytes)
       trimmed = text.strip
-      json = (json(trimmed) if trimmed.start_with?("{", "["))
+      json = (json(trimmed, clean) if trimmed.start_with?("{", "["))
       return json if json
 
       lines = trimmed.start_with?("data:", "event:", "{") || type.include?("event-stream") || type.include?("ndjson")
-      lines ? text.split("\n", -1).map { line(_1) }.join("\n") : scrub(text)
+      lines ? text.split("\n", -1).map { line(_1, clean) }.join("\n") : clean.scrub(text)
     end
 
-    def line(line)
+    def line(line, clean = PLAIN)
       payload = line
       prefix = ""
       if line.start_with?("data:")
@@ -211,8 +244,8 @@ module Cortad
         return line
       end
       trimmed = payload.chomp("\r")
-      json = json(trimmed)
-      json ? "#{prefix}#{json}#{payload[trimmed.length..]}" : prefix + scrub(payload)
+      json = json(trimmed, clean)
+      json ? "#{prefix}#{json}#{payload[trimmed.length..]}" : prefix + clean.scrub(payload)
     end
 
     # A decimal number as it was written, so it leaves as it came: 1.50 stays 1.50 and 1e999 is not infinity.
@@ -221,16 +254,16 @@ module Cortad
     end
 
     # JSON masked value by value, or nil when the text is not JSON.
-    def json(text)
-      JSON.generate(masked(JSON.parse(text, decimal_class: Number), ""))
+    def json(text, clean = PLAIN)
+      JSON.generate(masked(JSON.parse(text, decimal_class: Number), "", clean))
     rescue JSON::ParserError, JSON::NestingError, JSON::GeneratorError
       nil
     end
 
     # A short text a turn carries (a host, a path): masked, then cut to most characters. A secret is masked
     # before the cut so that no half of one is left, and at most MOST_ADDRESS characters are ever read.
-    def bounded(text, most)
-      scrub(Text.utf8(text)[0, MOST_ADDRESS])[0, most]
+    def bounded(text, most, clean = PLAIN)
+      clean.scrub(Text.utf8(text)[0, MOST_ADDRESS])[0, most]
     end
 
     DATA_URL = %r{\Adata:[\w/+.-]+;base64,}
@@ -244,13 +277,45 @@ module Cortad
       "[inline #{(value.length * 3 / 4.0 / 1024).round} KB]"
     end
 
-    def masked(value, key)
+    # at: the key the value stands under, which a list hands on to what it holds.
+    def masked(value, key, clean = PLAIN, at = key)
       case value
-      when String then inline(value, key) || (KEEP[key] ? emails(value) : scrub(value))
-      when Hash then value.to_h { |k, v| [k, masked(v, k)] }
-      when Array then value.map { masked(_1, "") }
+      when String then inline(value, key) || (KEEP[key] ? clean.kept(value) : clean.scrub(value))
+      when Hash then object(value, clean) { |k, v| (label = clean.label(k, value, at)) ? whole(v, label, clean, k) : masked(v, k, clean) }
+      when Array then value.map { masked(_1, "", clean, at) }
       else value
       end
+    end
+
+    # Everything under a key Health.keyed names, kept names too. A keyed key further down gives its own label.
+    def whole(value, label, clean = PLAIN, at = nil)
+      case value
+      when "" then value
+      when String, Integer, Float, Number then "[redacted:#{label}]"
+      when Hash then object(value, clean) { |k, v| whole(v, Health.keyed_in(k, value, at) || label, clean, k) }
+      when Array then value.map { whole(_1, label, clean, at) }
+      else value
+      end
+    end
+
+    # A hash with each value as the block gives it and, where the turn masks keys, each key masked too.
+    def object(hash, clean)
+      used = clean.keys? ? {} : nil
+      hash.each_with_object({}) { |(k, v), out| out[used ? key_of(clean, k, used) : k] = yield(k, v) }
+    end
+
+    # A key masked as words are, but a kept name; two keys of one object masked alike are told apart by a count.
+    def key_of(clean, key, used)
+      name = key.to_s
+      masked = KEEP[name] ? name : clean.key(name)
+      out = masked
+      n = 2
+      while masked != name && used[out]
+        out = "#{masked} #{n}"
+        n += 1
+      end
+      used[out] = true
+      masked == name ? key : out
     end
   end
 end

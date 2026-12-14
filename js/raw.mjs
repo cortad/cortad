@@ -1,6 +1,6 @@
 import { apiOf, providerOf } from "./capture/match.mjs";
 import { encode } from "./encode.mjs";
-import { scrub } from "./pii.mjs";
+import { cleaner } from "./health.mjs";
 import { shape } from "./shapes.mjs";
 import { digests } from "./wire.mjs";
 
@@ -32,5 +32,7 @@ export async function fromRaw(raw) {
     s.answers = await digests(s.gists.answers);
     delete s.gists;
   }
-  return JSON.parse(encode(s, scrub));
+  const health = raw.mask === "health";
+  if (health) s.mask = "health";
+  return JSON.parse(encode(s, cleaner(health)));
 }

@@ -10,7 +10,7 @@ import { KEY, fake } from "./fake.mjs";
 // README, so only a real regression trips them.
 
 const BUDGET_NS = { turn: 2_000, call: 10_000, identify: 500 };
-const BUDGET_STALL_MS = 150;
+const BUDGET_STALL_MS = { plain: 150, health: 400 };
 // The budgets hold on the machine they were set on, where Node dispatches a bare request in 60 ns, the
 // reference test/bench-capture.mjs uses. A slower machine, such as a CI runner, gets them scaled by how
 // much slower it dispatches the same request.
@@ -79,7 +79,8 @@ function identifyAdded(rounds, n) {
 }
 
 // The longest the app waits for its event loop while one turn of ten calls, 17 MiB of words a person
-// might send, is read, masked and sent, to a server that only drains it so its parsing is not counted.
+// might send, is read, masked and sent, to a server that only drains it so its parsing is not counted;
+// with CORTAD_MASK=health too.
 function longTurn() {
   const words = "Review the note for jane@example.com and call +1 415 555 0100 about invoice 4111 1111 1111 1111. ";
   const utf8 = (v) => new TextEncoder().encode(JSON.stringify(v));
@@ -90,10 +91,10 @@ function longTurn() {
   });
   return { id: "long", auto: true, start: 0, finish: 1, calls };
 }
-async function stall() {
+async function stall(health) {
   const sink = createServer((req, res) => req.resume().on("end", () => res.writeHead(202).end()));
   await new Promise((r) => sink.listen(0, "127.0.0.1", r));
-  const wire = new Wire({ endpoint: `http://127.0.0.1:${sink.address().port}/api/v1/turns`, key: KEY, sdk: "bench", release: null });
+  const wire = new Wire({ endpoint: `http://127.0.0.1:${sink.address().port}/api/v1/turns`, key: KEY, sdk: "bench", release: null, health });
   wire.push("turns", longTurn());
   let last = performance.now();
   let most = 0;
@@ -111,10 +112,13 @@ const dispatchNs = () => { const t = process.hrtime.bigint(); for (let i = 0; i 
 dispatchNs();
 const scale = Math.max(1, median(Array.from({ length: 15 }, dispatchNs)) / REFERENCE_NS);
 const budget = (k) => Math.round(BUDGET_NS[k] * scale);
-const stallBudget = Math.round(BUDGET_STALL_MS * scale);
+const stallBudget = (k) => Math.round(BUDGET_STALL_MS[k] * scale);
 
-let held = await stall();
-for (let retry = 0; retry < 2 && held > stallBudget; retry++) held = Math.min(held, await stall());
+const held = {};
+for (const k of Object.keys(BUDGET_STALL_MS)) {
+  held[k] = await stall(k === "health");
+  for (let retry = 0; retry < 2 && held[k] > stallBudget(k); retry++) held[k] = Math.min(held[k], await stall(k === "health"));
+}
 
 await added(3, 2_000);
 const turn = await perOp(15, 20_000, turnOnly);
@@ -134,10 +138,10 @@ await server.close();
 console.log(`begin and end: ${figures.turn} ns per turn`);
 console.log(`a wrapped model call: ${figures.call} ns more than the bare SDK (${Math.round(plain)} ns per bare call)`);
 console.log(`identify inside a turn: ${figures.identify} ns`);
-console.log(`the event loop held at most ${held} ms while a 17 MiB turn was masked and sent`);
+console.log(`the event loop held at most ${held.plain} ms while a 17 MiB turn was masked and sent, ${held.health} ms with CORTAD_MASK=health`);
 if (scale > 1.05) console.log(`this machine dispatches a request ${scale.toFixed(1)} times slower than the reference, so each budget is ${scale.toFixed(1)} times larger`);
-if (held > stallBudget) {
-  console.error(`over budget: the event loop held ${held} ms > ${stallBudget} ms`);
+for (const k of Object.keys(held).filter((k) => held[k] > stallBudget(k))) {
+  console.error(`over budget: the event loop held ${held[k]} ms > ${stallBudget(k)} ms (${k})`);
   process.exitCode = 1;
 }
 const over = Object.keys(BUDGET_NS).filter((k) => figures[k] > budget(k));

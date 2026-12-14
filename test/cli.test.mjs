@@ -158,6 +158,27 @@ test("send-history: a preview sends nothing; the send carries digests and masked
   assert.equal(part.body.conversations[1].messages[0].at, "2026-12-01T09:00:00.000Z");
 });
 
+test("send-history with CORTAD_MASK masks every past message for health, in the preview and in the send", async () => {
+  const lines = [
+    { conversation: "c_9", user: "u_9", role: "user", text: "Hi, my name is Ana Ruiz, DOB 03/14/1950, MRN: 12345678.", at: "2026-11-30T10:04:00Z" },
+    { conversation: "c_9", role: "assistant", text: "Thanks Ana, I found your chart.", at: "2026-11-30T10:04:05Z" },
+  ].map((l) => JSON.stringify(l)).join("\n");
+  const pipe = (arg, mask) => new Promise((resolve) => {
+    const child = execFile(bin, [...head, "send-history", arg], { cwd: root, env: { ...env(server.origin), CORTAD_API_KEY: KEY, CORTAD_MASK: mask } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+    child.stdin.end(`${lines}\n`);
+  });
+  const preview = await pipe("--preview", "health");
+  assert.equal(preview.code, 0, preview.stderr);
+  assert.match(preview.stdout, /user {6}Hi, my name is \[redacted:name\], DOB \[redacted:date\], MRN: \[redacted:mrn\]\./);
+  assert.match(preview.stdout, /4 personal or health identifiers were masked \(CORTAD_MASK\)\./);
+
+  const sent = await pipe("k7q2m9xd", " Helth ");
+  assert.equal(sent.code, 0, sent.stderr);
+  assert.match(sent.stderr, /CORTAD_MASK is set but is not "health", so health masking is on anyway/);
+  const part = server.batches.findLast((b) => b.url === "/api/v1/history");
+  assert.deepEqual(part.body.conversations[0].messages.map((m) => m.text), ["Hi, my name is [redacted:name], DOB [redacted:date], MRN: [redacted:mrn].", "Thanks [redacted:name], I found your chart."]);
+});
+
 test("an expired code and a host that is not Cortad stop with one plain line", async () => {
   assert.match((await run("describe", "EXPZRED2")).stderr, /expired/);
   const elsewhere = await new Promise((resolve) => execFile(bin, [...head, "describe", "K7Q2M9XD"], { cwd: root, env: env("https://cortad.com.evil.example") }, (e, o, err) => resolve(err)));

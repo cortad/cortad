@@ -41,6 +41,8 @@ export declare const deming: {
   signal(turnId: string, name: string, options?: { comment?: string }): void;
   /** Names the person of the request being answered, and lays their traits on their turns. No user leaves the turn anonymous. The id leaves the app only as an HMAC digest keyed with the API key. Traits are masked as conversations are, so emails, phone numbers, card numbers and keys in them never leave; masking cannot tell a name, so pass plan, role or country rather than names. */
   identify(user: string | null | undefined, traits?: Record<string, unknown>): void;
+  /** Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters each. Outside a request it does nothing and warns once; mask the text yourself before the call. */
+  hide(...phrases: Array<string | string[]>): void;
   /** The OTLPTraceExporter options for Cortad, with a token worth traces alone; null while Deming is off. */
   otlp(): { url: string; headers: { Authorization: string } } | null;
   /** A span processor: each span takes the gen_ai.conversation.id, user.id and cortad.visit of the span it starts under. */

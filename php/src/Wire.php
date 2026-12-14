@@ -22,7 +22,7 @@ final class Wire
     private int $failures = 0;
     private float $notBefore = 0.0;
 
-    public function __construct(private readonly string $endpoint, private readonly string $key, private readonly string $release)
+    public function __construct(private readonly string $endpoint, private readonly string $key, private readonly string $release, private readonly bool $health = false)
     {
     }
 
@@ -42,7 +42,7 @@ final class Wire
     public function deliver(array $turns): void
     {
         foreach ($turns as $turn) {
-            $json = RawTurn::encode($turn, $this->release, $this->key);
+            $json = RawTurn::encode($turn, $this->release, $this->key, $this->health);
             if ($json !== '') {
                 $json === null ? $this->lose(1) : $this->wait($json);
             }

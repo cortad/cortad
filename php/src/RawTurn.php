@@ -25,8 +25,9 @@ final class RawTurn
     }
 
     /** The turn as JSON; '' for one none of whose calls was a model call, null for one that cannot be written. */
-    public static function encode(Turn $turn, string $release, string $key): ?string
+    public static function encode(Turn $turn, string $release, string $key, bool $health = false): ?string
     {
+        $clean = Clean::for($health, $turn->hidden);
         $raw = ['id' => $turn->id(), 'start' => $turn->start];
         if ($turn->conversation !== '') {
             $raw += ['conversation' => self::digest($key, 'conversation', $turn->conversation), 'conversation_source' => $turn->conversationSource];
@@ -34,30 +35,31 @@ final class RawTurn
         if ($turn->user !== '') {
             $raw += ['user' => self::digest($key, 'user', $turn->user), 'user_source' => $turn->userSource];
             if (($traits = People::traitsOf($turn->user)) !== null && $traits !== []) {
-                $raw['properties'] = (object) Mask::value($traits);
+                $raw['properties'] = (object) Mask::value($traits, '', $clean);
             }
         }
         $raw += array_filter([
             'end' => $turn->end,
             'status' => $turn->status,
             'aborted' => $turn->aborted,
-            'error' => $turn->failure === null ? null : ['name' => $turn->failure['name'], 'message' => Mask::scrub($turn->failure['message'])],
+            'error' => $turn->failure === null ? null : ['name' => $turn->failure['name'], 'message' => $clean->scrub($turn->failure['message'])],
             'visit' => $turn->visit,
             'release' => $release,
+            'mask' => $health ? 'health' : null,
         ]);
         if (($text = $turn->delivered->take()) !== '') {
-            $raw['delivered'] = ['type' => $turn->deliveredType, 'text' => Mask::body($text, $turn->deliveredType)];
+            $raw['delivered'] = ['type' => $turn->deliveredType, 'text' => Mask::body($text, $turn->deliveredType, $clean)];
         }
         $raw['calls'] = [];
-        $steps = array_map(static fn (array $step): array => array_replace($step, ['path' => Mask::scrub($step['path'])]), $turn->steps);
+        $steps = array_map(static fn (array $step): array => array_replace($step, ['path' => $clean->scrub($step['path'])]), $turn->steps);
         foreach ($turn->calls as $call) {
             $sent = $call->sent->take();
             if ($sent !== '' && !ModelPath::body($call->path, $sent)) {
                 $call->got->take();
-                $steps[] = ['kind' => 'http', 'method' => 'POST', 'host' => $call->host, 'path' => Mask::scrub($call->path), 'status' => $call->status, 'start' => $call->start, 'end' => $call->end];
+                $steps[] = ['kind' => 'http', 'method' => 'POST', 'host' => $call->host, 'path' => $clean->scrub($call->path), 'status' => $call->status, 'start' => $call->start, 'end' => $call->end];
                 continue;
             }
-            $raw['calls'][] = self::call($call, $sent);
+            $raw['calls'][] = self::call($call, $sent, $clean);
         }
         if ($raw['calls'] === []) {
             return '';
@@ -71,20 +73,20 @@ final class RawTurn
     }
 
     /** @return array<string, mixed> */
-    private static function call(Call $call, string $sent): array
+    private static function call(Call $call, string $sent, Clean $clean): array
     {
         $got = self::decoded($call->got->take(), $call->encoding);
         $out = [
             'host' => $call->host,
-            'path' => Mask::scrub($call->path),
+            'path' => $clean->scrub($call->path),
             'status' => $call->status,
-            'sent' => Mask::body($sent, 'application/json'),
-            'got' => Mask::body($got, $call->type),
+            'sent' => Mask::body($sent, 'application/json', $clean),
+            'got' => Mask::body($got, $call->type, $clean),
             'start' => $call->start,
         ];
         $out += array_filter(['type' => $call->type, 'first' => $call->first, 'end' => $call->end]);
         if ($call->failure !== null) {
-            $out['error'] = ['name' => $call->failure['name'], 'message' => Mask::scrub($call->failure['message'])];
+            $out['error'] = ['name' => $call->failure['name'], 'message' => $clean->scrub($call->failure['message'])];
         }
 
         return $out;

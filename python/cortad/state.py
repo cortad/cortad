@@ -8,6 +8,7 @@ import re
 import threading
 import time
 
+from .health import health_mask
 from .origin import cortad_api
 from .version import VERSION
 from .wire import KEY_PREFIX, Wire
@@ -69,6 +70,6 @@ def on():
             _log.warning("cortad: CORTAD_URL is not Cortad, so Deming is off.")
         else:
             release = next((env[k] for k in _RELEASE if env.get(k)), None)
-            _wire = Wire(f"{api}/v1/turns", key, f"cortad-python/{VERSION}", release, _user_header(env.get("CORTAD_USER_HEADER")))
+            _wire = Wire(f"{api}/v1/turns", key, f"cortad-python/{VERSION}", release, _user_header(env.get("CORTAD_USER_HEADER")), health_mask(env.get("CORTAD_MASK")))
         _decided = True
     return _wire

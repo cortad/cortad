@@ -1,4 +1,5 @@
 import { encode } from "./encode.mjs";
+import { cleaner } from "./health.mjs";
 import { scrub } from "./pii.mjs";
 import { shape } from "./shapes.mjs";
 
@@ -17,12 +18,13 @@ export const KEY_PREFIX = "ct_ing_";
 const KEY_ID_LENGTH = KEY_PREFIX.length + 8;
 
 export class Wire {
-  constructor({ endpoint, key, sdk, release, userHeader }) {
+  constructor({ endpoint, key, sdk, release, userHeader, health = false }) {
     this.endpoint = endpoint;
     this.key = key;
     this.sdk = sdk;
     this.release = release;
     this.userHeader = userHeader;
+    this.health = health;
     this.turns = [];
     this.signals = [];
     this.dropped = 0;
@@ -90,12 +92,12 @@ export class Wire {
       // Encoded once: reading a call gives its bytes back, so a retried batch sends what it encoded.
       const turns = [];
       for (const t of batch.turns) {
-        if (t.encoded === undefined) t.encoded = await encoded(t, this.digest);
+        if (t.encoded === undefined) t.encoded = await encoded(t, this.digest, this.health);
         if (t.encoded) turns.push(t.encoded);
         await breath();
       }
       if (!turns.length && !batch.signals.length) return "sent";
-      res = await deliver(this.endpoint, this.sign, { sdk: this.sdk, release: this.release, dropped, signals: batch.signals }, turns);
+      res = await deliver(this.endpoint, this.sign, { sdk: this.sdk, release: this.release, dropped, signals: batch.signals }, turns, cleaner(this.health));
     } catch {
       return "retry";
     }
@@ -116,8 +118,8 @@ export class Wire {
 
 // One request as the runtime makes it: gzipped, with the headers credentials gives for its bytes.
 // verify sends its sample through the same path. turns, when given, are already encoded.
-export async function deliver(endpoint, credentials, payload, turns) {
-  const head = encode(payload, turns ? scrub : undefined);
+export async function deliver(endpoint, credentials, payload, turns, clean = scrub) {
+  const head = encode(payload, turns ? clean : undefined);
   const text = turns ? `${head.slice(0, -1)},"turns":[${turns.join(",")}]}` : head;
   const body = (await gzip(text)) ?? new TextEncoder().encode(text);
   return fetch(endpoint, {
@@ -159,7 +161,7 @@ export const bearer = (token) => async () => ({ authorization: `Bearer ${token}`
 
 // A turn Cortad opened whose every call sent a body that read as no model's (a chat app's own
 // /messages, a mail API's) made no model call, and goes nowhere.
-async function encoded(t, digest) {
+async function encoded(t, digest, health) {
   const spoke = t.auto && t.calls?.length > 0 && t.calls.every((c) => c.http?.sent?.length > 0);
   const s = shape(t);
   if (spoke && !s.calls.length) return null;
@@ -170,14 +172,16 @@ async function encoded(t, digest) {
     s.answers = await digests(s.gists.answers);
     delete s.gists;
   }
+  if (health) s.mask = "health";
+  const clean = cleaner(health, t.hidden);
   // Masking is most of the cost: each call is masked on its own, the app given the event loop between.
   const { calls, ...rest } = s;
   const parts = [];
   for (const call of calls) {
-    parts.push(encode(call, scrub));
+    parts.push(encode(call, clean));
     await breath();
   }
-  return `{"calls":[${parts.join(",")}],${encode(rest, scrub).slice(1)}`;
+  return `{"calls":[${parts.join(",")}],${encode(rest, clean).slice(1)}`;
 }
 
 // Words that let Cortad join a turn to its conversation, sent as digests only.

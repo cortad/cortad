@@ -60,7 +60,8 @@ module Cortad
       return refuse("CORTAD_URL is not Cortad, so Deming is off.") unless api
 
       header = Settings.user_header
-      @lock.synchronize { @wire ||= Wire.new("#{api}/v1/turns", key, Settings.release, header) }
+      health = Settings.health?
+      @lock.synchronize { @wire ||= Wire.new("#{api}/v1/turns", key, Settings.release, header, health) }
     end
   end
 end

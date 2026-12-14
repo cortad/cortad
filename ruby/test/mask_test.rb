@@ -55,6 +55,65 @@ class MaskTest < Minitest::Test
     assert_equal "call_0123456789abcdefghijklmnopqrstuv", body["messages"][1]["tool_call_id"]
   end
 
+  HEALTH = JSON.parse(File.read(File.expand_path("../../test/fixtures/health.json", __dir__)))
+
+  def test_health_masking_and_hidden_words_give_the_fixture
+    health = Cortad::Mask.cleaner(true, nil)
+    HEALTH["texts"].each { assert_equal _1["masked"], health.scrub(_1["text"]), _1["text"] }
+    HEALTH["keys"].each { assert_equal _1["label"].to_s, Cortad::Health.keyed(_1["key"]).to_s, _1["key"] }
+    HEALTH["bodies"].each { assert_equal _1["masked"], JSON.parse(Cortad::Mask.json(JSON.generate(_1["body"]), health)) }
+    HEALTH["hidden"].each do |c|
+      assert_equal c["masked"], Cortad::Mask.cleaner(false, hidden(c["words"])).scrub(c["text"]), c["text"]
+    end
+    HEALTH["hiddenBodies"].each do |c|
+      assert_equal c["masked"], JSON.parse(Cortad::Mask.json(JSON.generate(c["body"]), Cortad::Mask.cleaner(false, hidden(c["words"]))))
+    end
+  end
+
+  def hidden(words)
+    Set.new.tap { Cortad::Health.hide(_1, words) }
+  end
+
+  def test_hide_holds_100_phrases_of_200_characters_and_says_when_one_did_not_fit
+    words = Set.new
+    assert Cortad::Health.hide(words, Array.new(100) { "Name#{_1}" })
+    assert Cortad::Health.hide(words, ["Name0"])
+    refute Cortad::Health.hide(words, ["Name100"])
+    assert_equal 100, words.size
+    refute Cortad::Health.hide(Set.new, ["x" * 201])
+  end
+
+  def test_a_hidden_phrase_read_from_a_latin1_column_is_still_masked
+    latin1 = "Jos\xE9 Garc\xEDa".b
+    assert_equal "[redacted:hidden] called; [redacted:hidden] too.", Cortad::Mask.cleaner(false, hidden([latin1])).scrub("José García called; García too.")
+  end
+
+  def test_with_health_on_everything_under_a_key_that_names_a_person_goes_whole_and_a_tools_name_stays
+    clean = Cortad::Mask.cleaner(true, Set["Jane Doe"])
+    body = JSON.parse(Cortad::Mask.json('{"messages":[{"role":"user","name":"Jane","content":"Hi, my name is Jane Doe."},' \
+                                        '{"type":"tool_use","name":"lookup_patient","input":{"patient":{"name":"Jane Doe","id":"p-7"},"mrn":12345678,' \
+                                        '"address":{"type":"home","street":"12 Main St","lines":["Flat 2",4]},"reason":"refill for Jane"}}]}', clean))
+    assert_equal({ "role" => "user", "name" => "[redacted:name]", "content" => "Hi, my name is [redacted:name]." }, body["messages"][0])
+    assert_equal({ "patient" => { "name" => "[redacted:name]", "id" => "[redacted:name]" }, "mrn" => "[redacted:mrn]",
+                   "address" => { "type" => "[redacted:address]", "street" => "[redacted:address]", "lines" => ["[redacted:address]", "[redacted:address]"] },
+                   "reason" => "refill for [redacted:hidden]" }, body["messages"][1]["input"])
+    assert_equal "lookup_patient", body["messages"][1]["name"]
+    assert_equal '{"content":"my name is Jane Doe","patient_name":"Jane"}', Cortad::Mask.json('{"content":"my name is Jane Doe","patient_name":"Jane"}')
+  end
+
+  def test_health_masking_stays_linear_on_hostile_text
+    health = Cortad::Mask.cleaner(true, nil)
+    spaces = " " * (64 << 10)
+    run = 64 << 10
+    ["Hi#{spaces}1", "zip#{spaces}x", "Member#{spaces}x", "aged#{spaces}x", "my name is#{spaces}1", "www.#{'.' * run}", "Fax#{spaces}1",
+     "Phone:#{'1 ' * (run / 2)}", "data:image/png;base64,#{'A' * run}", "a:" * (run / 2), "Cook " * (run / 5), %({"patient":#{'[' * run}),
+     %({"patient":"#{'\\' * run}), %("zip":) * (run / 6), "lives in #{'Ab ' * (run / 3)}", "é\"zip\":\"#{'é' * run}"].each do |text|
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      health.scrub(text)
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2, text[0, 12]
+    end
+  end
+
   def test_an_image_or_a_sound_sent_inline_leaves_as_its_size
     image = "iVBORw0KGgo" * 400
     body = Cortad::Mask.json(%({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,#{image}"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"#{image}"}}]}],"note":{"data":"#{image}"}}))

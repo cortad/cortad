@@ -17,6 +17,8 @@ _MOST_WAIT_S = 600.0
 # Calls join a scope from the app's threads, and end on whichever thread read them last: joining,
 # closing and ending are each decided once, under this lock.
 _lock = threading.Lock()
+# deming.hide adds to a turn's words from any thread; the turn queues a copy of them under this lock.
+hidden_lock = threading.Lock()
 
 
 def enter(turn):
@@ -64,6 +66,7 @@ def alone(call):
 class Scope:
     parent = None
     first = None
+    hidden = None
     # () -> the user object the app's own auth left on the request, where its framework keeps one.
     verified = None
 
@@ -125,6 +128,8 @@ class Scope:
             return
         seen = (_read(seen) if callable(seen) else seen) or {}
         said = self.said
+        with hidden_lock:
+            hidden = set(self.hidden) if self.hidden else None
         user = _pick(said.get("user"), seen.get("user"))
         conversation = _pick(said.get("conversation"), seen.get("conversation"))
         # The id is made here: most requests call no model and never need one.
@@ -135,7 +140,7 @@ class Scope:
             properties=said.get("properties"), replay=said.get("replay"),
             visit=said["visit"] if said.get("visit") is not None else seen.get("visit"),
             status=seen.get("status"), aborted=seen.get("aborted") or None, error=seen.get("error"),
-            delivered=seen.get("delivered"), calls=self.calls, spans=self.spans, body=seen.get("body"),
+            delivered=seen.get("delivered"), calls=self.calls, spans=self.spans, body=seen.get("body"), hidden=hidden,
         ))
 
 

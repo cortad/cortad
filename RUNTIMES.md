@@ -85,7 +85,44 @@ another.
    `user` is not one, since in a provider's body it is the app's own name for a person. A string over
    2,048 characters that is a base64 data URL, or base64 under the key `data`, is an image or a sound
    sent inline, and goes as `[inline <n> KB]`, n its decoded size in bytes divided by 1,024, rounded.
-8. **The person and the conversation** leave only as the hex HMAC-SHA256 of `cortad:user:<id>` and
+   With `CORTAD_MASK=health` (any other non-empty value turns it on too, with one warning:
+   `cortad: CORTAD_MASK is set but is not "health", so health masking is on anyway. Set it to health
+   to silence this, or unset it to turn masking off.`), every string is then masked with
+   `js/health.mjs`'s `HEALTH`, in its order, one pattern at a time: each is `(cue)(value)`, the cue
+   kept and the value written `[redacted:<label>]`, the label one of the 18 Safe Harbor categories.
+   Before them, in JSON written out as text, the value after a key `keyed(key)` names is written
+   `"[redacted:<label>]"`: a string to its closing quote, a number, or an object or a list to its
+   matching close, strings inside skipped; a value cut short runs to the end of the text. Empty
+   strings, `null`, `true` and `false` stay. In a JSON body, everything under a key `keyed` names
+   goes whole, numbers and the keys in `keep` too, and a keyed key under it gives its own label.
+   `keyed` names a bare `name` too, so a person's name goes, but a `name` that names a tool, a
+   function, an error or a signal stays: one in an object that also holds an object under `input`,
+   `parameters`, `args`, `input_schema`, `inputSchema` or `response`, or a string or an object
+   under `arguments`, or whose `type` is `function`, `tool`, `tool_use`, `function_call` or
+   `tool-call`, or, in a body, an object under `error`, `function` or `signals`. In text, braces
+   are counted outside strings to find a name's object, a tool key counts only when the first
+   character of its value is `{` (or `"` for `arguments`), and a name that reading misses is
+   masked. A `description` beside a `name` keeps nothing. The raw turn carries
+   `"mask": "health"`, and `fromRaw` masks it again with the same list. `send-history` masks every
+   message with `scrub` and `HEALTH` as well when `CORTAD_MASK` is set. Every runtime must give
+   `test/fixtures/health.json`.
+
+   With health on or words hidden, every object key but those in `keep` goes through the same mask
+   as the turn's strings. Two keys of one object masked alike are told apart by a count: the second
+   is `[redacted:date] 2`, the third `[redacted:date] 3`.
+8. **hide.** `hide(...phrases)` holds words on the current turn, in the process only, at most 100,
+   each trimmed to 200 characters. Each phrase and each of its words of two characters or more is
+   masked as `[redacted:hidden]`, in any case, where no Latin letter or digit stands beside it, in
+   every string and key the turn carries (kept names' values too), after the other masks. It works
+   with or without `CORTAD_MASK`, and nothing added once the turn has been queued counts: the turn
+   queues a copy of its words. While Cortad is on, each of these warns once per process:
+   - outside a request: `cortad: hide was called outside a request, so these words are not masked.
+     Mask the text yourself before the model call.`
+   - after its turn was queued: `cortad: hide was called after the request's turn ended, so these
+     words are not masked. Call it before the request ends.`
+   - a phrase past the 100th, or one cut at 200 characters: `cortad: hide holds at most 100 phrases
+     of 200 characters; the rest are not masked.`
+9. **The person and the conversation** leave only as the hex HMAC-SHA256 of `cortad:user:<id>` and
    `cortad:conversation:<id>`, keyed with `CORTAD_API_KEY`. Cortad keeps only the key's SHA-256, so it
    cannot test a guessed id against what arrives. `test/fixtures/ids.json` holds the digests every
    runtime must make.
@@ -109,7 +146,7 @@ Body: `{"sdk": "cortad-<lang>/<version>", "release": <commit or null>, "dropped"
   "user": "64 hex", "user_source": "app|request|header",
   "conversation": "64 hex", "conversation_source": "app|request",
   "status": 200, "aborted": false, "error": {"name": "", "message": "", "status": 0},
-  "visit": "", "release": "", "properties": {"plan": "pro"},
+  "visit": "", "release": "", "properties": {"plan": "pro"}, "mask": "health",
   "delivered": {"type": "text/event-stream", "text": "..."},
   "calls": [{"host": "api.openai.com", "path": "/v1/chat/completions", "status": 200,
              "type": "text/event-stream", "sent": "...", "got": "...",

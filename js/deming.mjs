@@ -1,5 +1,6 @@
 import { turnAround } from "./capture/runtimes.mjs";
-import { hook } from "./hooks.mjs";
+import { hide } from "./health.mjs";
+import { hook, warnOnce } from "./hooks.mjs";
 import { conversationOf, personOf, visitOf } from "./infer.mjs";
 import { Scope, alone, current, enter, keepAlive, leave, within } from "./scope.mjs";
 import { capture, context, now, on } from "./state.mjs";
@@ -183,6 +184,20 @@ export const deming = {
     if (!traits) return;
     young.set(String(user), { ...traitsOf(user), ...traits });
     if (young.size >= MOST_PEOPLE) [old, young] = [young, new Map()];
+  },
+
+  // Words masked anywhere in the current request's turn, a patient's name say, as [redacted:hidden].
+  // They stay in this process and never leave it.
+  hide(...phrases) {
+    if (!on()) return;
+    const turn = current();
+    if (turn) {
+      if (!hide((turn.hidden ??= new Set()), phrases.flat())) warnOnce("hide-limits", "hide holds at most 100 phrases of 200 characters; the rest are not masked.");
+    } else if (context?.getStore()?.ended) {
+      warnOnce("hide-late", "hide was called after the request's turn ended, so these words are not masked. Call it before the request ends.");
+    } else {
+      warnOnce("hide-outside", "hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.");
+    }
   },
 
   // Where an app's own OpenTelemetry exports to Cortad: the traces endpoint, and a token derived from

@@ -9,8 +9,9 @@ import time
 import uuid
 
 from . import state
-from .hooks import hook
-from .scope import Scope, adopt, alone, current, enter, settled, within
+from .health import hide
+from .hooks import hook, warn_once
+from .scope import Scope, adopt, alone, current, enter, hidden_lock, settled, within
 from .state import context, now, on
 from .wire import KEY_PREFIX
 
@@ -181,6 +182,25 @@ class _Deming:
             _young[str(user)] = {**(_traits_of(user) or {}), **traits}
             if len(_young) >= _MOST_PEOPLE:
                 _old, _young = _young, {}
+
+    def hide(self, *phrases):
+        """Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters
+        each. Outside a request it does nothing and warns once; mask the text yourself before the call."""
+        if on() is None:
+            return
+        turn = current()
+        if turn is None:
+            if getattr(context.get(), "ended", False):
+                warn_once("hide-late", "hide was called after the request's turn ended, so these words are not masked. Call it before the request ends.")
+            else:
+                warn_once("hide-outside", "hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.")
+            return
+        with hidden_lock:
+            if getattr(turn, "hidden", None) is None:
+                turn.hidden = set()
+            fit = hide(turn.hidden, [p for item in phrases for p in (item if isinstance(item, (list, tuple)) else [item])])
+        if not fit:
+            warn_once("hide-limits", "hide holds at most 100 phrases of 200 characters; the rest are not masked.")
 
     def otlp(self):
         """Where the app's own OpenTelemetry exports to Cortad, as OTLPSpanExporter's arguments: the

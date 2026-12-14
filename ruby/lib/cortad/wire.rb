@@ -26,13 +26,14 @@ module Cortad
     end
     self.idle = 1.0
 
-    attr_reader :release, :user_header
+    attr_reader :release, :user_header, :health
 
-    def initialize(endpoint, key, release, user_header = nil)
+    def initialize(endpoint, key, release, user_header = nil, health = false)
       @endpoint = URI(endpoint)
       @key = key
       @release = release
       @user_header = user_header
+      @health = health
       @forking = Mutex.new
       @dropped = 0
       @retired = false
@@ -187,7 +188,7 @@ module Cortad
 
     # Nil for a turn none of whose calls was a model call: it goes nowhere.
     def encoded(turn)
-      raw = Encode.raw(turn, @key)
+      raw = Encode.raw(turn, @key, @health)
       JSON.generate(raw) unless raw[:calls].empty?
     rescue StandardError, SystemStackError
       turn.release

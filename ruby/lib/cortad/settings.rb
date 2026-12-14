@@ -26,6 +26,19 @@ module Cortad
       nil
     end
 
+    # CORTAD_MASK=health masks a health conversation's identifiers too (Health). Any other value turns it on
+    # as well, with a warning: a misspelled opt-in must not send what it meant to mask.
+    def health?
+      value = ENV.fetch("CORTAD_MASK", "").strip.downcase
+      return false if value.empty?
+
+      unless value == "health"
+        Cortad.warn_once(:mask, 'CORTAD_MASK is set but is not "health", so health masking is on anyway. ' \
+                                "Set it to health to silence this, or unset it to turn masking off.")
+      end
+      true
+    end
+
     def release
       RELEASE_VARS.each do |name|
         value = ENV.fetch(name, "")

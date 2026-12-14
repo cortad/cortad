@@ -16,6 +16,7 @@ import urllib.request
 from collections import deque
 
 from .encode import encode
+from .health import cleaner
 from .pii import scrub
 from .shapes import shape
 
@@ -32,10 +33,10 @@ _KEY_ID_LENGTH = len(KEY_PREFIX) + 8
 _log = logging.getLogger("cortad")
 
 
-def deliver(endpoint, credentials, payload, turns=None):
+def deliver(endpoint, credentials, payload, turns=None, clean=scrub):
     """One request as the runtime makes it: gzipped, with the headers credentials gives for its bytes.
     verify sends its sample through the same path. turns, when given, are already encoded."""
-    head = encode(payload, scrub if turns is not None else None)
+    head = encode(payload, clean if turns is not None else None)
     text = f'{head[:-1]},"turns":[{",".join(turns)}]}}' if turns is not None else head
     body = gzip.compress(text.encode("utf-8"))
     headers = {"content-type": "application/json", "content-encoding": "gzip", **credentials(body)}
@@ -83,8 +84,8 @@ def _digests(texts):
 
 
 class Wire:
-    def __init__(self, endpoint, key, sdk, release, user_header=None):
-        self.endpoint, self.key, self.sdk, self.release, self.user_header = endpoint, key, sdk, release, user_header
+    def __init__(self, endpoint, key, sdk, release, user_header=None, health=False):
+        self.endpoint, self.key, self.sdk, self.release, self.user_header, self.health = endpoint, key, sdk, release, user_header, health
         self.sign = signer(key)
         self.digest = digester(key)
         self.queues = {k: deque() for k in _KINDS}
@@ -171,7 +172,7 @@ class Wire:
         turns = []
         for t in batch["turns"]:
             try:
-                encoded = t if isinstance(t, str) else _encoded(t, self.digest)
+                encoded = t if isinstance(t, str) else _encoded(t, self.digest, self.health)
                 if encoded is not None:
                     turns.append(encoded)
             except Exception:
@@ -183,7 +184,7 @@ class Wire:
             return "sent"
         payload = {"sdk": self.sdk, "release": self.release, "dropped": dropped, "signals": batch["signals"]}
         try:
-            status, headers, _ = deliver(self.endpoint, self.sign, payload, turns)
+            status, headers, _ = deliver(self.endpoint, self.sign, payload, turns, cleaner(self.health))
         except Exception:
             return "retry"
         if 200 <= status < 300:
@@ -204,7 +205,7 @@ class Wire:
         return "drop"
 
 
-def _encoded(turn, digest):
+def _encoded(turn, digest, health=False):
     """None for a turn Cortad opened whose every call sent a body that read as no model's (a chat app's
     own /messages, a mail API's): it made no model call, and goes nowhere."""
     calls = getattr(turn, "calls", None) or []
@@ -218,4 +219,6 @@ def _encoded(turn, digest):
     if gists is not None:
         s["links"] = _digests(gists["links"])
         s["answers"] = _digests(gists["answers"])
-    return encode(s, scrub)
+    if health:
+        s["mask"] = "health"
+    return encode(s, cleaner(health, getattr(turn, "hidden", None)))

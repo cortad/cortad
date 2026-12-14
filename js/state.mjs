@@ -1,3 +1,4 @@
+import { healthMask } from "./health.mjs";
 import { cortadApi } from "./origin.mjs";
 import { VERSION } from "./version.mjs";
 import { KEY_PREFIX, Wire } from "./wire.mjs";
@@ -37,7 +38,7 @@ export function on() {
     console.warn("cortad: CORTAD_URL is not Cortad, so Deming is off.");
     return (wire = null);
   }
-  return (wire = new Wire({ endpoint: `${api}/v1/turns`, key: env.CORTAD_API_KEY, sdk: `cortad-js/${VERSION}`, release: RELEASE.map((k) => env[k]).find(Boolean), userHeader: userHeader(env.CORTAD_USER_HEADER) }));
+  return (wire = new Wire({ endpoint: `${api}/v1/turns`, key: env.CORTAD_API_KEY, sdk: `cortad-js/${VERSION}`, release: RELEASE.map((k) => env[k]).find(Boolean), userHeader: userHeader(env.CORTAD_USER_HEADER), health: healthMask(env.CORTAD_MASK) }));
 }
 
 // The header the app's own gateway sets to the person it signed in, where the app names one in

@@ -43,6 +43,13 @@ string, an integer or a `Stringable` (a guest's `null`) names no one, and neithe
 queue worker, which serves no request, each model call is a turn of its own: name the person before the
 call, and call `Cortad::flush()` after each job. It sends what the job made and forgets who it named.
 
+`CORTAD_MASK=health` masks the identifiers a health conversation carries as well ([SECURITY.md](../SECURITY.md)
+lists them).
+
+`Cortad::hide($patient->full_name)` is for words your app knows, such as the patient's own name. Masks these
+words anywhere in the current request's turn, at most 100 phrases of 200 characters each. Outside a request it
+does nothing and warns once; mask the text yourself before the call. The words never leave the app.
+
 Behind a gateway of your own that sets the signed-in person in a header, name that header in
 `CORTAD_USER_HEADER`. That is safe only when all three of these hold; otherwise a client can name any
 person it likes:
