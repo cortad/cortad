@@ -133,7 +133,10 @@ type turn struct {
 	answering                                          atomic.Bool
 	delivered, body                                    buffer
 	deliveredType                                      string
-	// hidden is what the app hid on the turn (Hide), held here alone and never sent.
+	// root is the request's first turn, for a turn that follows it (later, or the next turn of a
+	// request watched without Handler). The words the app hid (Hide) are held on the root alone, for
+	// every turn of the request, and never sent.
+	root   *turn
 	hidden []string
 	// req is the request a Handler turn answers, and once the handler returns a copy of the parts its
 	// ids are read from. They are read once, when the turn is encoded or a later call needs them.
@@ -253,18 +256,37 @@ func (t *turn) inferred(userHeader string) {
 
 // later is the turn for a call made with a request's context once the request's own turn can take no
 // more (it has gone, it is full, or the request became a socket): a turn of the call's own, for the
-// same person and conversation, with the same words hidden.
+// same person and conversation, with the words hidden on the request.
 func (t *turn) later() *turn {
 	n := newTurn()
 	n.closed = true
+	n.root = t
 	t.mu.Lock()
 	if w := current.Load(); w != nil {
 		t.inferred(w.userHeader)
 	}
 	n.user, n.userSource, n.conversation, n.conversationSource, n.visit = t.user, t.userSource, t.conversation, t.conversationSource, t.visit
-	n.hidden = append([]string(nil), t.hidden...)
 	t.mu.Unlock()
 	return n
+}
+
+// request is the turn that holds the request's hidden words.
+func (t *turn) request() *turn {
+	if t.root != nil {
+		return t.root
+	}
+	return t
+}
+
+// hiddenLocked is a copy of the words hidden on the request, as they stand when the turn is encoded;
+// t.mu is held. A turn's lock is always taken before its root's.
+func (t *turn) hiddenLocked() []string {
+	r := t.request()
+	if r != t {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+	}
+	return append([]string(nil), r.hidden...)
 }
 
 // live is the turn while it can take another call: not a hijacked socket's, not full, not done.
@@ -338,6 +360,9 @@ func turnIn(ctx context.Context) *turn {
 		return t
 	}
 	next := newTurn()
+	if seen {
+		next.root = t.request()
+	}
 	byRequest[done] = next
 	byRequestMu.Unlock()
 	if seen {

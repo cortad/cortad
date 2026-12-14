@@ -7,28 +7,47 @@ import (
 	"unicode/utf8"
 )
 
-// The words an app hides on a turn (Hide): each whole phrase and each word of it, two letters or more,
-// wherever it stands as a word, in any case. They stay in the app and never leave it.
+// The words an app hides on a request (Hide): each whole phrase and each word of it, two letters or
+// more, wherever it stands as a word, in any case. They stay in the app and never leave it.
 const (
 	mostHidden    = 100
 	longestHidden = 200
 )
 
-// addHidden holds phrases on a turn's words, each trimmed to longestHidden characters, up to mostHidden.
-func addHidden(words, phrases []string) []string {
+// addHidden holds phrases on a request's words, each trimmed to longestHidden characters, up to
+// mostHidden. fit is false when one did not fit: past the 100th, or cut at 200 characters.
+func addHidden(words, phrases []string) (out []string, fit bool) {
+	fit = true
 	for _, p := range phrases {
-		if len(words) >= mostHidden {
-			break
+		p = strings.TrimSpace(utf8Text(p))
+		if p == "" {
+			continue
 		}
-		p = strings.TrimSpace(p)
-		if n := utf8.RuneCountInString(p); n > longestHidden {
-			p = string([]rune(p)[:longestHidden])
+		if utf8.RuneCountInString(p) > longestHidden {
+			p, fit = string([]rune(p)[:longestHidden]), false
 		}
-		if p != "" && !contains(words, p) {
+		switch {
+		case contains(words, p):
+		case len(words) < mostHidden:
 			words = append(words, p)
+		default:
+			fit = false
 		}
 	}
-	return words
+	return words, fit
+}
+
+// utf8Text reads a phrase that is not valid UTF-8 as Latin-1, as an older record keeps a name such as
+// "Jos\xe9", so the name it spells is still masked.
+func utf8Text(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	r := make([]rune, len(s))
+	for i := 0; i < len(s); i++ {
+		r[i] = rune(s[i])
+	}
+	return string(r)
 }
 
 func contains(list []string, s string) bool {
@@ -40,15 +59,15 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// hider masks a turn's hidden words. Go's regular expressions have no lookaround, so a match beside a
-// Latin letter or digit is checked here, and the next alternative is tried where a longer one is
+// hider masks a request's hidden words. Go's regular expressions have no lookaround, so a match beside
+// a Latin letter or digit is checked here, and the next alternative is tried where a longer one is
 // rejected: "Jane" in "Jane Doex" when "Jane Doe" is hidden.
 type hider struct {
 	any  *regexp.Regexp
 	each []*regexp.Regexp
 }
 
-func newHider(phrases []string) *hider {
+func newHider(phrases []string) (*hider, error) {
 	var all []string
 	for _, p := range phrases {
 		for _, w := range append([]string{p}, strings.Fields(p)...) {
@@ -58,16 +77,24 @@ func newHider(phrases []string) *hider {
 		}
 	}
 	if len(all) == 0 {
-		return nil
+		return nil, nil
 	}
 	sort.SliceStable(all, func(i, j int) bool { return utf8.RuneCountInString(all[i]) > utf8.RuneCountInString(all[j]) })
 	h := &hider{each: make([]*regexp.Regexp, len(all))}
 	for i, w := range all {
 		all[i] = regexp.QuoteMeta(w)
-		h.each[i] = regexp.MustCompile(`^(?i:` + all[i] + `)`)
+		re, err := regexp.Compile(`^(?i:` + all[i] + `)`)
+		if err != nil {
+			return nil, err
+		}
+		h.each[i] = re
 	}
-	h.any = regexp.MustCompile(`(?i:` + strings.Join(all, "|") + `)`)
-	return h
+	re, err := regexp.Compile(`(?i:` + strings.Join(all, "|") + `)`)
+	if err != nil {
+		return nil, err
+	}
+	h.any = re
+	return h, nil
 }
 
 func (h *hider) mask(text string) string {

@@ -66,16 +66,33 @@ func Conversation(ctx context.Context, id string) {
 	}
 }
 
-// Hide masks words the app knows, a patient's name from its records say, wherever they stand in the
-// current turn, in any case, as [redacted:hidden]: each phrase, and each of its words of two characters
-// or more. It works with or without CORTAD_MASK. The words stay in this process and are never sent.
+// Hide masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters
+// each. Outside a request it does nothing and warns once; mask the text yourself before the call.
+//
+// The request is the one ctx comes from, and every model call made with its context is covered, a call
+// from a goroutine after the handler returned too. Each phrase, and each of its words of two characters
+// or more, is masked in any case as [redacted:hidden], with or without CORTAD_MASK. A word a streamed
+// answer splits across two events is not found. The words stay in this process and are never sent.
 func Hide(ctx context.Context, phrases ...string) {
-	if t := turnIn(ctx); t != nil {
-		t.mu.Lock()
-		if !t.queued {
-			t.hidden = addHidden(t.hidden, phrases)
-		}
-		t.mu.Unlock()
+	if !on() {
+		return
+	}
+	t := turnIn(ctx)
+	if t == nil {
+		warn("hide outside", "hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.")
+		return
+	}
+	r := t.request()
+	r.mu.Lock()
+	ended := r.queued && ctx.Err() != nil
+	words, fit := addHidden(r.hidden, phrases)
+	r.hidden = words
+	r.mu.Unlock()
+	if ended {
+		warn("hide late", "hide was called after the request's turn ended, so these words are not masked. Call it before the request ends.")
+	}
+	if !fit {
+		warn("hide limits", "hide holds at most 100 phrases of 200 characters; the rest are not masked.")
 	}
 }
 

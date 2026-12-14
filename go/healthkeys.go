@@ -11,7 +11,7 @@ var healthKeys = []struct {
 	label string
 	re    *regexp.Regexp
 }{
-	{"name", regexp.MustCompile(`^(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)$`)},
+	{"name", regexp.MustCompile(`^(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)?name|patient)$`)},
 	{"date", regexp.MustCompile(`^(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)$`)},
 	{"address", regexp.MustCompile(`^(?:(?:home|mailing|street)?address(?:line\d?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)$`)},
 	{"phone", regexp.MustCompile(`^(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)$`)},
@@ -32,18 +32,55 @@ var healthKeys = []struct {
 
 var keySeparators = strings.NewReplacer(" ", "", "_", "", "-", "")
 
+func plainKey(key string) string { return strings.ToLower(keySeparators.Replace(key)) }
+
 // keyed is the label a key's value is masked whole as, or "" for a key that names no identifier.
 func keyed(key string) string {
 	if len(key) > 40 {
 		return ""
 	}
-	plain := strings.ToLower(keySeparators.Replace(key))
+	plain := plainKey(key)
 	for _, k := range healthKeys {
 		if k.re.MatchString(plain) {
 			return k.label
 		}
 	}
 	return ""
+}
+
+// A bare `name` stays where it names a tool, a function, an error or a signal: in an object that also
+// holds one of toolKeys or a type in toolTypes, or, in a body, one under a key in namingKeys. Every other
+// is a person's (js/health.mjs).
+var (
+	toolKeys   = []string{"arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response"}
+	toolTypes  = map[string]bool{"function": true, "tool": true, "tool_use": true, "function_call": true, "tool-call": true}
+	namingKeys = map[string]bool{"error": true, "function": true, "signals": true}
+)
+
+func bareName(key string) bool { return plainKey(key) == "name" }
+
+func namesATool(holder object, at string) bool {
+	if namingKeys[at] {
+		return true
+	}
+	if typ, _ := holder.get("type").(string); toolTypes[typ] {
+		return true
+	}
+	for _, k := range toolKeys {
+		if holder.has(k) {
+			return true
+		}
+	}
+	return false
+}
+
+// keyedIn is keyed for a key of holder, the object found under at.
+func keyedIn(key string, holder object, at string) string {
+	label := keyed(key)
+	if label == "name" && bareName(key) && namesATool(holder, at) {
+		return ""
+	}
+	return label
 }
 
 var jsonKey = regexp.MustCompile(`"([A-Za-z][A-Za-z0-9_ -]{0,39})"[ \t\r\n]*:[ \t\r\n]*`)
@@ -54,13 +91,23 @@ var jsonKey = regexp.MustCompile(`"([A-Za-z][A-Za-z0-9_ -]{0,39})"[ \t\r\n]*:[ \
 // stay. Every mark the scan stops at is ASCII, so it walks bytes.
 func keyedText(text string) string {
 	var out strings.Builder
+	var tools map[int]bool
 	from := 0
 	for at := 0; ; {
 		m := jsonKey.FindStringSubmatchIndex(text[at:])
 		if m == nil {
 			break
 		}
-		label := keyed(text[at+m[2] : at+m[3]])
+		key := text[at+m[2] : at+m[3]]
+		label := keyed(key)
+		if label == "name" && bareName(key) {
+			if tools == nil {
+				tools = toolNames(text)
+			}
+			if tools[at+m[0]] {
+				label = ""
+			}
+		}
 		at += m[1]
 		if label == "" {
 			continue
@@ -120,9 +167,74 @@ func valueEnd(text string, at int) int {
 	return i
 }
 
+// toolNames is where JSON text names a tool: the position of each bare "name" key whose object holds
+// one of toolKeys or a type in toolTypes. Braces are counted outside strings, and a name this reading
+// misses is a person's.
+func toolNames(text string) map[int]bool {
+	type frame struct {
+		names []int
+		tool  bool
+	}
+	found := map[int]bool{}
+	closed := func(f *frame) {
+		for _, at := range f.names {
+			found[at] = f.tool
+		}
+	}
+	open := []*frame{{}}
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '{':
+			open = append(open, &frame{})
+		case '}':
+			if len(open) > 1 {
+				closed(open[len(open)-1])
+				open = open[:len(open)-1]
+			}
+		case '"':
+			end := valueEnd(text, i)
+			if colon := afterSpace(text, end); colon < len(text) && text[colon] == ':' {
+				f, key := open[len(open)-1], text[i+1:end-1]
+				switch {
+				case bareName(key):
+					f.names = append(f.names, i)
+				case key == "type":
+					f.tool = f.tool || toolTypes[stringAt(text, afterSpace(text, colon+1))]
+				case contains(toolKeys, key):
+					f.tool = true
+				}
+			}
+			i = end - 1
+		}
+	}
+	for _, f := range open {
+		closed(f)
+	}
+	return found
+}
+
+func afterSpace(text string, i int) int {
+	for i < len(text) && strings.IndexByte(" \t\r\n", text[i]) >= 0 {
+		i++
+	}
+	return i
+}
+
+// stringAt is the JSON string at text[i], as written, or "" where none starts.
+func stringAt(text string, i int) string {
+	if i >= len(text) || text[i] != '"' {
+		return ""
+	}
+	if end := valueEnd(text, i); end-1 > i+1 {
+		return text[i+1 : end-1]
+	}
+	return ""
+}
+
 // whole is what leaves of a value under a key keyed names: every string and number as the label, kept
-// names too. A keyed key further down gives its own label.
-func whole(v any, label string) any {
+// names too. A keyed key further down gives its own label; at is the key the value sits under, and
+// keys go through the turn's mask as everywhere else.
+func whole(v any, label, at string, c cleaner) any {
 	switch x := v.(type) {
 	case nil, bool:
 		return v
@@ -131,19 +243,23 @@ func whole(v any, label string) any {
 			return x
 		}
 	case map[string]any:
-		for k, item := range x {
-			inner := keyed(k)
+		return whole(sortedObject(x), label, at, c)
+	case object:
+		out, used := make(object, len(x)), c.keysUsed()
+		for i, m := range x {
+			inner := keyedIn(m.key, x, at)
 			if inner == "" {
 				inner = label
 			}
-			x[k] = whole(item, inner)
+			out[i] = member{c.key(m.key, used), whole(m.value, inner, m.key, c)}
 		}
-		return x
+		return out
 	case []any:
+		out := make([]any, len(x))
 		for i, item := range x {
-			x[i] = whole(item, label)
+			out[i] = whole(item, label, at, c)
 		}
-		return x
+		return out
 	}
 	return "[redacted:" + label + "]"
 }

@@ -29,22 +29,28 @@ func TestHealthMaskingAndHiddenWordsGiveTheFixture(t *testing.T) {
 			Words        []string
 			Text, Masked string
 		}
+		HiddenBodies []struct {
+			Words        []string
+			Body, Masked json.RawMessage
+		}
 	}
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	on := cleaner{health: true}
+	if len(fixture.Texts) != 54 || len(fixture.Keys) != 53 || len(fixture.Bodies) != 5 || len(fixture.Hidden) != 7 || len(fixture.HiddenBodies) != 1 {
+		t.Errorf("the fixture holds %d texts, %d keys, %d bodies, %d hidden and %d hidden bodies", len(fixture.Texts), len(fixture.Keys), len(fixture.Bodies), len(fixture.Hidden), len(fixture.HiddenBodies))
+	}
+	on := newCleaner(true, nil)
 	for _, c := range fixture.Texts {
 		if got := on.words(c.Text); got != c.Masked {
 			t.Errorf("%q\n got %q\nwant %q", c.Text, got, c.Masked)
 		}
 	}
 	for _, c := range fixture.Bodies {
-		var got, want any
-		masked := maskJSON(c.Body, on)
-		if json.Unmarshal([]byte(masked), &got) != nil || json.Unmarshal(c.Masked, &want) != nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("%s\n got %s\nwant %s", c.Body, masked, c.Masked)
-		}
+		sameJSON(t, maskJSON(c.Body, newCleaner(true, nil)), c.Body, c.Masked)
+	}
+	for _, c := range fixture.HiddenBodies {
+		sameJSON(t, maskJSON(c.Body, newCleaner(false, hiderOf(t, c.Words))), c.Body, c.Masked)
 	}
 	for _, c := range fixture.Keys {
 		want := ""
@@ -56,26 +62,54 @@ func TestHealthMaskingAndHiddenWordsGiveTheFixture(t *testing.T) {
 		}
 	}
 	for _, c := range fixture.Hidden {
-		hidden := cleaner{hidden: newHider(addHidden(nil, c.Words))}
+		hidden := newCleaner(false, hiderOf(t, c.Words))
 		if got := hidden.words(c.Text); got != c.Masked {
 			t.Errorf("%v in %q\n got %q\nwant %q", c.Words, c.Text, got, c.Masked)
 		}
 	}
 }
 
-func TestWithHealthOnEverythingUnderAKeyedKeyGoesWholeAndKeptNamesElsewhereStay(t *testing.T) {
-	clean := cleaner{health: true, hidden: newHider([]string{"Jane Doe"})}
+func hiderOf(t *testing.T, phrases []string) *hider {
+	t.Helper()
+	words, _ := addHidden(nil, phrases)
+	h, err := newHider(words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// sameJSON compares parsed, as every runtime writes JSON with its own spacing.
+func sameJSON(t *testing.T, masked string, body, want json.RawMessage) {
+	t.Helper()
+	var got, wanted any
+	if json.Unmarshal([]byte(masked), &got) != nil || json.Unmarshal(want, &wanted) != nil || !reflect.DeepEqual(got, wanted) {
+		t.Errorf("%s\n got %s\nwant %s", body, masked, want)
+	}
+}
+
+func TestWithHealthOnEverythingUnderAKeyedKeyGoesWholeAndToolNamesStay(t *testing.T) {
+	clean := newCleaner(true, hiderOf(t, []string{"Jane Doe"}))
 	body := maskJSON([]byte(`{"messages":[{"role":"user","name":"Jane","content":"Hi, my name is Jane Doe."},`+
 		`{"type":"tool_use","name":"lookup_patient","input":{"patient_name":"jane doe","mrn":12345678,`+
 		`"address":{"type":"home","street":"12 Main St","lines":["Flat 2",4,true,null]},"reason":"refill for Jane"}}]}`), clean)
-	want := `{"messages":[{"content":"Hi, my name is [redacted:name].","name":"[redacted:hidden]","role":"user"},` +
-		`{"input":{"address":{"lines":["[redacted:address]","[redacted:address]",true,null],"street":"[redacted:address]","type":"[redacted:address]"},` +
-		`"mrn":"[redacted:mrn]","patient_name":"[redacted:name]","reason":"refill for [redacted:hidden]"},"name":"lookup_patient","type":"tool_use"}]}`
+	want := `{"messages":[{"role":"user","name":"[redacted:name]","content":"Hi, my name is [redacted:name]."},` +
+		`{"type":"tool_use","name":"lookup_patient","input":{"patient_name":"[redacted:name]","mrn":"[redacted:mrn]",` +
+		`"address":{"type":"[redacted:address]","street":"[redacted:address]","lines":["[redacted:address]","[redacted:address]",true,null]},"reason":"refill for [redacted:hidden]"}}]}`
 	if body != want {
 		t.Errorf("masked\n got %s\nwant %s", body, want)
 	}
-	if got := maskJSON([]byte(`{"content":"my name is Jane Doe","patient_name":"Jane"}`), cleaner{}); got != `{"content":"my name is Jane Doe","patient_name":"Jane"}` {
+	if got := maskJSON([]byte(`{"content":"my name is Jane Doe","patient_name":"Jane","name":"Jane"}`), cleaner{}); got != `{"content":"my name is Jane Doe","patient_name":"Jane","name":"Jane"}` {
 		t.Errorf("with health off %s", got)
+	}
+}
+
+func TestKeysAreMaskedOnceAndToldApartInTheirOrder(t *testing.T) {
+	clean := newCleaner(true, hiderOf(t, []string{"Ana Ruiz"}))
+	body := maskJSON([]byte(`{"2024-03-14":1,"03/14/2024":2,"Ana":{"ruiz":4,"id":"x"},"name":{"Ana Ruiz":5}}`), clean)
+	want := `{"[redacted:date]":1,"[redacted:date] 2":2,"[redacted:hidden]":{"[redacted:hidden]":4,"id":"x"},"name":{"[redacted:hidden]":"[redacted:name]"}}`
+	if body != want {
+		t.Errorf("masked\n got %s\nwant %s", body, want)
 	}
 }
 
@@ -137,7 +171,7 @@ func TestWithHealthOffHiddenWordsStillNeverLeaveAndTheTurnIsUnmarked(t *testing.
 
 func TestAMisspelledOptInTurnsHealthOnAndSaysSo(t *testing.T) {
 	turn, said := ask(t, " Helth ")
-	if turn.Mask != "health" || !strings.Contains(said, `CORTAD_MASK is not "health"; health masking is on.`) {
+	if turn.Mask != "health" || !strings.Contains(said, `cortad: CORTAD_MASK is set but is not "health", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.`) {
 		t.Errorf("mask %q, said %q", turn.Mask, said)
 	}
 }
@@ -147,7 +181,7 @@ func TestAMisspelledOptInTurnsHealthOnAndSaysSo(t *testing.T) {
 // text takes about four times as long, where a pass that went back over what it had read would take
 // sixteen. Without the race detector, 32 KiB is also held under half a second.
 func TestHealthMaskingStaysLinearOnHostileText(t *testing.T) {
-	hidden := newHider([]string{"aa", "Jane Doe"})
+	hidden := hiderOf(t, []string{"aa", "Jane Doe"})
 	mask := func(text string) { hidden.mask(health(text)) }
 	cases := map[string]func(int) string{
 		"spaces after a greeting": func(n int) string { return "Hi" + strings.Repeat(" ", n) + "1" },
@@ -160,6 +194,8 @@ func TestHealthMaskingStaysLinearOnHostileText(t *testing.T) {
 		"an image never closed":   func(n int) string { return "data:image/png;base64," + strings.Repeat("A", n) },
 		"keyed keys left empty":   func(n int) string { return strings.Repeat(`"zip":"",`, n/9) },
 		"a keyed list never shut": func(n int) string { return `{"zip": ` + strings.Repeat(`["`, n/2) },
+		"names never shut":        func(n int) string { return strings.Repeat(`{"name":"a",`, n/12) },
+		"names in strings":        func(n int) string { return `{"name":` + strings.Repeat(`"{\"",`, n/6) },
 		"dots after www.":         func(n int) string { return "www." + strings.Repeat(".", n) },
 		"a hidden word unbroken":  func(n int) string { return strings.Repeat("a", n) },
 		"a hidden name run on":    func(n int) string { return strings.Repeat("Jane Doex ", n/10) },

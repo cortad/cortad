@@ -330,7 +330,14 @@ func encodeTurn(t *turn, w *wire) rawTurn {
 		t.id = uuid()
 	}
 	t.inferred(w.userHeader)
-	clean := cleaner{health: w.health, hidden: newHider(t.hidden)}
+	hidden, err := newHider(t.hiddenLocked())
+	if err != nil {
+		t.mu.Unlock()
+		t.release()
+		warn("hide unreadable", "a word passed to hide could not be read, so a turn was not sent.")
+		return rawTurn{}
+	}
+	clean := newCleaner(w.health, hidden)
 	out := rawTurn{
 		ID: t.id, ConversationSource: t.conversationSource, UserSource: t.userSource,
 		Start: ms(t.start), End: ms(t.end), Status: t.status, Aborted: t.aborted, Error: t.failure, Visit: t.visit,
@@ -346,7 +353,7 @@ func encodeTurn(t *turn, w *wire) rawTurn {
 	if t.user != "" {
 		out.User = idDigest(w.key, "user", t.user)
 		if p := traitsFor(t.user); p != nil {
-			out.Properties = masked(copyAny(p), "", clean)
+			out.Properties = masked(p, "", "", clean)
 		}
 	} else {
 		out.UserSource = ""
@@ -411,13 +418,5 @@ func decoded(b []byte, encoding string) []byte {
 		return nil
 	}
 	out, _ := io.ReadAll(io.LimitReader(r, mostInflated))
-	return out
-}
-
-func copyAny(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
 	return out
 }
