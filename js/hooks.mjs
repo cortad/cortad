@@ -9,7 +9,7 @@ const warned = new Set();
 const AI_SETTINGS = ["maxOutputTokens", "temperature", "topP", "topK", "presencePenalty", "frequencyPenalty", "stopSequences", "seed", "toolChoice", "providerOptions"];
 let aiRegistered = false;
 
-function warnOnce(key, text) {
+export function warnOnce(key, text) {
   if (warned.has(key)) return;
   warned.add(key);
   console.warn(`cortad: ${text}`);

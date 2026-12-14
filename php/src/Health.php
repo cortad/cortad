@@ -47,7 +47,7 @@ final class Health
     private const ENDS = ",}] \t\r\n";
 
     private const KEYS = [
-        'name' => '#\A(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)\z#',
+        'name' => '#\A(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)?name|patient)\z#',
         'date' => '#\A(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)\z#',
         'address' => '#\A(?:(?:home|mailing|street)?address(?:line\d?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)\z#',
         'phone' => '#\A(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)\z#',
@@ -66,6 +66,11 @@ final class Health
         'id' => '#\A(?:username|nationalid|governmentid|taxid)\z#',
     ];
 
+    /** A bare `name` stays where it names a tool, a function, an error or a signal, as js/health.mjs says. */
+    private const TOOL_KEYS = ['arguments', 'input', 'parameters', 'args', 'description', 'input_schema', 'inputSchema', 'response'];
+    private const TOOL_TYPES = ['function', 'tool', 'tool_use', 'function_call', 'tool-call'];
+    private const NAMING = ['error', 'function', 'signals'];
+
     private const MOST_HIDDEN = 100;
     private const LONGEST = 200;
 
@@ -78,7 +83,7 @@ final class Health
         if (strlen($key) > 40) {
             return null;
         }
-        $plain = strtolower(str_replace([' ', '_', '-'], '', $key));
+        $plain = self::plain($key);
         foreach (self::KEYS as $label => $pattern) {
             if (preg_match($pattern, $plain)) {
                 return $label;
@@ -86,6 +91,35 @@ final class Health
         }
 
         return null;
+    }
+
+    /** keyed, for a key of $holder, an object found under $at: a bare name that names a tool gives none. */
+    public static function keyedIn(string $key, \stdClass|array $holder, string $at): ?string
+    {
+        $label = self::keyed($key);
+
+        return $label === 'name' && self::plain($key) === 'name' && self::names((array) $holder, $at) ? null : $label;
+    }
+
+    /** @param array<array-key, mixed> $fields */
+    private static function names(array $fields, string $at): bool
+    {
+        $type = $fields['type'] ?? null;
+        if (in_array($at, self::NAMING, true) || (is_string($type) && in_array($type, self::TOOL_TYPES, true))) {
+            return true;
+        }
+        foreach (self::TOOL_KEYS as $key) {
+            if (array_key_exists($key, $fields)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function plain(string $key): string
+    {
+        return strtolower(str_replace([' ', '_', '-'], '', $key));
     }
 
     public static function mask(string $text): string
@@ -112,9 +146,13 @@ final class Health
         }
         $out = '';
         $from = $at = 0;
+        $tools = null;
         while (($found = preg_match(self::KEY, $text, $m, PREG_OFFSET_CAPTURE, $at)) === 1) {
             $at = $m[0][1] + strlen($m[0][0]);
             $label = self::keyed($m[1][0]);
+            if ($label === 'name' && self::plain($m[1][0]) === 'name' && isset(($tools ??= self::toolNames($text))[$m[0][1]])) {
+                $label = null;
+            }
             $end = $label === null ? $at : self::valueEnd($text, $at);
             if (in_array(substr($text, $at, $end - $at), self::LEFT, true)) {
                 continue;
@@ -163,6 +201,63 @@ final class Health
         return $at + strcspn($text, self::ENDS, $at);
     }
 
+    /**
+     * Where JSON text names a tool, as js/health.mjs's toolNames: the offset of each bare "name" key whose
+     * object holds one of TOOL_KEYS or a type in TOOL_TYPES. Braces are counted outside strings.
+     *
+     * @return array<int, true>
+     */
+    private static function toolNames(string $text): array
+    {
+        $found = [];
+        $open = [[[], false]];
+        $close = static function (array $frame) use (&$found): void {
+            if ($frame[1]) {
+                $found += array_fill_keys($frame[0], true);
+            }
+        };
+        $size = strlen($text);
+        for ($i = strcspn($text, '"{}'); $i < $size; $i = $next + strcspn($text, '"{}', $next)) {
+            $next = $i + 1;
+            if ($text[$i] === '{') {
+                $open[] = [[], false];
+            } elseif ($text[$i] === '}') {
+                if (count($open) > 1) {
+                    $close(array_pop($open));
+                }
+            } else {
+                $next = self::valueEnd($text, $i);
+                $colon = self::after($text, $next);
+                if (($text[$colon] ?? '') === ':') {
+                    $key = substr($text, $i + 1, max(0, $next - $i - 2));
+                    $top = count($open) - 1;
+                    if (self::plain($key) === 'name') {
+                        $open[$top][0][] = $i;
+                    } elseif (in_array($key, self::TOOL_KEYS, true)) {
+                        $open[$top][1] = true;
+                    } elseif ($key === 'type' && !$open[$top][1]) {
+                        $open[$top][1] = in_array(self::stringAt($text, self::after($text, $colon + 1)), self::TOOL_TYPES, true);
+                    }
+                }
+            }
+        }
+        foreach ($open as $frame) {
+            $close($frame);
+        }
+
+        return $found;
+    }
+
+    private static function after(string $text, int $at): int
+    {
+        return $at + strspn($text, " \t\r\n", $at);
+    }
+
+    private static function stringAt(string $text, int $at): ?string
+    {
+        return ($text[$at] ?? '') === '"' ? substr($text, $at + 1, max(0, self::valueEnd($text, $at) - $at - 2)) : null;
+    }
+
     private static function cued(string $cues, ?string $value = null): string
     {
         $value ??= self::SCRUBBED . '|' . self::NUMBER;
@@ -171,24 +266,40 @@ final class Health
     }
 
     /**
-     * Adds what Cortad::hide was given to a turn's hidden words.
+     * Adds what Cortad::hide was given to a turn's hidden words. False when one did not fit: past the
+     * 100th, or cut at 200 characters. A phrase that is not UTF-8 is read as Latin-1, so it is still masked.
      *
      * @param array<string, true> $words
      * @param array<mixed> $phrases
-     * @return array<string, true>
      */
-    public static function hide(array $words, array $phrases): array
+    public static function hide(array &$words, array $phrases): bool
     {
-        array_walk_recursive($phrases, static function (mixed $phrase) use (&$words): void {
-            if (!is_string($phrase) || count($words) >= self::MOST_HIDDEN || !preg_match('/\A.{0,' . self::LONGEST . '}/su', self::trim($phrase), $m)) {
+        $fit = true;
+        array_walk_recursive($phrases, static function (mixed $phrase) use (&$words, &$fit): void {
+            $phrase = is_string($phrase) ? self::trim(self::utf8($phrase)) : '';
+            if ($phrase === '' || !preg_match('/\A.{0,' . self::LONGEST . '}/su', $phrase, $m)) {
                 return;
             }
-            if ($m[0] !== '') {
+            if (strlen($m[0]) < strlen($phrase)) {
+                $fit = false;
+            }
+            if (count($words) < self::MOST_HIDDEN || isset($words[$m[0]])) {
                 $words[$m[0]] = true;
+            } else {
+                $fit = false;
             }
         });
 
-        return $words;
+        return $fit;
+    }
+
+    private static function utf8(string $text): string
+    {
+        if (preg_match('//u', $text)) {
+            return $text;
+        }
+
+        return (string) preg_replace_callback('/[\x80-\xFF]/', static fn (array $b): string => chr(0xC0 | ord($b[0]) >> 6) . chr(0x80 | ord($b[0]) & 0x3F), $text);
     }
 
     /**

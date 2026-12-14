@@ -66,7 +66,7 @@ module Cortad
     COMPILED = HEALTH.map { |label, pattern| [Regexp.new("(?a)#{pattern}"), "\\1[redacted:#{label}]"] }.freeze
 
     KEYS = [
-      ["name", /(?a)\A(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)\z/],
+      ["name", /(?a)\A(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)?name|patient)\z/],
       ["date", /(?a)\A(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)\z/],
       ["address", /(?a)\A(?:(?:home|mailing|street)?address(?:line\d?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)\z/],
       ["phone", /(?a)\A(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)\z/],
@@ -93,6 +93,16 @@ module Cortad
     BACKSLASH = "\\".ord
     OPENS = "{[".bytes.freeze
     CLOSES = "}]".bytes.freeze
+    MARK = /["{}]/
+    FILLED = /[^ \t\r\n]/
+    COLON = ":".ord
+    BRACE = "{".ord
+    UNBRACE = "}".ord
+
+    # A bare `name` stays where it names a tool, a function, an error or a signal, as js/health.mjs says.
+    TOOL_KEYS = %w[arguments input parameters args description input_schema inputSchema response].freeze
+    TOOL_TYPES = %w[function tool tool_use function_call tool-call].freeze
+    NAMING = %w[error function signals].freeze
 
     MOST_HIDDEN = 100
     LONGEST = 200
@@ -116,6 +126,18 @@ module Cortad
       KEYS.find { |_, pattern| pattern.match?(plain) }&.first
     end
 
+    def bare?(key) = key.is_a?(String) && key.delete(" _-").downcase == "name"
+
+    def names?(holder, at)
+      NAMING.include?(at) || TOOL_TYPES.include?(holder["type"]) || TOOL_KEYS.any? { holder.key?(_1) }
+    end
+
+    # keyed, but a bare name in an object (holder, found under at) that names a tool stays.
+    def keyed_in(key, holder, at)
+      label = keyed(key)
+      label == "name" && holder && bare?(key) && names?(holder, at) ? nil : label
+    end
+
     def health(text)
       return text if text.length < 2
 
@@ -128,11 +150,12 @@ module Cortad
       return text unless text.include?('"')
 
       bytes = text.b
-      out = nil
+      out = tools = nil
       from = at = 0
       while (m = KEY.match(bytes, at))
         at = m.end(0)
         label = keyed(m[1])
+        label = nil if label == "name" && bare?(m[1]) && (tools ||= tool_names(bytes)).include?(m.begin(0))
         finish = label ? value_end(bytes, at) : at
         next if LEFT.include?(bytes.byteslice(at, finish - at))
 
@@ -176,15 +199,70 @@ module Cortad
       end
     end
 
-    # Adds what Cortad.hide was given to a turn's set of hidden words.
-    def hide(words, phrases)
-      phrases.flatten.each do |phrase|
-        next unless phrase.is_a?(String) && words.size < MOST_HIDDEN
+    # Where JSON text names a tool, as js/health.mjs's toolNames: the byte offset of each bare "name" key
+    # whose object holds one of TOOL_KEYS or a type in TOOL_TYPES. Braces are counted outside strings.
+    def tool_names(bytes)
+      found = Set.new
+      frames = [[[], false]]
+      at = 0
+      while (m = MARK.match(bytes, at))
+        i = m.begin(0)
+        at = i + 1
+        case bytes.getbyte(i)
+        when BRACE then frames << [[], false]
+        when UNBRACE then decide(frames.pop, found) if frames.size > 1
+        else
+          at = value_end(bytes, i)
+          colon = after(bytes, at)
+          next unless bytes.getbyte(colon) == COLON
 
-        trimmed = trim(Text.utf8(phrase))[0, LONGEST]
-        words << trimmed unless trimmed.empty?
+          key = bytes.byteslice(i + 1, at - i - 2)
+          frame = frames.last
+          if bare?(key) then frame[0] << i
+          elsif TOOL_KEYS.include?(key) then frame[1] = true
+          elsif key == "type" && !frame[1] then frame[1] = TOOL_TYPES.include?(string_at(bytes, after(bytes, colon + 1)))
+          end
+        end
       end
-      words
+      frames.each { decide(_1, found) }
+      found
+    end
+
+    def decide((names, tool), found)
+      found.merge(names) if tool
+    end
+
+    def after(bytes, i) = FILLED.match(bytes, i)&.begin(0) || bytes.bytesize
+
+    def string_at(bytes, i)
+      bytes.byteslice(i + 1, value_end(bytes, i) - i - 2) if bytes.getbyte(i) == QUOTE
+    end
+
+    # Adds what Cortad.hide was given to a turn's set of hidden words. False when one did not fit: past the
+    # 100th, or cut at 200 characters.
+    def hide(words, phrases)
+      fit = true
+      phrases.flatten.each do |phrase|
+        next unless phrase.is_a?(String)
+
+        full = trim(utf8(phrase))
+        next if full.empty?
+
+        trimmed = full[0, LONGEST]
+        fit = false if full.length > LONGEST
+        if words.size < MOST_HIDDEN || words.include?(trimmed)
+          words << trimmed
+        else
+          fit = false
+        end
+      end
+      fit
+    end
+
+    # A phrase that is not UTF-8 is read as Latin-1, so a name from a Latin-1 column is still masked.
+    def utf8(phrase)
+      text = phrase.dup.force_encoding(Encoding::UTF_8)
+      text.valid_encoding? ? text : phrase.dup.force_encoding(Encoding::ISO_8859_1).encode(Encoding::UTF_8)
     end
 
     # The mask for the words an app hid on a turn: each whole phrase and each word of it, two letters or

@@ -44,10 +44,21 @@ module Cortad
       nil
     end
 
-    # Masks these words (a patient's name, say) wherever they stand in the current turn, as
-    # [redacted:hidden]: each phrase and each word of it, in any case. They never leave the app.
+    # Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters each.
+    # Outside a request it does nothing and warns once; mask the text yourself before the call.
     def hide(*phrases)
-      guard(:server) { Store.current&.hide(phrases) }
+      guard(:server) do
+        next unless on?
+
+        fit = Store.current&.hide(phrases)
+        if fit.nil? && Store.held?
+          warn_once(:hide_late, "hide was called after the request's turn ended, so these words are not masked. Call it before the request ends.")
+        elsif fit.nil?
+          warn_once(:hide_outside, "hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.")
+        elsif !fit
+          warn_once(:hide_limits, "hide holds at most 100 phrases of 200 characters; the rest are not masked.")
+        end
+      end
       nil
     end
 

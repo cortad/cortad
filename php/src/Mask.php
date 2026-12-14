@@ -114,23 +114,23 @@ final class Mask
      */
     public static function value(mixed $value, string $key = '', ?Clean $clean = null): mixed
     {
-        $clean ??= Clean::plain();
-        if (($label = $clean->label($key)) !== null) {
-            return self::whole($value, $label);
-        }
+        return self::walk($value, $key, $clean ?? Clean::plain(), $key);
+    }
+
+    /** $under: the key the value was found under, which a list passes on to what it holds. */
+    private static function walk(mixed $value, string $key, Clean $clean, string $under): mixed
+    {
         if (is_string($value)) {
             return self::inline($value, $key) ?? (isset(self::keep()[$key]) ? $clean->kept($value) : $clean->scrub($value));
         }
-        if ($value instanceof \stdClass) {
-            foreach ($value as $name => $item) {
-                $value->{$name} = self::value($item, (string) $name, $clean);
-            }
-
-            return $value;
+        if (self::isObject($value)) {
+            return self::fields($value, $clean, static fn (mixed $item, string $name): mixed => ($label = $clean->label($name, $value, $under)) !== null
+                ? self::whole($item, $label, $clean, $name)
+                : self::walk($item, $name, $clean, $name));
         }
         if (is_array($value)) {
-            foreach ($value as $name => $item) {
-                $value[$name] = self::value($item, is_string($name) ? $name : '', $clean);
+            foreach ($value as $i => $item) {
+                $value[$i] = self::walk($item, '', $clean, $under);
             }
         }
 
@@ -138,7 +138,7 @@ final class Mask
     }
 
     /** Everything under a key Health::keyed names, kept names too. A keyed key further down gives its own label. */
-    private static function whole(mixed $value, string $label): mixed
+    private static function whole(mixed $value, string $label, Clean $clean, string $under): mixed
     {
         if ($value === '') {
             return $value;
@@ -146,20 +146,54 @@ final class Mask
         if (is_string($value) || is_int($value) || is_float($value)) {
             return "[redacted:{$label}]";
         }
-        if ($value instanceof \stdClass) {
-            foreach ($value as $name => $item) {
-                $value->{$name} = self::whole($item, Health::keyed((string) $name) ?? $label);
-            }
-
-            return $value;
+        if (self::isObject($value)) {
+            return self::fields($value, $clean, static fn (mixed $item, string $name): mixed => self::whole($item, Health::keyedIn($name, $value, $under) ?? $label, $clean, $name));
         }
         if (is_array($value)) {
-            foreach ($value as $name => $item) {
-                $value[$name] = self::whole($item, (is_string($name) ? Health::keyed($name) : null) ?? $label);
+            foreach ($value as $i => $item) {
+                $value[$i] = self::whole($item, $label, $clean, $under);
             }
         }
 
         return $value;
+    }
+
+    private static function isObject(mixed $value): bool
+    {
+        return $value instanceof \stdClass || (is_array($value) && $value !== [] && !array_is_list($value));
+    }
+
+    /**
+     * An object's fields, each value as $map gives it. Where the clean masks keys, each key but a kept
+     * name goes through it, and two masked alike are told apart by a count.
+     *
+     * @param \stdClass|array<array-key, mixed> $value
+     * @param \Closure(mixed, string): mixed $map
+     * @return \stdClass|array<array-key, mixed>
+     */
+    private static function fields(\stdClass|array $value, Clean $clean, \Closure $map): \stdClass|array
+    {
+        $out = [];
+        foreach ($value as $name => $item) {
+            $name = (string) $name;
+            $out[self::key($name, $clean, $out)] = $map($item, $name);
+        }
+
+        return $value instanceof \stdClass ? (object) $out : $out;
+    }
+
+    /** @param array<array-key, mixed> $used */
+    private static function key(string $name, Clean $clean, array $used): string
+    {
+        if (!$clean->masksKeys() || isset(self::keep()[$name])) {
+            return $name;
+        }
+        $masked = $out = $clean->key($name);
+        for ($n = 2; $masked !== $name && array_key_exists($out, $used); $n++) {
+            $out = "{$masked} {$n}";
+        }
+
+        return $out;
     }
 
     /** An image or a sound sent inline, as its size: its bytes never leave the app, as js/capture/read.mjs reads them. */

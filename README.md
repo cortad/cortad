@@ -131,6 +131,8 @@ Preview the app's past conversations locally without transmitting them.
 
 Import the conversations into Cortad. The command needs `CORTAD_API_KEY` in its environment, set to the key the deployed app runs with. Each person's and conversation's id is digested with that key, so a development or staging key sends ids that never join the app's own turns. Export instructions are available at https://cortad.com/skills/history.md.
 
+With `CORTAD_MASK=health` set, both commands mask every message for health identifiers as well, as the app's own turns are masked, and say how many they masked.
+
 ## JavaScript
 
 `npx -y cortad@latest add` is the whole integration. It adds this line first in the file the server starts from:
@@ -174,7 +176,7 @@ import { deming } from "cortad"
 | `deming.wrap(client)` | Instrument a model provider client. |
 | `deming.signal(turnId, name, { comment })` | Associate a signal with a turn. |
 | `deming.identify(user, traits)` | Name the person of the request being answered, and lay their traits (plan, role) on their turns. |
-| `deming.hide(...phrases)` | Mask these words (a patient's name, say) wherever they appear in the turn being answered, as `[redacted:hidden]`. They never leave the app. |
+| `deming.hide(...phrases)` | Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters each. Outside a request it does nothing and warns once; mask the text yourself before the call. |
 | `deming.flush()` | Flush buffered turns. |
 | `deming.otlp()` | Obtain OpenTelemetry exporter configuration. |
 | `deming.ids` | A span processor that copies `gen_ai.conversation.id`, `user.id` and `cortad.visit` onto every span started under the span that carries them. |
@@ -219,6 +221,7 @@ The Python package exposes the same methods as the Node one, using keyword argum
 | `CORTAD_API_KEY` | The API key from your Cortad account. |
 | `CORTAD_DISABLED=1` | Disables every Deming call. |
 | `CORTAD_URL` | Overrides the endpoint for a review deployment. Accepts only cortad.com or the local machine. |
+| `CORTAD_MASK=health` | Also masks the identifiers a health conversation carries, labelled by their HIPAA Safe Harbor category. See [SECURITY.md](SECURITY.md) for the list. |
 
 Without an API key, every Deming call is a no-op.
 
@@ -246,6 +249,7 @@ Measured with Node.js 26: medians from test/bench.mjs, and of three runs of test
 | Wrapped OpenAI chat call | 251 ns | 10 µs |
 | `deming.identify` with an id and one trait, inside a turn, a new person each call | 146 ns | 500 ns |
 | The longest the event loop waits while a 17 MiB turn of ten calls is masked and sent | 55 ms | 150 ms |
+| The same, with `CORTAD_MASK=health` | 136 ms | 400 ms |
 
 Python 3.14 on the same machine, from test/python/bench_capture.py (no CI budget column: its budgets are in that file):
 
