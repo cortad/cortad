@@ -119,12 +119,12 @@ scan:
 			label := labelOf(pii, m)
 			if label == "card" && !luhn(text[start:end]) {
 				if s := atStart.FindStringSubmatchIndex(text[start:]); s != nil {
-					found = masked(found, text, labelOf(afterCard, s), start, start+s[1])
+					found = addSpan(found, text, labelOf(afterCard, s), start, start+s[1])
 				}
 				from, done, batch = start+separator(text[start:end]), 0, 1
 				continue scan
 			}
-			found = masked(found, text, label, start, end)
+			found = addSpan(found, text, label, start, end)
 		}
 		if len(matches) < batch {
 			return found
@@ -133,9 +133,9 @@ scan:
 	}
 }
 
-// masked adds the span text[start:end] to found, joined to the last span if they overlap, unless it is
+// addSpan adds the span text[start:end] to found, joined to the last span if they overlap, unless it is
 // a phone match that is part of a number or a date.
-func masked(found []span, text, label string, start, end int) []span {
+func addSpan(found []span, text, label string, start, end int) []span {
 	if label == "phone" && (insideNumber(text, start) || dateAndTime(text, start, end)) {
 		return found
 	}
