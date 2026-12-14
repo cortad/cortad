@@ -18,8 +18,8 @@ final class OpenAiPhpTest extends TestCase
     #[TestDox('Whole and streamed chat calls through a Guzzle client with Cortad::guzzle(), after Cortad::start()')]
     public function testChatWholeAndStreamed(): void
     {
-        if (!class_exists(\OpenAI::class)) {
-            $this->markTestSkipped('openai-php/client is not installed: no release of it for PHP 8.1 is free of security advisories.');
+        if (PHP_VERSION_ID < 80200) {
+            $this->markTestSkipped('No release of openai-php/client for PHP 8.1 is free of security advisories.');
         }
         Fpm::require();
         $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
