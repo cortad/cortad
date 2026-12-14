@@ -119,9 +119,11 @@ final class Health {
 
     /**
      * A bare {@code name} stays where it names a tool, a function, an error or a signal: in an object that also
-     * holds one of TOOL_KEYS or a type in TOOL_TYPES, or that sits under one of NAMING. Every other is a person's.
+     * holds one of TOOL_KEYS with an object under it (or a string under {@code arguments}), or a type in TOOL_TYPES,
+     * or that sits under one of NAMING. Every other is a person's: a plain value beside a name is as likely an
+     * intake form's answer as a tool's.
      */
-    private static final Set<String> TOOL_KEYS = Set.of("arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response");
+    private static final Set<String> TOOL_KEYS = Set.of("arguments", "input", "parameters", "args", "input_schema", "inputSchema", "response");
     private static final Set<String> TOOL_TYPES = Set.of("function", "tool", "tool_use", "function_call", "tool-call");
     private static final Set<String> NAMING = Set.of("error", "function", "signals");
 
@@ -149,7 +151,18 @@ final class Health {
     /** Whether an object of plain data, found under the key {@code at}, names a tool, a function, an error or a signal. */
     static boolean namesTool(Map<?, ?> holder, String at) {
         Object type = holder.get("type");
-        return naming(at) || type instanceof String t && TOOL_TYPES.contains(t) || TOOL_KEYS.stream().anyMatch(holder::containsKey);
+        return naming(at) || type instanceof String t && TOOL_TYPES.contains(t)
+                || TOOL_KEYS.stream().anyMatch(k -> toolValue(k, holder.get(k)));
+    }
+
+    private static boolean toolValue(String key, Object value) {
+        return value instanceof Map || key.equals("arguments") && value instanceof String;
+    }
+
+    /** {@link #toolValue} for JSON text, read from the first character of the value. */
+    private static boolean toolStart(String key, String text, int at) {
+        char c = at < text.length() ? text.charAt(at) : 0;
+        return c == '{' || key.equals("arguments") && c == '"';
     }
 
     /** Whether an object under this key names what it holds: an error, a function, a signal. */
@@ -259,8 +272,9 @@ final class Health {
     }
 
     /**
-     * Where JSON text names a tool: the position of each bare "name" key whose object holds one of TOOL_KEYS or
-     * a type in TOOL_TYPES. Braces are counted outside strings; a name this reading misses is a person's.
+     * Where JSON text names a tool: the position of each bare "name" key whose object holds one of TOOL_KEYS with
+     * an object after it (or a string after {@code arguments}), or a type in TOOL_TYPES. Braces are counted
+     * outside strings; a name this reading misses is a person's.
      */
     static Set<Integer> toolNames(String text) {
         Set<Integer> found = new HashSet<>();
@@ -283,7 +297,7 @@ final class Health {
                     if (plain(key).equals("name")) {
                         o.names.add(i);
                     } else if (TOOL_KEYS.contains(key)) {
-                        o.tool = true;
+                        o.tool |= toolStart(key, text, after(text, colon + 1));
                     } else if (key.equals("type")) {
                         o.tool |= TOOL_TYPES.contains(stringAt(text, after(text, colon + 1)));
                     }

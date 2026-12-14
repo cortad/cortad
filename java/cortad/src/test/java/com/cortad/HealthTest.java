@@ -97,11 +97,13 @@ class HealthTest {
 
     @Test
     void traitKeysAreMaskedAndANameThatNamesAToolStays() {
-        Object traits = Traits.plain(Map.of("Ana", 1, "ana", 2, "tool", Map.of("name", "lookup", "args", "x"), "error", Map.of("name", "Timeout")), 0);
+        Object traits = Traits.plain(Map.of("Ana", 1, "ana", 2, "tool", Map.of("name", "lookup", "args", Map.of("q", "x")),
+                "error", Map.of("name", "Timeout"), "team", Map.of("name", "Jo Park", "args", "x", "description", "care team")), 0);
         Map<?, ?> written = (Map<?, ?>) Mask.masked(Mask.of(true, List.of("Ana")), traits);
         assertTrue(written.containsKey("[redacted:hidden]") && written.containsKey("[redacted:hidden] 2"), written.toString());
-        assertEquals(Map.of("name", "lookup", "args", "x"), written.get("tool"));
+        assertEquals(Map.of("name", "lookup", "args", Map.of("q", "x")), written.get("tool"));
         assertEquals(Map.of("name", "Timeout"), written.get("error"));
+        assertEquals(Map.of("name", "[redacted:name]", "args", "x", "description", "care team"), written.get("team"));
     }
 
     @Test
