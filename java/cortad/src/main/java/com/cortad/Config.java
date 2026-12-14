@@ -96,7 +96,7 @@ final class Config {
             return false;
         }
         if (!value.equals("health")) {
-            warn("mask", "CORTAD_MASK is not \"health\"; health masking is on.");
+            warn("mask", "CORTAD_MASK is set but is not \"health\", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.");
         }
         return true;
     }

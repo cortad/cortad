@@ -72,9 +72,14 @@ public final class Cortad {
     }
 
     /**
-     * Masks words the app knows, a patient's name say, wherever they stand in the current turn, in any
-     * case, as {@code [redacted:hidden]}: each phrase and each word of it. They stay in this process and
-     * never leave it. It works with or without CORTAD_MASK.
+     * Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters each.
+     * Outside a request it does nothing and warns once; mask the text yourself before the call. Each phrase
+     * and each word of it goes as {@code [redacted:hidden]}, in any case, with or without CORTAD_MASK, and
+     * the words stay in this process.
+     *
+     * <p>It reaches the model calls that join the request. A call that cannot join it, such as one made by
+     * openai-java's asynchronous client or a Spring AI 2 stream, is a turn of its own without these words.
+     * A word a streamed answer splits across two events is not found.
      */
     public static void hide(String... phrases) {
         hide(Turn.current(), phrases);
@@ -82,9 +87,14 @@ public final class Cortad {
 
     /** As {@link #hide(String...)} for a turn held by hand, where no thread carries it (reactive code). */
     public static void hide(Turn turn, String... phrases) {
-        if (turn != null && phrases != null) {
-            turn.hide(phrases);
+        if (phrases == null || !Config.on()) {
+            return;
         }
+        if (turn == null) {
+            Config.warn("hide outside", "hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.");
+            return;
+        }
+        turn.hide(phrases);
     }
 
     /**

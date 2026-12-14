@@ -31,18 +31,27 @@ final class Hidden {
         this.words = words;
     }
 
-    /** Adds what hide was given to a turn's phrases: at most {@link #MOST}, each cut to {@link #LONGEST} characters. */
-    static void add(Set<String> held, String... phrases) {
+    /**
+     * Adds what hide was given to a turn's phrases: at most {@link #MOST}, each cut to {@link #LONGEST}
+     * characters. False when one did not fit: past the hundredth, or cut.
+     */
+    static boolean add(Set<String> held, String... phrases) {
+        boolean fit = true;
         for (String p : phrases) {
-            if (p == null || held.size() >= MOST) {
+            String trimmed = p == null ? "" : trim(p);
+            if (trimmed.isEmpty()) {
                 continue;
             }
-            String trimmed = trim(p);
-            int cut = trimmed.codePointCount(0, trimmed.length()) > LONGEST ? trimmed.offsetByCodePoints(0, LONGEST) : trimmed.length();
-            if (cut > 0) {
-                held.add(trimmed.substring(0, cut));
+            boolean cut = trimmed.codePointCount(0, trimmed.length()) > LONGEST;
+            String phrase = cut ? trimmed.substring(0, trimmed.offsetByCodePoints(0, LONGEST)) : trimmed;
+            if (held.size() < MOST || held.contains(phrase)) {
+                held.add(phrase);
+                fit &= !cut;
+            } else {
+                fit = false;
             }
         }
+        return fit;
     }
 
     /** The mask for a turn's phrases, or null when none is long enough to hide. */

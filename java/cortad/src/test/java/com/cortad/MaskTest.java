@@ -126,7 +126,7 @@ class MaskTest {
     void aValueThatIsNotAStringIsMaskedThroughWhateverHoldsIt() {
         Object plain = Traits.plain(Map.of("emails", new String[] {"ana@example.com"}, "set", java.util.Set.of("ana@example.com"),
                 "opt", java.util.Optional.of("ana@example.com"), "nested", Map.of("k", java.util.List.of("ana@example.com"))), 0);
-        String written = Json.write(Mask.masked(Mask.PLAIN, plain, ""));
+        String written = Json.write(Mask.masked(Mask.PLAIN, plain));
         assertTrue(!written.contains("ana@example.com") && written.split("redacted:email", -1).length == 5, written);
     }
 

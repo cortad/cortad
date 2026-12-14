@@ -200,12 +200,21 @@ public final class Turn {
         }
     }
 
-    /** Words to mask wherever they stand in the turn; nothing added once it has been queued counts. */
+    /**
+     * Words to mask wherever they stand in the turn. Nothing added once it has been queued counts, as the
+     * queued turn holds a copy of its words; that, and a phrase past the limits, warns once.
+     */
     void hide(String... phrases) {
+        boolean late;
+        boolean fit;
         synchronized (lock) {
-            if (!queued) {
-                Hidden.add(hidden, phrases);
-            }
+            late = queued;
+            fit = late || Hidden.add(hidden, phrases);
+        }
+        if (late) {
+            Config.warn("hide late", "hide was called after the request's turn ended, so these words are not masked. Call it before the request ends.");
+        } else if (!fit) {
+            Config.warn("hide limits", "hide holds at most 100 phrases of 200 characters; the rest are not masked.");
         }
     }
 

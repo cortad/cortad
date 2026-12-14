@@ -55,7 +55,7 @@ final class Encoder {
         text(out, "visit", t.visit());
         text(out, "release", release);
         if (traits != null) {
-            out.append(",\"properties\":").append(Json.write(Mask.masked(mask, traits, "")));
+            out.append(",\"properties\":").append(Json.write(Mask.masked(mask, traits)));
         }
         if (health) {
             out.append(",\"mask\":\"health\"");

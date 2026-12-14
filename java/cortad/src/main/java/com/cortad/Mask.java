@@ -2,18 +2,22 @@ package com.cortad;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Everything a turn carries leaves the app masked: every string of words with the patterns of
  * {@link Pii}, then with CORTAD_MASK=health those of {@link Health}, then the words the app hid on the
- * turn, each as {@code [redacted:<label>]}. JSON is masked value by value, an event stream or NDJSON line
- * by line, anything else as text.
+ * turn, each as {@code [redacted:<label>]}. JSON is masked value by value, and with health on or words
+ * hidden key by key too; an event stream or NDJSON line by line, anything else as text.
  */
 final class Mask implements JsonMask.Values {
     /**
@@ -24,21 +28,27 @@ final class Mask implements JsonMask.Values {
             "id", "conversation", "model", "provider", "host", "role", "type", "finish", "method", "kind",
             "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId", "object", "finish_reason", "stop_reason",
             "finishReason", "event", "index", "item_id", "response_id", "previous_response_id", "responseId",
-            "modelVersion", "status", "system_fingerprint", "mask");
+            "modelVersion", "status", "system_fingerprint");
 
     static final String UNREADABLE = "[redacted:text]";
     /** Each private key header makes the key pattern read up to 8 KiB ahead; a text with this many is not one. */
     private static final int MOST_KEY_MARKS = 128;
+    /** Keys masked once each per turn: most bodies repeat a few keys many times. */
+    private static final int MOST_KEYS = 10_000;
 
     /** The mask without CORTAD_MASK and with no words hidden. */
     static final Mask PLAIN = new Mask(false, null);
 
     private final boolean health;
     private final Hidden hidden;
+    /** With health on or words hidden, every key but those in {@link #KEEP} is masked as values are. */
+    private final UnaryOperator<String> keys;
+    private final Map<String, String> maskedKeys = new HashMap<>();
 
     private Mask(boolean health, Hidden hidden) {
         this.health = health;
         this.hidden = hidden;
+        this.keys = health || hidden != null ? this::key : null;
     }
 
     /** The mask for one turn: health's list too when CORTAD_MASK asks for it, and the phrases the app hid on it. */
@@ -53,6 +63,20 @@ final class Mask implements JsonMask.Values {
             out = Health.mask(out);
         }
         return hidden == null ? out : hidden.mask(out);
+    }
+
+    private String key(String key) {
+        if (KEEP.contains(key)) {
+            return key;
+        }
+        String masked = maskedKeys.get(key);
+        if (masked == null) {
+            masked = text(key);
+            if (maskedKeys.size() < MOST_KEYS) {
+                maskedKeys.put(key, masked);
+            }
+        }
+        return masked;
     }
 
     /** A value under one of {@link #KEEP} is masked for email addresses and hidden words alone. */
@@ -174,22 +198,27 @@ final class Mask implements JsonMask.Values {
 
     /** With health on, everything under a key that names an identifier goes whole, numbers and kept names too. */
     @Override
-    public JsonMask.Values under(String key) {
-        String label = health ? Health.keyed(key) : null;
-        return label == null ? this : new Whole(label);
+    public JsonMask.Values under(String key, BooleanSupplier namesTool) {
+        String label = health ? Health.keyed(key, namesTool) : null;
+        return label == null ? this : new Whole(label, keys);
+    }
+
+    @Override
+    public UnaryOperator<String> keys() {
+        return keys;
     }
 
     /** Everything under a key that names an identifier, as js/health.mjs's whole: kept names too, and a keyed key further down gives its own label. */
-    private record Whole(String label) implements JsonMask.Values {
+    private record Whole(String label, UnaryOperator<String> keys) implements JsonMask.Values {
         @Override
         public String string(String key, String text) {
             return text.isEmpty() ? text : "[redacted:" + label + "]";
         }
 
         @Override
-        public JsonMask.Values under(String key) {
-            String inner = Health.keyed(key);
-            return inner == null ? this : new Whole(inner);
+        public JsonMask.Values under(String key, BooleanSupplier namesTool) {
+            String inner = Health.keyed(key, namesTool);
+            return inner == null ? this : new Whole(inner, keys);
         }
 
         @Override
@@ -217,8 +246,13 @@ final class Mask implements JsonMask.Values {
         return text.length() < 7 ? text : EMAIL.matcher(text).replaceAll("[redacted:email]");
     }
 
-    /** A value of plain data (see {@link Traits}) masked as {@link #string} masks a string. */
-    static Object masked(JsonMask.Values values, Object value, String key) {
+    /** A value of plain data (see {@link Traits}) masked as {@link JsonMask} masks JSON. */
+    static Object masked(JsonMask.Values values, Object value) {
+        return masked(values, value, "", "");
+    }
+
+    /** key: the name a string here is under. at: the name a map here is under, which a list's items share. */
+    private static Object masked(JsonMask.Values values, Object value, String key, String at) {
         if (value instanceof String s) {
             return values.string(key, s);
         }
@@ -226,12 +260,18 @@ final class Mask implements JsonMask.Values {
             return values.numbers();
         }
         if (value instanceof Map<?, ?> map) {
+            UnaryOperator<String> keys = values.keys();
+            Set<String> used = new HashSet<>();
             Map<String, Object> out = new LinkedHashMap<>();
-            map.forEach((name, item) -> out.put((String) name, masked(values.under((String) name), item, (String) name)));
+            map.forEach((k, item) -> {
+                String name = (String) k;
+                JsonMask.Values inner = values.under(name, () -> Health.namesTool(map, at));
+                out.put(keys == null ? name : JsonMask.keyOf(keys, name, used), masked(inner, item, name, name));
+            });
             return out;
         }
         if (value instanceof List<?> list) {
-            return list.stream().map(item -> masked(values, item, "")).toList();
+            return list.stream().map(item -> masked(values, item, "", at)).toList();
         }
         return value;
     }

@@ -1,8 +1,14 @@
 package com.cortad;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -90,7 +96,7 @@ final class Health {
     private record Key(String label, Pattern pattern) {}
 
     private static final List<Key> KEYS = List.of(
-            new Key("name", Pattern.compile("(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)")),
+            new Key("name", Pattern.compile("(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)?name|patient)")),
             new Key("date", Pattern.compile("(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)")),
             new Key("address", Pattern.compile("(?:(?:home|mailing|street)?address(?:line\\d?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)")),
             new Key("phone", Pattern.compile("(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)")),
@@ -111,6 +117,14 @@ final class Health {
     private static final Pattern JSON_KEY = Pattern.compile("\"([A-Za-z][A-Za-z0-9_ -]{0,39})\"[ \\t\\r\\n]*:[ \\t\\r\\n]*");
     private static final Set<String> LEFT = Set.of("", "\"\"", "null", "true", "false");
 
+    /**
+     * A bare {@code name} stays where it names a tool, a function, an error or a signal: in an object that also
+     * holds one of TOOL_KEYS or a type in TOOL_TYPES, or that sits under one of NAMING. Every other is a person's.
+     */
+    private static final Set<String> TOOL_KEYS = Set.of("arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response");
+    private static final Set<String> TOOL_TYPES = Set.of("function", "tool", "tool_use", "function_call", "tool-call");
+    private static final Set<String> NAMING = Set.of("error", "function", "signals");
+
     private Health() {}
 
     /** The label a value under this key is masked whole as, or null. Keys compare without case, "_", "-" or spaces. */
@@ -118,8 +132,33 @@ final class Health {
         if (key == null || key.length() > 40) {
             return null;
         }
-        String plain = KEY_SEPARATORS.matcher(key).replaceAll("").toLowerCase(Locale.ROOT);
+        String plain = plain(key);
         return KEYS.stream().filter(k -> k.pattern().matcher(plain).matches()).map(Key::label).findFirst().orElse(null);
+    }
+
+    /** As {@link #keyed(String)}, but a bare name in an object that names a tool is no person's; namesTool is asked only then. */
+    static String keyed(String key, BooleanSupplier namesTool) {
+        String label = keyed(key);
+        return bareName(label, key) && namesTool.getAsBoolean() ? null : label;
+    }
+
+    private static boolean bareName(String label, String key) {
+        return "name".equals(label) && plain(key).equals("name");
+    }
+
+    /** Whether an object of plain data, found under the key {@code at}, names a tool, a function, an error or a signal. */
+    static boolean namesTool(Map<?, ?> holder, String at) {
+        Object type = holder.get("type");
+        return naming(at) || type instanceof String t && TOOL_TYPES.contains(t) || TOOL_KEYS.stream().anyMatch(holder::containsKey);
+    }
+
+    /** Whether an object under this key names what it holds: an error, a function, a signal. */
+    static boolean naming(String at) {
+        return at != null && NAMING.contains(at);
+    }
+
+    private static String plain(String key) {
+        return KEY_SEPARATORS.matcher(key).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
     /** Masks one string of words already scrubbed. A text too deep for the regex engine goes whole. */
@@ -141,14 +180,20 @@ final class Health {
     /**
      * JSON written out as text (a tool's arguments, say): the value under a key {@link #keyed} names goes whole
      * as {@code "[redacted:<label>]"}, a string, a number, or an object or a list with all it holds. A value
-     * cut short runs to the end of the text, and that goes too. Empty strings, null, true and false stay.
+     * cut short runs to the end of the text, and that goes too. Empty strings, null, true and false stay. A bare
+     * name stays where {@link #toolNames} finds it names a tool.
      */
     private static String keyedText(String text) {
         Matcher m = JSON_KEY.matcher(text);
         StringBuilder out = null;
+        Set<Integer> tools = null;
         int from = 0;
         for (int at = 0; m.find(at); ) {
             String label = keyed(m.group(1));
+            if (bareName(label, m.group(1))) {
+                tools = tools == null ? toolNames(text) : tools;
+                label = tools.contains(m.start()) ? null : label;
+            }
             at = m.end();
             if (label == null) {
                 continue;
@@ -199,5 +244,68 @@ final class Health {
             i++;
         }
         return i;
+    }
+
+    /** One object JSON text opens: where its bare names stand, and whether it names a tool. */
+    private static final class Opened {
+        final List<Integer> names = new ArrayList<>();
+        boolean tool;
+
+        void close(Set<Integer> found) {
+            if (tool) {
+                found.addAll(names);
+            }
+        }
+    }
+
+    /**
+     * Where JSON text names a tool: the position of each bare "name" key whose object holds one of TOOL_KEYS or
+     * a type in TOOL_TYPES. Braces are counted outside strings; a name this reading misses is a person's.
+     */
+    static Set<Integer> toolNames(String text) {
+        Set<Integer> found = new HashSet<>();
+        Deque<Opened> open = new ArrayDeque<>();
+        open.push(new Opened());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '{') {
+                open.push(new Opened());
+            } else if (c == '}') {
+                if (open.size() > 1) {
+                    open.pop().close(found);
+                }
+            } else if (c == '"') {
+                int end = valueEnd(text, i);
+                int colon = after(text, end);
+                if (colon < text.length() && text.charAt(colon) == ':') {
+                    String key = text.substring(i + 1, end - 1);
+                    Opened o = open.peek();
+                    if (plain(key).equals("name")) {
+                        o.names.add(i);
+                    } else if (TOOL_KEYS.contains(key)) {
+                        o.tool = true;
+                    } else if (key.equals("type")) {
+                        o.tool |= TOOL_TYPES.contains(stringAt(text, after(text, colon + 1)));
+                    }
+                }
+                i = end - 1;
+            }
+        }
+        open.forEach(o -> o.close(found));
+        return found;
+    }
+
+    private static int after(String text, int i) {
+        while (i < text.length() && " \t\r\n".indexOf(text.charAt(i)) >= 0) {
+            i++;
+        }
+        return i;
+    }
+
+    private static String stringAt(String text, int i) {
+        if (i >= text.length() || text.charAt(i) != '"') {
+            return "";
+        }
+        return text.substring(i + 1, Math.max(i + 1, valueEnd(text, i) - 1));
     }
 }

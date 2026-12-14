@@ -20,6 +20,11 @@ final class JsonReader {
         this.s = s;
     }
 
+    /** Where the cursor stands in the text. */
+    int position() {
+        return at;
+    }
+
     IllegalArgumentException fail() {
         return new IllegalArgumentException("not JSON at " + at);
     }
