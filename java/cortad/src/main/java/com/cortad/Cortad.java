@@ -38,7 +38,8 @@ public final class Cortad {
 
     /**
      * Names the person the current turn answers, where the request does not carry them as Cortad reads
-     * it, and lays traits (plain values such as plan, role or country) on that person's turns from here on.
+     * it, and lays traits (plain values such as plan, role, name or email) on that person's turns from here
+     * on, unmasked: the app chose them to say who the person is.
      */
     public static void identify(String userId, Map<String, ?> traits) {
         identify(Turn.current(), userId, traits);

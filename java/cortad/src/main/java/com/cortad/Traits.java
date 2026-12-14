@@ -9,9 +9,10 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * What identify said of each person, laid on their later turns, kept as plain data: maps, lists,
- * strings, numbers and booleans, so whatever the app handed over (a set, an array, an enum, an
- * {@code Optional}) is masked like the rest and a later change to it by the app changes nothing here.
+ * What identify said of each person, laid on their later turns unmasked, since the app chose them to say
+ * who the person is. Kept as plain data: maps, lists, strings, numbers and booleans, so whatever the app
+ * handed over (a set, an array, an enum, an {@code Optional}) can be written as JSON and a later change
+ * to it by the app changes nothing here.
  * Each call's traits are laid over the ones before. ponytail: at least the MOST_PEOPLE people identified
  * last, in two generations, as the npm package keeps them: a person identified joins the young one, and
  * when it fills the old one is dropped whole.
