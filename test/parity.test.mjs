@@ -291,6 +291,7 @@ sys.stdout.write(json.dumps({
     "keys": [keyed(k) for k in f["keys"]],
     "bodies": [json.loads(encode(b, health)) for b in f["bodies"]],
     "hidden": [cleaner(False, words(h["words"]))(h["text"]) for h in f["hidden"]],
+    "hiddenBodies": [json.loads(encode(h["body"], cleaner(False, words(h["words"])))) for h in f["hiddenBodies"]],
 }))`;
 
 test("health masking and hidden words give test/fixtures/health.json in Node and in Python", () => {
@@ -300,12 +301,14 @@ test("health masking and hidden words give test/fixtures/health.json in Node and
     keys: HEALTH_CASES.keys.map((c) => keyed(c.key) ?? null),
     bodies: HEALTH_CASES.bodies.map((c) => JSON.parse(encode(c.body, health))),
     hidden: HEALTH_CASES.hidden.map((c) => cleaner(false, wordsOf(c.words))(c.text)),
+    hiddenBodies: HEALTH_CASES.hiddenBodies.map((c) => JSON.parse(encode(c.body, cleaner(false, wordsOf(c.words))))),
   };
-  assert.deepEqual(node, { texts: HEALTH_CASES.texts.map((c) => c.masked), keys: HEALTH_CASES.keys.map((c) => c.label), bodies: HEALTH_CASES.bodies.map((c) => c.masked), hidden: HEALTH_CASES.hidden.map((c) => c.masked) });
-  const input = { texts: HEALTH_CASES.texts.map((c) => c.text), keys: HEALTH_CASES.keys.map((c) => c.key), bodies: HEALTH_CASES.bodies.map((c) => c.body), hidden: HEALTH_CASES.hidden };
-  const python = JSON.parse(execFileSync("python3", ["-I", "-c", IN_PYTHON_HEALTH, PYTHON], { input: JSON.stringify(input), encoding: "utf8" }));
-  assert.deepEqual(python.list, HEALTH);
-  assert.deepEqual({ texts: python.texts, keys: python.keys, bodies: python.bodies, hidden: python.hidden }, node);
+  const masked = (section) => HEALTH_CASES[section].map((c) => c.masked);
+  assert.deepEqual(node, { texts: masked("texts"), keys: HEALTH_CASES.keys.map((c) => c.label), bodies: masked("bodies"), hidden: masked("hidden"), hiddenBodies: masked("hiddenBodies") });
+  const input = { texts: HEALTH_CASES.texts.map((c) => c.text), keys: HEALTH_CASES.keys.map((c) => c.key), bodies: HEALTH_CASES.bodies.map((c) => c.body), hidden: HEALTH_CASES.hidden, hiddenBodies: HEALTH_CASES.hiddenBodies };
+  const { list, ...python } = JSON.parse(execFileSync("python3", ["-I", "-c", IN_PYTHON_HEALTH, PYTHON], { input: JSON.stringify(input), encoding: "utf8" }));
+  assert.deepEqual(list, HEALTH);
+  assert.deepEqual(python, node);
 });
 
 const HEALTH_PIECES = [...PIECES, "Dr. ", "my name is ", "Name: ", "Hi ", "Jane", "jane doe", "O'Neil", "Émile", "MRN ", "12345678", "03/14/1950", "2024-03-14", "March 3, 2024", "5 Jan", "93 years old", "aged 91", "12 Main St", "IL 62704", "SW1A 1AA", "zip: ", "https://x.example/a", "www.example.org", '"first_name": "', '"', "\t", ",", "I'm ", "son ", "Fax: ", "(415) 555-0101", "SSN ", "VIN ", "1HGCM82633A004352", "1EG4-TE5-MK73", "2001:db8::1", "00:1A:2B:3C:4D:5E", "data:image/png;base64,", "iVBORw0KGgo+/", "lives in ", " County", '{"patient": {', '"zip": ', "62704", "}", "]", "[", "\\", ":"];
@@ -321,7 +324,7 @@ sys.stdout.write(json.dumps([health(t) for t in json.load(sys.stdin)]))`, PYTHON
   assert.deepEqual(python, texts.map(cleaner(true)));
 });
 
-test("with health on, everything under a key that names a person is masked whole, kept names under it too, other kept names stay, and hidden words go everywhere, in Node and in Python", () => {
+test("with health on, everything under a key that names a person is masked whole, kept names under it too, a person's name goes, a tool's name stays, and hidden words go everywhere, in Node and in Python", () => {
   const value = {
     mask: "health",
     messages: [
@@ -339,7 +342,7 @@ sys.stdout.write(encode(json.loads(sys.argv[2]), cleaner(True, set(json.loads(sy
   assert.equal(python, node);
   const out = JSON.parse(node);
   assert.equal(out.mask, "health");
-  assert.equal(out.messages[0].name, "[redacted:hidden]", "a kept name's value loses hidden words too");
+  assert.equal(out.messages[0].name, "[redacted:name]", "a name that names no tool is a person's");
   assert.equal(out.messages[0].content, "Hi, my name is [redacted:name]. Is my refill ready?");
   assert.deepEqual(out.messages[1].content[0], { type: "tool_use", id: "toolu_1", name: "lookup_patient", input: { patient: { name: "[redacted:name]", id: "[redacted:name]" }, dob: "[redacted:date]", mrn: "[redacted:mrn]", address: { type: "[redacted:address]", street: "[redacted:address]", city: "[redacted:address]", lines: ["[redacted:address]", "[redacted:address]"] }, reason: "refill for [redacted:hidden]" } });
   assert.doesNotMatch(node, /jane|doe|p-7|1950|12345678|Main|Springfield|Flat/i);

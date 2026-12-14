@@ -85,6 +85,8 @@
     "full": "This account has reached its limit for past conversations. The remaining conversations were not sent.",
     "maskedOne": "{n} value resembling a key or password was masked.",
     "maskedMany": "{n} values resembling keys or passwords were masked.",
+    "healthOne": "{n} personal or health identifier was masked (CORTAD_MASK).",
+    "healthMany": "{n} personal or health identifiers were masked (CORTAD_MASK).",
     "skippedOne": "{n} line was left out because it was not a message.",
     "skippedMany": "{n} lines were left out because they were not messages."
   },

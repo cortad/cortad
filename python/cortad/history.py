@@ -1,7 +1,8 @@
 """send-history, as js/history.mjs: the app's past conversations, read as JSON lines from the agent's
 export and sent in parts as each fills. The conversation and person ids leave as the digests the app's
-own turns carry, keyed with its API key, and every text is masked as the preview is. Cortad keeps each conversation once, so running a cut-short
-send again resumes it."""
+own turns carry, keyed with its API key, and every text is masked as the preview is: for secrets, and
+with CORTAD_MASK=health as the app's own turns are. Cortad keeps each conversation once, so running a
+cut-short send again resumes it."""
 
 import json
 import math
@@ -9,6 +10,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from .api import Stop, post
+from .health import cleaner
 from .masking import mask
 from .wire import digester
 
@@ -70,7 +72,8 @@ def message_of(line):
     return {"conversation": conversation, "user": _named(m.get("user")), "role": m["role"], "text": text, "at": at}
 
 
-def _conversations(lines, tally):
+def _conversations(lines, tally, health):
+    clean = cleaner(True) if health else None
     seen = set()
     open_ = None
     for line in lines:
@@ -87,8 +90,11 @@ def _conversations(lines, tally):
                 raise Stop("historyOrder", id=m["conversation"])
             seen.add(m["conversation"])
             open_ = {"conversation": m["conversation"], "user": m["user"], "messages": []}
-        text, found = mask(m["text"])
+        kept, found = mask(m["text"])
+        text = clean(kept) if clean else kept
         tally["masked"] += len(found)
+        if clean:
+            tally["health"] += text.count("[redacted:") - kept.count("[redacted:")
         tally["messages"] += 1
         tally["from"] = min(tally.get("from") or m["at"], m["at"])
         tally["to"] = max(tally.get("to") or m["at"], m["at"])
@@ -102,19 +108,20 @@ def _wire(c, digest):
     return {"id": digest("conversation", c["conversation"]), **({"user": digest("user", c["user"])} if c["user"] else {}), "messages": c["messages"][-_MOST_MESSAGES:]}
 
 
-def preview_history(lines):
-    tally = {"messages": 0, "masked": 0, "skipped": 0}
+def preview_history(lines, health=False):
+    """health: CORTAD_MASK is set, so every text is masked for health too."""
+    tally = {"messages": 0, "masked": 0, "health": 0, "skipped": 0}
     conversations, first = 0, None
-    for c in _conversations(lines, tally):
+    for c in _conversations(lines, tally, health):
         conversations += 1
         first = first or c
     return {**tally, "conversations": conversations, "first": first}
 
 
-def send_history(lines, session, key):
+def send_history(lines, session, key, health=False):
     """key: the app's CORTAD_API_KEY, so each id is the digest the app's own turns carry."""
     digest = digester(key)
-    tally = {"messages": 0, "masked": 0, "skipped": 0}
+    tally = {"messages": 0, "masked": 0, "health": 0, "skipped": 0}
     sent = {"taken": 0, "already": 0, "over": 0, "ours": 0, "old": 0, "conversations": 0, "full": False}
     part, size = [], 0
 
@@ -128,7 +135,7 @@ def send_history(lines, session, key):
         sent["full"] = answer.get("left") == 0
         part, size = [], 0
 
-    for c in _conversations(lines, tally):
+    for c in _conversations(lines, tally, health):
         sent["conversations"] += 1
         w = _wire(c, digest)
         n = len(json.dumps(w, ensure_ascii=False))
