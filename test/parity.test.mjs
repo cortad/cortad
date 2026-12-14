@@ -280,6 +280,7 @@ const HEALTH_CASES = JSON.parse(readFileSync(new URL("fixtures/health.json", imp
 const wordsOf = (words) => new Set(words.map((w) => w.trim()).filter(Boolean));
 const IN_PYTHON_HEALTH = `import json, sys
 sys.path.insert(0, sys.argv[1])
+from cortad.encode import encode
 from cortad.health import HEALTH, cleaner, keyed
 f = json.load(sys.stdin)
 health = cleaner(True)
@@ -288,6 +289,7 @@ sys.stdout.write(json.dumps({
     "list": HEALTH,
     "texts": [health(t) for t in f["texts"]],
     "keys": [keyed(k) for k in f["keys"]],
+    "bodies": [json.loads(encode(b, health)) for b in f["bodies"]],
     "hidden": [cleaner(False, words(h["words"]))(h["text"]) for h in f["hidden"]],
 }))`;
 
@@ -296,16 +298,17 @@ test("health masking and hidden words give test/fixtures/health.json in Node and
   const node = {
     texts: HEALTH_CASES.texts.map((c) => health(c.text)),
     keys: HEALTH_CASES.keys.map((c) => keyed(c.key) ?? null),
+    bodies: HEALTH_CASES.bodies.map((c) => JSON.parse(encode(c.body, health))),
     hidden: HEALTH_CASES.hidden.map((c) => cleaner(false, wordsOf(c.words))(c.text)),
   };
-  assert.deepEqual(node, { texts: HEALTH_CASES.texts.map((c) => c.masked), keys: HEALTH_CASES.keys.map((c) => c.label), hidden: HEALTH_CASES.hidden.map((c) => c.masked) });
-  const input = { texts: HEALTH_CASES.texts.map((c) => c.text), keys: HEALTH_CASES.keys.map((c) => c.key), hidden: HEALTH_CASES.hidden };
+  assert.deepEqual(node, { texts: HEALTH_CASES.texts.map((c) => c.masked), keys: HEALTH_CASES.keys.map((c) => c.label), bodies: HEALTH_CASES.bodies.map((c) => c.masked), hidden: HEALTH_CASES.hidden.map((c) => c.masked) });
+  const input = { texts: HEALTH_CASES.texts.map((c) => c.text), keys: HEALTH_CASES.keys.map((c) => c.key), bodies: HEALTH_CASES.bodies.map((c) => c.body), hidden: HEALTH_CASES.hidden };
   const python = JSON.parse(execFileSync("python3", ["-I", "-c", IN_PYTHON_HEALTH, PYTHON], { input: JSON.stringify(input), encoding: "utf8" }));
   assert.deepEqual(python.list, HEALTH);
-  assert.deepEqual({ texts: python.texts, keys: python.keys, hidden: python.hidden }, node);
+  assert.deepEqual({ texts: python.texts, keys: python.keys, bodies: python.bodies, hidden: python.hidden }, node);
 });
 
-const HEALTH_PIECES = [...PIECES, "Dr. ", "my name is ", "Name: ", "Hi ", "Jane", "jane doe", "O'Neil", "Émile", "MRN ", "12345678", "03/14/1950", "2024-03-14", "March 3, 2024", "5 Jan", "93 years old", "aged 91", "12 Main St", "IL 62704", "SW1A 1AA", "zip: ", "https://x.example/a", "www.example.org", '"first_name": "', '"', "\t", ",", "I'm ", "son "];
+const HEALTH_PIECES = [...PIECES, "Dr. ", "my name is ", "Name: ", "Hi ", "Jane", "jane doe", "O'Neil", "Émile", "MRN ", "12345678", "03/14/1950", "2024-03-14", "March 3, 2024", "5 Jan", "93 years old", "aged 91", "12 Main St", "IL 62704", "SW1A 1AA", "zip: ", "https://x.example/a", "www.example.org", '"first_name": "', '"', "\t", ",", "I'm ", "son ", "Fax: ", "(415) 555-0101", "SSN ", "VIN ", "1HGCM82633A004352", "1EG4-TE5-MK73", "2001:db8::1", "00:1A:2B:3C:4D:5E", "data:image/png;base64,", "iVBORw0KGgo+/", "lives in ", " County", '{"patient": {', '"zip": ', "62704", "}", "]", "[", "\\", ":"];
 test("3,000 random texts mask alike with health on, in Node and in Python", () => {
   let seed = 11;
   const next = (m) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % m; };
@@ -318,12 +321,12 @@ sys.stdout.write(json.dumps([health(t) for t in json.load(sys.stdin)]))`, PYTHON
   assert.deepEqual(python, texts.map(cleaner(true)));
 });
 
-test("with health on, a value under a key that names a person is masked whole, kept names stay, and hidden words go everywhere, in Node and in Python", () => {
+test("with health on, everything under a key that names a person is masked whole, kept names under it too, other kept names stay, and hidden words go everywhere, in Node and in Python", () => {
   const value = {
     mask: "health",
     messages: [
       { role: "user", name: "Jane", content: "Hi, my name is Jane Doe. Is my refill ready?" },
-      { role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "lookup_patient", input: { patient_name: "jane doe", dob: "1950-03-14", mrn: 12345678, address: { type: "home", street: "12 Main St", city: "Springfield", lines: ["Flat 2", 4] }, reason: "refill for Jane" } }] },
+      { role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "lookup_patient", input: { patient: { name: "Jane Doe", id: "p-7" }, dob: "1950-03-14", mrn: 12345678, address: { type: "home", street: "12 Main St", city: "Springfield", lines: ["Flat 2", 4] }, reason: "refill for Jane" } }] },
     ],
   };
   const words = ["Jane Doe"];
@@ -338,8 +341,8 @@ sys.stdout.write(encode(json.loads(sys.argv[2]), cleaner(True, set(json.loads(sy
   assert.equal(out.mask, "health");
   assert.equal(out.messages[0].name, "[redacted:hidden]", "a kept name's value loses hidden words too");
   assert.equal(out.messages[0].content, "Hi, my name is [redacted:name]. Is my refill ready?");
-  assert.deepEqual(out.messages[1].content[0], { type: "tool_use", id: "toolu_1", name: "lookup_patient", input: { patient_name: "[redacted:name]", dob: "[redacted:date]", mrn: "[redacted:id]", address: { type: "home", street: "[redacted:address]", city: "[redacted:address]", lines: ["[redacted:address]", "[redacted:address]"] }, reason: "refill for [redacted:hidden]" } });
-  assert.doesNotMatch(node, /jane|doe|1950|12345678|Main|Springfield|Flat/i);
+  assert.deepEqual(out.messages[1].content[0], { type: "tool_use", id: "toolu_1", name: "lookup_patient", input: { patient: { name: "[redacted:name]", id: "[redacted:name]" }, dob: "[redacted:date]", mrn: "[redacted:mrn]", address: { type: "[redacted:address]", street: "[redacted:address]", city: "[redacted:address]", lines: ["[redacted:address]", "[redacted:address]"] }, reason: "refill for [redacted:hidden]" } });
+  assert.doesNotMatch(node, /jane|doe|p-7|1950|12345678|Main|Springfield|Flat/i);
 });
 
 test("without CORTAD_MASK or hidden words the mask is scrub, and health off leaves names", () => {
