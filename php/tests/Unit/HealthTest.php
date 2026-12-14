@@ -23,7 +23,10 @@ final class HealthTest extends TestCase
 
     public function testHealthMaskingAndHiddenWordsGiveTheFixture(): void
     {
-        $fixture = json_decode((string) file_get_contents(__DIR__ . '/../../../test/fixtures/health.json'), true);
+        $json = (string) file_get_contents(__DIR__ . '/../../../test/fixtures/health.json');
+        $fixture = json_decode($json, true);
+        // An array decode writes {} back as [], and an empty list is no tool's input.
+        $sent = json_decode($json, false);
         $health = Clean::for(true, []);
         foreach ($fixture['texts'] as $case) {
             $this->assertSame($case['masked'], $health->scrub($case['text']), $case['text']);
@@ -31,14 +34,16 @@ final class HealthTest extends TestCase
         foreach ($fixture['keys'] as $case) {
             $this->assertSame($case['label'], Health::keyed($case['key']), $case['key']);
         }
-        foreach ($fixture['bodies'] as $case) {
-            $this->assertSame($case['masked'], json_decode(Mask::body((string) json_encode($case['body']), 'application/json', $health), true));
+        foreach ($fixture['bodies'] as $i => $case) {
+            $body = (string) json_encode($sent->bodies[$i]->body);
+            $this->assertSame($case['masked'], json_decode(Mask::body($body, 'application/json', $health), true));
         }
         foreach ($fixture['hidden'] as $case) {
             $this->assertSame($case['masked'], Clean::for(false, self::hidden($case['words']))->scrub($case['text']), $case['text']);
         }
-        foreach ($fixture['hiddenBodies'] as $case) {
-            $this->assertSame($case['masked'], json_decode(Mask::body((string) json_encode($case['body']), 'application/json', Clean::for(false, self::hidden($case['words']))), true));
+        foreach ($fixture['hiddenBodies'] as $i => $case) {
+            $body = (string) json_encode($sent->hiddenBodies[$i]->body);
+            $this->assertSame($case['masked'], json_decode(Mask::body($body, 'application/json', Clean::for(false, self::hidden($case['words']))), true));
         }
     }
 
