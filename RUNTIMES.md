@@ -67,7 +67,19 @@ another.
    `user` is not one, since in a provider's body it is the app's own name for a person. A string over
    2,048 characters that is a base64 data URL, or base64 under the key `data`, is an image or a sound
    sent inline, and goes as `[inline <n> KB]`, n its decoded size in bytes divided by 1,024, rounded.
-8. **The person and the conversation** leave only as the hex HMAC-SHA256 of `cortad:user:<id>` and
+   With `CORTAD_MASK=health` (any other non-empty value turns it on too, with one warning), every
+   string is then masked with `js/health.mjs`'s `HEALTH`, in its order, one pattern at a time: each is
+   `(cue)(value)`, the cue kept and the value written `[redacted:<label>]`. Before them, a JSON
+   key and its string value written out as text (`"first_name": "Ana"`) lose the value when
+   `keyed(key)` names a label. In a JSON body, everything under a key `keyed` names goes whole,
+   numbers too, but for the keys in `keep`. The raw turn carries `"mask": "health"`, and `fromRaw`
+   masks it again with the same list. Every runtime must give `test/fixtures/health.json`.
+9. **hide.** `hide(...phrases)` holds words on the current turn, in the process only, at most 100,
+   each trimmed to 200 characters. Each phrase and each of its words of two characters or more is
+   masked as `[redacted:hidden]`, in any case, where no Latin letter or digit stands beside it, in
+   every string the turn carries (kept names' values too), after the other masks. It works with or
+   without `CORTAD_MASK`, and nothing added once the turn has been queued counts.
+10. **The person and the conversation** leave only as the hex HMAC-SHA256 of `cortad:user:<id>` and
    `cortad:conversation:<id>`, keyed with `CORTAD_API_KEY`. Cortad keeps only the key's SHA-256, so it
    cannot test a guessed id against what arrives. `test/fixtures/ids.json` holds the digests every
    runtime must make.
@@ -91,7 +103,7 @@ Body: `{"sdk": "cortad-<lang>/<version>", "release": <commit or null>, "dropped"
   "user": "64 hex", "user_source": "app|request|header",
   "conversation": "64 hex", "conversation_source": "app|request",
   "status": 200, "aborted": false, "error": {"name": "", "message": "", "status": 0},
-  "visit": "", "release": "", "properties": {"plan": "pro"},
+  "visit": "", "release": "", "properties": {"plan": "pro"}, "mask": "health",
   "delivered": {"type": "text/event-stream", "text": "..."},
   "calls": [{"host": "api.openai.com", "path": "/v1/chat/completions", "status": 200,
              "type": "text/event-stream", "sent": "...", "got": "...",
