@@ -24,8 +24,8 @@ class HealthTest < CortadTest
   def test_with_health_off_hidden_words_still_never_leave_and_the_turn_is_unmarked
     turn = ask(false)
     assert_nil turn["mask"]
-    assert_equal({ "first_name" => "Ana", "plan" => "care" }, turn["properties"])
-    refute_match(/Ruiz/, JSON.generate(turn.except("properties")))
+    assert_equal({ "first_name" => "[redacted:hidden]", "plan" => "care" }, turn["properties"])
+    refute_match(/Ruiz|Ana\b/, JSON.generate(turn))
   end
 
   def test_a_misspelled_opt_in_turns_health_on_and_says_so

@@ -37,7 +37,7 @@ class MaskTest < Minitest::Test
   def test_health_masking_and_hidden_words_give_the_fixture
     health = Cortad::Mask.cleaner(true, nil)
     HEALTH["texts"].each { assert_equal _1["masked"], health.scrub(_1["text"]), _1["text"] }
-    HEALTH["keys"].each { assert_equal _1["label"], Cortad::Health.keyed(_1["key"]), _1["key"] }
+    HEALTH["keys"].each { assert_equal _1["label"].to_s, Cortad::Health.keyed(_1["key"]).to_s, _1["key"] }
     HEALTH["hidden"].each do |c|
       words = Cortad::Health.hide(Set.new, c["words"])
       assert_equal c["masked"], Cortad::Mask.cleaner(false, words).scrub(c["text"]), c["text"]
