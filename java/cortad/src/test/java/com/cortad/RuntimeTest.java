@@ -89,7 +89,7 @@ class RuntimeTest {
     @Test
     void aServedRequestIsOneTurnWithWhoAskedAndWhatTheyReceived() throws Exception {
         HttpClient client = Requests.client();
-        Incoming incoming = new Incoming(null, "user-7", "theme=dark; cortad_visit=0f0e0d0c-aaaa", null, null, "/api/ask");
+        Incoming incoming = new Incoming(null, "user-7", "theme=dark; cortad_visit=0f0e0d0c-aaaa.w1.p1", null, null, "/api/ask");
         Requests.serving(incoming, 200, turn -> {
             byte[] asked = "{\"conversationId\":\"conv-12345\",\"message\":\"hi\"}".getBytes(StandardCharsets.UTF_8);
             turn.body(asked, 0, asked.length);

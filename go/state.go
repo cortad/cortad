@@ -52,8 +52,21 @@ func wireOn() *wire {
 		refuse("CORTAD_URL is not Cortad, so Deming is off.")
 		return nil
 	}
-	current.CompareAndSwap(nil, newWire(api+"/v1/turns", key, releaseOf(), userHeader()))
+	current.CompareAndSwap(nil, newWire(api+"/v1/turns", key, releaseOf(), userHeader(), healthOn()))
 	return current.Load()
+}
+
+// healthOn is CORTAD_MASK=health, which masks a health conversation's identifiers too (health.go). Any
+// other value turns it on as well, with a warning: a misspelled opt-in must not send what it meant to mask.
+func healthOn() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("CORTAD_MASK")))
+	if v == "" {
+		return false
+	}
+	if v != "health" {
+		warn("mask", `CORTAD_MASK is set but is not "health", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.`)
+	}
+	return true
 }
 
 var headerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
