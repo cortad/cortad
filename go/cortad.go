@@ -41,8 +41,9 @@ func Transport(base http.RoundTripper) http.RoundTripper {
 }
 
 // Identify names the person the current turn answers, where the request does not carry them as
-// Cortad reads it, and lays traits (plain values such as plan, role or country) on that person's
-// turns from here on. ctx is the request's context, or one made from it.
+// Cortad reads it, and lays traits (plain values such as plan, role, name or email) on that person's
+// turns from here on, unmasked: the app chose them to say who the person is. ctx is the request's
+// context, or one made from it.
 func Identify(ctx context.Context, user string, traits map[string]any) {
 	if user == "" {
 		return

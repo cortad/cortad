@@ -1,9 +1,6 @@
 package com.cortad;
 
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -158,21 +155,5 @@ final class Mask {
 
     private static String emails(String text) {
         return text.length() < 7 ? text : EMAIL.matcher(text).replaceAll("[redacted:email]");
-    }
-
-    /** A value of plain data (see {@link Traits}) masked as {@link #value} masks a string. */
-    static Object masked(Object value, String key) {
-        if (value instanceof String s) {
-            return value(key, s);
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<String, Object> out = new LinkedHashMap<>();
-            map.forEach((name, item) -> out.put((String) name, masked(item, (String) name)));
-            return out;
-        }
-        if (value instanceof List<?> list) {
-            return list.stream().map(item -> masked(item, "")).toList();
-        }
-        return value;
     }
 }

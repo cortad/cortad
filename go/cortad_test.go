@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -886,7 +887,7 @@ func TestIdentifyNamesThePersonAndLaysTheirTraits(t *testing.T) {
 	app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		Identify(r.Context(), "member-42", map[string]any{"plan": "pro", "email": "ana@example.com"})
 		Conversation(r.Context(), "case-7")
-		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+		chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"I am ana@example.com"}]}`)
 	})))
 	defer app.Close()
 	req, _ := http.NewRequest(http.MethodGet, app.URL, nil)
@@ -897,12 +898,59 @@ func TestIdentifyNamesThePersonAndLaysTheirTraits(t *testing.T) {
 	}
 	res.Body.Close()
 	turn := s.wait(t, 1)[0]
-	props, _ := turn.Properties.(map[string]any)
 	if turn.User != idDigest(testKey, "user", "member-42") || turn.UserSource != "app" || turn.Conversation != idDigest(testKey, "conversation", "case-7") || turn.ConversationSource != "app" {
 		t.Errorf("user %q (%s), conversation %q (%s)", turn.User, turn.UserSource, turn.Conversation, turn.ConversationSource)
 	}
-	if props["plan"] != "pro" || props["email"] != "[redacted:email]" {
-		t.Errorf("properties %v", turn.Properties)
+	if want := map[string]any{"plan": "pro", "email": "ana@example.com"}; !reflect.DeepEqual(turn.Traits, want) {
+		t.Errorf("traits %v, want %v", turn.Traits, want)
+	}
+	if sent := turn.Calls[0].Sent; strings.Contains(sent, "ana@example.com") {
+		t.Errorf("what was said went unmasked: %s", sent)
+	}
+}
+
+// The runtime has no properties of its own, so the cases that give some are Node's and Python's.
+func TestEachCaseInTestFixturesTraitsJSONLeavesAsGiven(t *testing.T) {
+	raw, err := os.ReadFile("../test/fixtures/traits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Case       string
+		Identify   []map[string]any
+		Properties map[string]any
+		Traits     map[string]any
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	s := start(t)
+	model := newModel(t)
+	sent := 0
+	for i, c := range cases {
+		if c.Properties != nil {
+			continue
+		}
+		person := "fixture-" + strconv.Itoa(i)
+		app := httptest.NewServer(Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for _, traits := range c.Identify {
+				Identify(r.Context(), person, traits)
+			}
+			chat(r.Context(), Client(), model.URL, `{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+		})))
+		res, err := http.Get(app.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		app.Close()
+		sent++
+		if got := s.wait(t, sent)[sent-1].Traits; !reflect.DeepEqual(got, c.Traits) {
+			t.Errorf("%s: traits %v, want %v", c.Case, got, c.Traits)
+		}
+	}
+	if sent < 3 {
+		t.Errorf("%d cases ran", sent)
 	}
 }
 

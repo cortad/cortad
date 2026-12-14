@@ -300,22 +300,22 @@ type delivered struct {
 }
 
 type rawTurn struct {
-	ID                 string     `json:"id"`
-	Conversation       string     `json:"conversation,omitempty"`
-	ConversationSource string     `json:"conversation_source,omitempty"`
-	User               string     `json:"user,omitempty"`
-	UserSource         string     `json:"user_source,omitempty"`
-	Start              int64      `json:"start"`
-	End                int64      `json:"end,omitempty"`
-	Status             int        `json:"status,omitempty"`
-	Aborted            bool       `json:"aborted,omitempty"`
-	Error              *problem   `json:"error,omitempty"`
-	Visit              string     `json:"visit,omitempty"`
-	Release            string     `json:"release,omitempty"`
-	Properties         any        `json:"properties,omitempty"`
-	Delivered          *delivered `json:"delivered,omitempty"`
-	Calls              []rawCall  `json:"calls"`
-	Steps              []step     `json:"steps,omitempty"`
+	ID                 string         `json:"id"`
+	Conversation       string         `json:"conversation,omitempty"`
+	ConversationSource string         `json:"conversation_source,omitempty"`
+	User               string         `json:"user,omitempty"`
+	UserSource         string         `json:"user_source,omitempty"`
+	Start              int64          `json:"start"`
+	End                int64          `json:"end,omitempty"`
+	Status             int            `json:"status,omitempty"`
+	Aborted            bool           `json:"aborted,omitempty"`
+	Error              *problem       `json:"error,omitempty"`
+	Visit              string         `json:"visit,omitempty"`
+	Release            string         `json:"release,omitempty"`
+	Traits             map[string]any `json:"traits,omitempty"`
+	Delivered          *delivered     `json:"delivered,omitempty"`
+	Calls              []rawCall      `json:"calls"`
+	Steps              []step         `json:"steps,omitempty"`
 }
 
 // encodeTurn reads a finished turn into what crosses the wire: the request's ids read, bodies decoded
@@ -338,9 +338,7 @@ func encodeTurn(t *turn, w *wire) rawTurn {
 	}
 	if t.user != "" {
 		out.User = idDigest(w.key, "user", t.user)
-		if p := traitsFor(t.user); p != nil {
-			out.Properties = masked(copyAny(p), "")
-		}
+		out.Traits = traitsFor(t.user)
 	} else {
 		out.UserSource = ""
 	}
@@ -404,13 +402,5 @@ func decoded(b []byte, encoding string) []byte {
 		return nil
 	}
 	out, _ := io.ReadAll(io.LimitReader(r, mostInflated))
-	return out
-}
-
-func copyAny(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
 	return out
 }

@@ -141,6 +141,7 @@ func ms(t time.Time) int64 {
 }
 
 // What Identify said of each person, laid on their later turns, each call's traits over the ones before.
+// A person's map is replaced whole, never changed in place, so a turn being encoded holds it unlocked.
 // ponytail: at least the mostPeople people identified last, in two generations, as the npm package
 // keeps them: a person identified joins the young one, and when it fills the old one is dropped whole.
 const mostPeople = 10_000

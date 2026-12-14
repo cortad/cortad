@@ -263,8 +263,8 @@ class RuntimeTest {
         assertEquals("app", turn.text("user_source"));
         assertEquals(Sink.digest("conversation", "case-7"), turn.text("conversation"));
         assertEquals("app", turn.text("conversation_source"));
-        assertEquals("pro", turn.at("properties").text("plan"));
-        assertEquals("[redacted:email]", turn.at("properties").text("email"));
+        assertEquals("pro", turn.at("traits").text("plan"));
+        assertEquals("ana@example.com", turn.at("traits").text("email"));
     }
 
     @Test

@@ -123,14 +123,6 @@ class MaskTest {
     }
 
     @Test
-    void aValueThatIsNotAStringIsMaskedThroughWhateverHoldsIt() {
-        Object plain = Traits.plain(Map.of("emails", new String[] {"ana@example.com"}, "set", java.util.Set.of("ana@example.com"),
-                "opt", java.util.Optional.of("ana@example.com"), "nested", Map.of("k", java.util.List.of("ana@example.com"))), 0);
-        String written = Json.write(Mask.masked(plain, ""));
-        assertTrue(!written.contains("ana@example.com") && written.split("redacted:email", -1).length == 5, written);
-    }
-
-    @Test
     void jsonThatIsNotWholeIsNotJson() {
         for (String broken : new String[] {"{\"a\":1} trailing", "{\"a\":}", "[1,]", "{\"a\":01}", "{\"a\":\"\\x\"}", "\"unclosed"}) {
             org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> Json.parse(broken), broken);

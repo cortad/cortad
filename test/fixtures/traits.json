@@ -1,0 +1,30 @@
+[
+  {
+    "case": "a name, email and phone the person agreed to go as given",
+    "identify": [{ "name": "Ana Diaz", "email": "ana@example.com", "phone": "+1 415 555 0100", "grade": "7", "plan": "pro" }],
+    "traits": { "name": "Ana Diaz", "email": "ana@example.com", "phone": "+1 415 555 0100", "grade": "7", "plan": "pro" }
+  },
+  {
+    "case": "each call's traits go over the ones before",
+    "identify": [{ "plan": "free", "seats": 3 }, { "plan": "pro" }, { "admin": true }],
+    "traits": { "plan": "pro", "seats": 3, "admin": true }
+  },
+  {
+    "case": "an account id and an address the mask would take go as given",
+    "identify": [{ "account": "acct_0123456789abcdefghijklmnopqrstuv", "last_ip": "203.0.113.7" }],
+    "traits": { "account": "acct_0123456789abcdefghijklmnopqrstuv", "last_ip": "203.0.113.7" }
+  },
+  {
+    "case": "a property of a trait's name goes masked, and the trait stays home",
+    "identify": [{ "email": "ana@example.com", "phone": "+1 415 555 0100", "plan": "pro" }],
+    "properties": { "phone": "+1 415 555 0199", "ticket": "write to bo@example.com" },
+    "traits": { "email": "ana@example.com", "plan": "pro" },
+    "sent": { "phone": "[redacted:phone]", "ticket": "write to [redacted:email]" }
+  },
+  {
+    "case": "a person with every trait taken by a property sends no traits",
+    "identify": [{ "plan": "pro" }],
+    "properties": { "plan": "team" },
+    "sent": { "plan": "team" }
+  }
+]

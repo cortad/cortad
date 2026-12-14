@@ -39,6 +39,8 @@ authentication names them, with plain traits Deming groups people by:
 Cortad.identify(user.id(), Map.of("plan", user.plan()));
 ```
 
+Traits are sent unmasked as the app gave them, so pass only what your users have agreed to.
+
 `Cortad.conversation(id)` names the conversation where the request does not. In WebFlux there is no
 thread to hold the request, so `CortadWebFilter.identify(id, traits)` and `CortadWebFilter.conversation(id)`
 return a `Mono` to put in the chain.

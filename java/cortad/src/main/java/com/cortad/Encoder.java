@@ -51,7 +51,7 @@ final class Encoder {
         text(out, "visit", t.visit());
         text(out, "release", release);
         if (traits != null) {
-            out.append(",\"properties\":").append(Json.write(Mask.masked(traits, "")));
+            out.append(",\"traits\":").append(Json.write(traits));
         }
         if (t.delivered().length > 0) {
             out.append(",\"delivered\":{\"type\":");
