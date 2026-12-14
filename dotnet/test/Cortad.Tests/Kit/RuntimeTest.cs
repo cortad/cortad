@@ -26,6 +26,7 @@ public abstract class RuntimeTest : IAsyncLifetime
         Environment.SetEnvironmentVariable("CORTAD_URL", Sink.Url);
         // The header these apps' own gateway sets to the person it signed in, named to Cortad.
         Environment.SetEnvironmentVariable("CORTAD_USER_HEADER", "X-User-Id");
+        Environment.SetEnvironmentVariable("CORTAD_MASK", null);
         Runtime.Reset();
         Deming.Start();
     }
@@ -37,6 +38,7 @@ public abstract class RuntimeTest : IAsyncLifetime
         Environment.SetEnvironmentVariable("CORTAD_API_KEY", null);
         Environment.SetEnvironmentVariable("CORTAD_URL", null);
         Environment.SetEnvironmentVariable("CORTAD_USER_HEADER", null);
+        Environment.SetEnvironmentVariable("CORTAD_MASK", null);
         Runtime.Reset();
     }
 

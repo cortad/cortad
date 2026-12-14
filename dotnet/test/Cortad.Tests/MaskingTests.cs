@@ -125,15 +125,22 @@ public class MaskingTests
         var texts = Enumerable.Range(0, 3000).Select(_ => string.Concat(Enumerable.Range(0, 2 + random.Next(8)).Select(_ => pieces[random.Next(pieces.Length)]))).ToArray();
         var pii = Path.Combine(Root(), "js", "pii.mjs");
         var script = $"import {{ scrub }} from {JsonSerializer.Serialize(new Uri(pii).AbsoluteUri)}; const all = JSON.parse(await new Response(process.stdin).text()); process.stdout.write(JSON.stringify(all.map(scrub)));";
-        using var node = Process.Start(new ProcessStartInfo("node", ["--input-type=module", "-e", script]) { RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 })!;
-        node.StandardInput.Write(JsonSerializer.Serialize(texts));
-        node.StandardInput.Close();
-        var masked = JsonSerializer.Deserialize<string[]>(node.StandardOutput.ReadToEnd())!;
-        node.WaitForExit();
+        var masked = JsonSerializer.Deserialize<string[]>(Node(script, JsonSerializer.Serialize(texts)))!;
         for (var i = 0; i < texts.Length; i++) Assert.True(masked[i] == Pii.Scrub(texts[i]), $"{JsonSerializer.Serialize(texts[i])}: Node {JsonSerializer.Serialize(masked[i])}, .NET {JsonSerializer.Serialize(Pii.Scrub(texts[i]))}");
     }
 
-    static string Root()
+    /// <summary>What a module script run by Node writes, given this on its standard input.</summary>
+    internal static string Node(string script, string input)
+    {
+        using var node = Process.Start(new ProcessStartInfo("node", ["--input-type=module", "-e", script]) { RedirectStandardInput = true, RedirectStandardOutput = true, StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8 })!;
+        node.StandardInput.Write(input);
+        node.StandardInput.Close();
+        var output = node.StandardOutput.ReadToEnd();
+        node.WaitForExit();
+        return output;
+    }
+
+    internal static string Root()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "js", "pii.mjs"))) return dir.FullName;

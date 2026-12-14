@@ -51,6 +51,17 @@ is safe only when all three of these hold; otherwise a client can name any perso
 
 Nothing else a request carries names a person, and a turn with no person is anonymous.
 
+`CORTAD_MASK=health` masks the identifiers a health conversation carries as well, each labelled by its
+HIPAA Safe Harbor category ([SECURITY.md](../SECURITY.md) lists them, and what they do not find).
+
+`Cortad.Deming.Hide(patient.FullName)` masks words your app knows, such as the patient's own name,
+as `[redacted:hidden]`. It masks these words anywhere in the current request's turn, at most 100
+phrases of 200 characters each. Outside a request it does nothing and warns once; mask the text
+yourself before the call. It applies when the turn is sent, so it can be called anywhere in the
+request, after the model call too, and it reaches the model calls made on a WebSocket the request
+became. A word a streamed answer splits across two events is not found. The words themselves are
+never sent.
+
 A program that exits straight after its last turn awaits `Cortad.Deming.FlushAsync()` first; a server
 never needs it. It sends at once, without waiting out the second of quiet, and returns when the turns
 have gone or the token is done. During an outage it goes on through the retries (1, 2, 4 and 8
@@ -141,6 +152,7 @@ library is built for `net8.0` and `net10.0`, and the tests run its `net10.0` bui
 - Hostile input: lone surrogate escapes, bytes that are not UTF-8, JSON nested to 5,000 levels,
   4 MiB of key headers, a key with a line break in it.
 - Masking, the cases of `js/pii.mjs` including the spaces JavaScript's `\s` matches, and
-  `test/fixtures/paths.json`.
+  `test/fixtures/paths.json`. Every text, key, body and hidden case in `test/fixtures/health.json`
+  gives what JS gives, and so do 3,000 random texts run through `js/health.mjs`.
 - A console program on a runtime with no ASP.NET Core: the package asks for no framework, and the
   program is watched.

@@ -11,6 +11,13 @@ internal static class Ambient
         set => Open.Value = value;
     }
 
-    /// <summary>The current turn if it can take another call; for a model call, a turn of its own when there is none.</summary>
-    public static Turn? For(bool model) => Open.Value?.Live() ?? (model ? Turn.Standalone() : null);
+    /// <summary>
+    /// The current turn if it can take another call; for a model call, a turn of its own when there is
+    /// none, which keeps the words hidden for the request it was made in.
+    /// </summary>
+    public static Turn? For(bool model)
+    {
+        var open = Open.Value;
+        return open?.Live() ?? (model ? Turn.Standalone(open) : null);
+    }
 }

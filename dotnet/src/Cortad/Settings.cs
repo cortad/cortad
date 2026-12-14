@@ -46,6 +46,18 @@ internal static class Settings
         return null;
     }
 
+    /// <summary>
+    /// CORTAD_MASK=health masks a health conversation's identifiers too (Health). Any other value turns
+    /// it on as well, with a warning: a misspelled opt-in must not send what it meant to mask.
+    /// </summary>
+    public static bool Health()
+    {
+        var value = Environment.GetEnvironmentVariable("CORTAD_MASK")?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(value)) return false;
+        if (value != "health") Warnings.Once("mask", "CORTAD_MASK is set but is not \"health\", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.");
+        return true;
+    }
+
     public static string Release()
     {
         foreach (var name in ReleaseVars)
