@@ -35,13 +35,13 @@ module Cortad
     COMPILED = HEALTH.map { |label, pattern| [Regexp.new("(?a)#{pattern}"), "\\1[redacted:#{label}]"] }.freeze
 
     KEYS = [
-      ["name", /\A(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)\z/a],
-      ["date", /\A(?:dob|dateofbirth|birthdate|birthday)\z/a],
-      ["address", /\A(?:address(?:line\d?)?|streetaddress|street|city|town|zip|zipcode|postalcode|postcode)\z/a],
-      ["id", /\A(?:mrn|medicalrecordnumber|nhsnumber|memberid|policynumber|insuranceid)\z/a]
+      ["name", /(?a)\A(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)\z/],
+      ["date", /(?a)\A(?:dob|dateofbirth|birthdate|birthday)\z/],
+      ["address", /(?a)\A(?:address(?:line\d?)?|streetaddress|street|city|town|zip|zipcode|postalcode|postcode)\z/],
+      ["id", /(?a)\A(?:mrn|medicalrecordnumber|nhsnumber|memberid|policynumber|insuranceid)\z/]
     ].freeze
 
-    KEYED_TEXT = /("([A-Za-z][A-Za-z0-9_ -]{0,39})"[ \t]*:[ \t]*")([^"\\\n]+)/a
+    KEYED_TEXT = /("([A-Za-z][A-Za-z0-9_ -]{0,39})"[ \t]*:[ \t]*")([^"\\\n]+)/
 
     MOST_HIDDEN = 100
     LONGEST = 200
@@ -50,8 +50,8 @@ module Cortad
     LATIN = 'A-Za-z0-9\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F'.freeze
 
     # JavaScript's trim and \s: Unicode's spaces, which Ruby's strip and split leave.
-    SPACE = /[[:space:]  ﻿]+/
-    EDGES = /\A[[:space:]  ﻿]+|[[:space:]  ﻿]+\z/
+    SPACE = /[[:space:]﻿]+/
+    EDGES = /\A[[:space:]﻿]+|[[:space:]﻿]+\z/
 
     module_function
 
