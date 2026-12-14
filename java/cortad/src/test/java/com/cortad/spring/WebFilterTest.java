@@ -52,6 +52,7 @@ class WebFilterTest {
                 .body("{\"conversationId\":\"conv-12345\"}"));
         WebFilterChain chain = served -> served.getRequest().getBody().then()
                 .then(CortadWebFilter.identify("member-42", Map.of("plan", "pro")))
+                .then(CortadWebFilter.hide("Claim"))
                 .then(client.post().uri("/v1/chat/completions").contentType(MediaType.APPLICATION_JSON)
                         .bodyValue(Requests.QUESTION).retrieve().bodyToMono(String.class))
                 .flatMap(body -> {
@@ -66,8 +67,8 @@ class WebFilterTest {
         assertEquals("pro", turn.at("properties").text("plan"));
         assertEquals(Sink.digest("conversation", "conv-12345"), turn.text("conversation"));
         assertEquals(1, turn.at("calls").items().size());
-        assertTrue(turn.at("calls").at(0).text("got").contains("Your claim is open."));
-        assertEquals("Your claim is open.", turn.at("delivered").text("text"));
+        assertTrue(turn.at("calls").at(0).text("got").contains("Your [redacted:hidden] is open."));
+        assertEquals("Your [redacted:hidden] is open.", turn.at("delivered").text("text"));
         assertEquals(200, turn.number("status"));
         assertTrue(Cortad.flush(java.time.Duration.ofSeconds(1)));
     }

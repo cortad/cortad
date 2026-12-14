@@ -43,6 +43,10 @@ Cortad.identify(user.id(), Map.of("plan", user.plan()));
 thread to hold the request, so `CortadWebFilter.identify(id, traits)` and `CortadWebFilter.conversation(id)`
 return a `Mono` to put in the chain.
 
+`CORTAD_MASK=health` masks the identifiers a health conversation carries as well (SECURITY.md lists them).
+`Cortad.hide(patient.fullName())` masks words your app knows, such as the patient's own name, wherever they
+appear in the current turn; they never leave the app. In WebFlux, `CortadWebFilter.hide(...)` returns a `Mono`.
+
 Behind a gateway of your own that sets the signed-in person in a header, name that header in
 `CORTAD_USER_HEADER`. That is safe only when all three of these hold; otherwise a client can name any
 person it likes:

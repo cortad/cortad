@@ -72,6 +72,22 @@ public final class Cortad {
     }
 
     /**
+     * Masks words the app knows, a patient's name say, wherever they stand in the current turn, in any
+     * case, as {@code [redacted:hidden]}: each phrase and each word of it. They stay in this process and
+     * never leave it. It works with or without CORTAD_MASK.
+     */
+    public static void hide(String... phrases) {
+        hide(Turn.current(), phrases);
+    }
+
+    /** As {@link #hide(String...)} for a turn held by hand, where no thread carries it (reactive code). */
+    public static void hide(Turn turn, String... phrases) {
+        if (turn != null && phrases != null) {
+            turn.hide(phrases);
+        }
+    }
+
+    /**
      * A client whose requests are watched: it delegates every call to {@code client} exactly once, as it
      * was given, and the response the app reads is the provider's, byte for byte.
      */

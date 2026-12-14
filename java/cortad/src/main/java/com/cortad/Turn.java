@@ -1,7 +1,9 @@
 package com.cortad;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -45,6 +47,8 @@ public final class Turn {
     private final Buffer delivered = new Buffer();
     private String deliveredType = "";
     private final Buffer body = new Buffer();
+    /** What the app hid on the turn ({@link Cortad#hide}), held in this process alone. */
+    private final Set<String> hidden = new LinkedHashSet<>();
 
     private Turn() {}
 
@@ -193,6 +197,15 @@ public final class Turn {
         synchronized (lock) {
             conversation = id;
             conversationSource = "app";
+        }
+    }
+
+    /** Words to mask wherever they stand in the turn; nothing added once it has been queued counts. */
+    void hide(String... phrases) {
+        synchronized (lock) {
+            if (!queued) {
+                Hidden.add(hidden, phrases);
+            }
         }
     }
 
@@ -345,11 +358,11 @@ public final class Turn {
             body.take();
             List<Call> held = new ArrayList<>(calls);
             return new Sealed(id, conversation, conversationSource, user, userSource, start, end, status, aborted, failure,
-                    visit, List.copyOf(steps), deliveredType, text, held);
+                    visit, List.copyOf(steps), deliveredType, text, held, List.copyOf(hidden));
         }
     }
 
     record Sealed(String id, String conversation, String conversationSource, String user, String userSource,
                   long start, long end, int status, boolean aborted, Problem failure, String visit,
-                  List<Step> steps, String deliveredType, byte[] delivered, List<Call> calls) {}
+                  List<Step> steps, String deliveredType, byte[] delivered, List<Call> calls, List<String> hidden) {}
 }

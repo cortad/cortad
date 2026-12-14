@@ -50,6 +50,14 @@ public final class CortadWebFilter implements WebFilter, Ordered {
         });
     }
 
+    /** Masks words the app knows wherever they stand in the turn this chain belongs to, as {@code Cortad.hide} does on a thread. */
+    public static Mono<Void> hide(String... phrases) {
+        return Mono.deferContextual(ctx -> {
+            Cortad.hide(ctx.getOrDefault(Turn.class, null), phrases);
+            return Mono.empty();
+        });
+    }
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         Turn turn = Turn.open();

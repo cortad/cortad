@@ -1,6 +1,7 @@
 package com.cortad;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,10 +11,11 @@ import java.util.regex.Pattern;
 
 /**
  * Everything a turn carries leaves the app masked: every string of words with the patterns of
- * {@link Pii}, as {@code [redacted:<label>]}. JSON is masked value by value, an event stream or
- * NDJSON line by line, anything else as text.
+ * {@link Pii}, then with CORTAD_MASK=health those of {@link Health}, then the words the app hid on the
+ * turn, each as {@code [redacted:<label>]}. JSON is masked value by value, an event stream or NDJSON line
+ * by line, anything else as text.
  */
-final class Mask {
+final class Mask implements JsonMask.Values {
     /**
      * Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs). {@code user} is
      * not one: in a provider's body it is the app's own name for a person, often an email.
@@ -22,15 +24,43 @@ final class Mask {
             "id", "conversation", "model", "provider", "host", "role", "type", "finish", "method", "kind",
             "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId", "object", "finish_reason", "stop_reason",
             "finishReason", "event", "index", "item_id", "response_id", "previous_response_id", "responseId",
-            "modelVersion", "status", "system_fingerprint");
+            "modelVersion", "status", "system_fingerprint", "mask");
 
     static final String UNREADABLE = "[redacted:text]";
     /** Each private key header makes the key pattern read up to 8 KiB ahead; a text with this many is not one. */
     private static final int MOST_KEY_MARKS = 128;
 
-    private Mask() {}
+    /** The mask without CORTAD_MASK and with no words hidden. */
+    static final Mask PLAIN = new Mask(false, null);
 
-    /** Masks one string of words. A text too deep for the regex engine goes whole: never sent as it was. */
+    private final boolean health;
+    private final Hidden hidden;
+
+    private Mask(boolean health, Hidden hidden) {
+        this.health = health;
+        this.hidden = hidden;
+    }
+
+    /** The mask for one turn: health's list too when CORTAD_MASK asks for it, and the phrases the app hid on it. */
+    static Mask of(boolean health, Collection<String> hidden) {
+        return new Mask(health, Hidden.of(hidden));
+    }
+
+    /** Masks one string of words. */
+    String text(String text) {
+        String out = scrub(text);
+        if (health) {
+            out = Health.mask(out);
+        }
+        return hidden == null ? out : hidden.mask(out);
+    }
+
+    /** A value under one of {@link #KEEP} is masked for email addresses and hidden words alone. */
+    private String kept(String text) {
+        return hidden == null ? emails(text) : hidden.mask(emails(text));
+    }
+
+    /** Masks one string of words for Pii's patterns. A text too deep for the regex engine goes whole: never sent as it was. */
     static String scrub(String text) {
         if (text.length() < 7) {
             return text;
@@ -75,7 +105,7 @@ final class Mask {
     }
 
     /** Masks a body as it crossed the network. */
-    static String body(byte[] bytes, String type) {
+    String body(byte[] bytes, String type) {
         String text = new String(bytes, StandardCharsets.UTF_8);
         String t = text.strip();
         if (t.isEmpty()) {
@@ -91,10 +121,10 @@ final class Mask {
         String kind = type == null ? "" : type;
         boolean byLine = kind.contains("event-stream") || kind.contains("ndjson") || first == '{'
                 || t.startsWith("data:") || t.startsWith("event:");
-        return byLine ? lines(text) : scrub(text);
+        return byLine ? lines(text) : text(text);
     }
 
-    private static String lines(String text) {
+    private String lines(String text) {
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
             lines[i] = line(lines[i]);
@@ -102,7 +132,7 @@ final class Mask {
         return String.join("\n", lines);
     }
 
-    private static String line(String line) {
+    private String line(String line) {
         String prefix = "";
         String payload = line;
         if (line.startsWith("data:")) {
@@ -120,13 +150,13 @@ final class Mask {
         if (json != null) {
             return prefix + json + payload.substring(trimmed.length());
         }
-        return prefix + scrub(payload);
+        return prefix + text(payload);
     }
 
     /** The JSON text masked value by value, or null when text is not JSON. */
-    static String json(String text) {
+    String json(String text) {
         try {
-            return JsonMask.of(text, Mask::value);
+            return JsonMask.of(text, this);
         } catch (IllegalArgumentException notJson) {
             return null;
         }
@@ -134,11 +164,37 @@ final class Mask {
 
     /**
      * One string value of JSON or of plain data, under the name key: an image or a sound sent inline as its
-     * size, a value under one of {@link #KEEP} masked for email addresses alone, anything else scrubbed.
+     * size, a value under one of {@link #KEEP} masked for email addresses and hidden words, anything else masked.
      */
-    static String value(String key, String text) {
+    @Override
+    public String string(String key, String text) {
         String inline = inline(key, text);
-        return inline != null ? inline : KEEP.contains(key) ? emails(text) : scrub(text);
+        return inline != null ? inline : KEEP.contains(key) ? kept(text) : text(text);
+    }
+
+    /** With health on, everything under a key that names an identifier goes whole, numbers too. */
+    @Override
+    public JsonMask.Values under(String key) {
+        String label = health ? Health.keyed(key) : null;
+        return label == null ? this : new Whole(label);
+    }
+
+    /** Everything under a key that names an identifier, as js/health.mjs's whole: a kept name's value is masked for emails alone. */
+    private record Whole(String label) implements JsonMask.Values {
+        @Override
+        public String string(String key, String text) {
+            return KEEP.contains(key) ? emails(text) : text.isEmpty() ? text : "[redacted:" + label + "]";
+        }
+
+        @Override
+        public JsonMask.Values under(String key) {
+            return this;
+        }
+
+        @Override
+        public String numbers() {
+            return "[redacted:" + label + "]";
+        }
     }
 
     private static final Pattern DATA_URL = Pattern.compile("^data:[\\w/+.-]+;base64,");
@@ -160,18 +216,21 @@ final class Mask {
         return text.length() < 7 ? text : EMAIL.matcher(text).replaceAll("[redacted:email]");
     }
 
-    /** A value of plain data (see {@link Traits}) masked as {@link #value} masks a string. */
-    static Object masked(Object value, String key) {
+    /** A value of plain data (see {@link Traits}) masked as {@link #string} masks a string. */
+    static Object masked(JsonMask.Values values, Object value, String key) {
         if (value instanceof String s) {
-            return value(key, s);
+            return values.string(key, s);
+        }
+        if (value instanceof Number && values.numbers() != null) {
+            return values.numbers();
         }
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> out = new LinkedHashMap<>();
-            map.forEach((name, item) -> out.put((String) name, masked(item, (String) name)));
+            map.forEach((name, item) -> out.put((String) name, masked(values.under((String) name), item, (String) name)));
             return out;
         }
         if (value instanceof List<?> list) {
-            return list.stream().map(item -> masked(item, "")).toList();
+            return list.stream().map(item -> masked(values, item, "")).toList();
         }
         return value;
     }

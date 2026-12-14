@@ -15,7 +15,7 @@ final class Pii {
 
     private static final String WORD_EDGE = "(?:(?<=\\w)(?!\\w)|(?<!\\w)(?=\\w))";
     /** JavaScript's {@code \s}, which Java's is not: Unicode spaces count, as in js/pii.mjs. */
-    private static final String SPACE =
+    static final String SPACE =
             "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
 
     static final List<Kind> KINDS = List.of(
@@ -36,14 +36,18 @@ final class Pii {
             new Kind("ip", "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b"),
             new Kind("token", "[A-Za-z0-9_-]{32,}"));
 
-    private static final Pattern ANY = Pattern.compile(String.join("|",
-            KINDS.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
+    private static final Pattern ANY = compile(String.join("|", KINDS.stream().map(k -> "(" + k.pattern() + ")").toList()));
 
     private Pii() {}
 
     /** One kind's pattern alone, with the word edges the whole list uses. */
     static Pattern only(String label) {
-        return Pattern.compile(KINDS.stream().filter(k -> k.label().equals(label)).findFirst().orElseThrow().pattern().replace("\\b", WORD_EDGE));
+        return compile(KINDS.stream().filter(k -> k.label().equals(label)).findFirst().orElseThrow().pattern());
+    }
+
+    /** A pattern written for JavaScript, its word edges spelled in ASCII. */
+    static Pattern compile(String pattern) {
+        return Pattern.compile(pattern.replace("\\b", WORD_EDGE));
     }
 
     static Matcher matcher(CharSequence text) {

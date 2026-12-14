@@ -49,11 +49,11 @@ class WireTest {
     @Test
     void aFaultReadingOneTurnDropsThatTurnCountsItAndTheWireGoesOn() throws Exception {
         AtomicInteger read = new AtomicInteger();
-        Wire.reader = (turn, release, key) -> {
+        Wire.reader = (turn, release, key, health) -> {
             if (read.getAndIncrement() == 0) {
                 throw new OutOfMemoryError("Java heap space");
             }
-            return Encoder.raw(turn, release, key);
+            return Encoder.raw(turn, release, key, health);
         };
         PrintStream stderr = System.err;
         ByteArrayOutputStream said = new ByteArrayOutputStream();
