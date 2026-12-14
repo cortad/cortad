@@ -245,7 +245,7 @@ func masked(v any, key string, c cleaner) any {
 	case map[string]any:
 		for k, item := range x {
 			if label := c.under(k); label != "" {
-				x[k] = whole(item, label, c)
+				x[k] = whole(item, label)
 			} else {
 				x[k] = masked(item, k, c)
 			}
