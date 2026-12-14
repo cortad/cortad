@@ -104,9 +104,11 @@ internal static class Mask
             using var writer = new Utf8JsonWriter(output, Writing);
             var reader = new Utf8JsonReader(bytes, Reading);
             string? key = null;
-            // Inside an object or array under a key Health.Keyed names: the label every value in it goes as.
+            // Inside an object or array under a key Health.Keyed names: the label every value in it goes as,
+            // until a keyed key further down gives its own. The labels outside wait on the stack.
             string? whole = null;
             var wholeDepth = 0;
+            Stack<(string? Label, int Depth)>? outer = null;
             while (reader.Read())
             {
                 switch (reader.TokenType)
@@ -118,18 +120,25 @@ internal static class Mask
                     case JsonTokenType.String:
                         WriteString(writer, ref reader, bytes, key, clean, whole);
                         break;
-                    case JsonTokenType.Number when (whole ?? clean.Label(key)) is { } label:
+                    case JsonTokenType.Number when (clean.Label(key) ?? whole) is { } label:
                         writer.WriteStringValue($"[redacted:{label}]");
                         break;
                     case JsonTokenType.StartObject or JsonTokenType.StartArray:
-                        if (whole is null && clean.Label(key) is { } under) (whole, wholeDepth) = (under, reader.CurrentDepth);
+                        if (clean.Label(key) is { } under)
+                        {
+                            if (whole is not null) (outer ??= new()).Push((whole, wholeDepth));
+                            (whole, wholeDepth) = (under, reader.CurrentDepth);
+                        }
                         if (reader.TokenType == JsonTokenType.StartObject) writer.WriteStartObject();
                         else writer.WriteStartArray();
                         break;
                     case JsonTokenType.EndObject or JsonTokenType.EndArray:
                         if (reader.TokenType == JsonTokenType.EndObject) writer.WriteEndObject();
                         else writer.WriteEndArray();
-                        if (whole is not null && reader.CurrentDepth == wholeDepth) whole = null;
+                        if (whole is not null && reader.CurrentDepth == wholeDepth)
+                        {
+                            (whole, wholeDepth) = outer is { Count: > 0 } ? outer.Pop() : (null, 0);
+                        }
                         break;
                     default:
                         writer.WriteRawValue(reader.ValueSpan, skipInputValidation: true);
@@ -161,14 +170,12 @@ internal static class Mask
         writer.WriteRawValue(raw, skipInputValidation: true);
     }
 
-    // Inside a value under a key Health.Keyed names, every string goes as the label but a kept name's,
-    // which loses emails alone, as js/encode.mjs masks it.
+    // Under a key Health.Keyed names, every string goes as the label, kept names too, and a keyed key
+    // further down gives its own, as js/encode.mjs masks it.
     static string Masked(string value, string? key, Clean clean, string? whole)
     {
-        var kept = key is not null && Keep.Contains(key);
-        if (whole is not null) return kept ? Pii.Emails(value) : Redacted(value, whole);
-        if (clean.Label(key) is { } label) return Redacted(value, label);
-        return Inline(value, key) ?? (kept ? clean.Kept(value) : clean.Scrub(value));
+        if ((clean.Label(key) ?? whole) is { } label) return Redacted(value, label);
+        return Inline(value, key) ?? (key is not null && Keep.Contains(key) ? clean.Kept(value) : clean.Scrub(value));
     }
 
     static string Redacted(string value, string label) => value.Length == 0 ? value : $"[redacted:{label}]";

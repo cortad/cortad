@@ -19,8 +19,8 @@ public class HealthTurnTests : RuntimeTest
 
         Assert.Equal("health", turn.GetProperty("mask").GetString());
         Assert.Equal("""{"first_name":"[redacted:name]","plan":"care"}""", turn.GetProperty("properties").GetRawText());
-        Assert.Equal("Hi, my name is [redacted:name], MRN: [redacted:id].", sent.GetProperty("messages")[0].GetProperty("content").GetString());
-        Assert.Equal("""{"patient_name":"[redacted:name]","mrn":"[redacted:id]"}""", sent.GetProperty("metadata").GetRawText());
+        Assert.Equal("Hi, my name is [redacted:name], MRN: [redacted:mrn].", sent.GetProperty("messages")[0].GetProperty("content").GetString());
+        Assert.Equal("""{"patient_name":"[redacted:name]","mrn":"[redacted:mrn]"}""", sent.GetProperty("metadata").GetRawText());
         Assert.DoesNotMatch(@"Ruiz|Ana\b", turn.GetRawText());
         Assert.Equal(mask == "health" ? 0 : 1, Regex.Matches(said, Regex.Escape(Misspelled)).Count);
     }

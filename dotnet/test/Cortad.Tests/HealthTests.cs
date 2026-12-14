@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Cortad.Tests;
 
@@ -21,6 +23,18 @@ public class HealthTests
         foreach (var c in Fixture.GetProperty("texts").EnumerateArray())
         {
             Assert.Equal(c.GetProperty("masked").GetString(), health.Scrub(c.GetProperty("text").GetString()!));
+        }
+    }
+
+    [Fact]
+    public void HealthMaskingGivesTheFixtureBodies()
+    {
+        var health = Clean.For(true, null);
+        foreach (var c in Fixture.GetProperty("bodies").EnumerateArray())
+        {
+            var body = c.GetProperty("body").GetRawText();
+            var masked = Mask.Body(Encoding.UTF8.GetBytes(body), "application/json", health);
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(c.GetProperty("masked").GetRawText()), JsonNode.Parse(masked)), $"{body}\n gave {masked}");
         }
     }
 
@@ -54,12 +68,12 @@ public class HealthTests
     }
 
     [Fact]
-    public void WithHealthOnAValueUnderAKeyThatNamesAPersonGoesWholeAndKeptNamesStay()
+    public void WithHealthOnEverythingUnderAKeyedKeyGoesWholeAndKeptNamesElsewhereStay()
     {
         var clean = Clean.For(true, Hidden(["Jane Doe"]));
-        var masked = Mask.Body("""{"messages":[{"role":"user","name":"Jane","content":"Hi, my name is Jane Doe."},{"type":"tool_use","name":"lookup_patient","input":{"patient_name":"jane doe","mrn":12345678,"address":{"type":"home","street":"12 Main St","lines":["Flat 2",4],"verified":true},"reason":"refill for Jane"}}]}"""u8, "application/json", clean);
+        var masked = Mask.Body("""{"messages":[{"role":"user","name":"Jane","content":"Hi, my name is Jane Doe."},{"type":"tool_use","name":"lookup_patient","input":{"patient":{"name":"Jane","address":{"type":"home","street":"12 Main St","lines":["Flat 2",4],"verified":true},"id":"p-1"},"mrn":12345678,"reason":"refill for Jane"}}]}"""u8, "application/json", clean);
 
-        Assert.Equal("""{"messages":[{"role":"user","name":"[redacted:hidden]","content":"Hi, my name is [redacted:name]."},{"type":"tool_use","name":"lookup_patient","input":{"patient_name":"[redacted:name]","mrn":"[redacted:id]","address":{"type":"home","street":"[redacted:address]","lines":["[redacted:address]","[redacted:address]"],"verified":true},"reason":"refill for [redacted:hidden]"}}]}""", masked);
+        Assert.Equal("""{"messages":[{"role":"user","name":"[redacted:hidden]","content":"Hi, my name is [redacted:name]."},{"type":"tool_use","name":"lookup_patient","input":{"patient":{"name":"[redacted:name]","address":{"type":"[redacted:address]","street":"[redacted:address]","lines":["[redacted:address]","[redacted:address]"],"verified":true},"id":"[redacted:name]"},"mrn":"[redacted:mrn]","reason":"refill for [redacted:hidden]"}}]}""", masked);
         Assert.Equal("""{"content":"my name is Jane Doe","patient_name":"Jane"}""", Mask.Body("""{"content":"my name is Jane Doe","patient_name":"Jane"}"""u8, "application/json"));
     }
 
@@ -78,8 +92,19 @@ public class HealthTests
     {
         var health = Clean.For(true, null);
         health.Scrub("Dr. Okafor, aged 91, MRN: 12345678");
-        var spaces = new string(' ', 64 << 10);
-        foreach (var text in new[] { $"Hi{spaces}1", $"zip{spaces}x", $"Member{spaces}x", $"aged{spaces}x", $"my name is{spaces}1", "www." + new string('.', 64 << 10) })
+        var size = 64 << 10;
+        var spaces = new string(' ', size);
+        string[] hostile =
+        [
+            $"Hi{spaces}1", $"zip{spaces}x", $"Member{spaces}x", $"aged{spaces}x", $"my name is{spaces}1", $"Fax{spaces}x",
+            "www." + new string('.', size),
+            "fingerprint:" + new string('a', size),
+            "data:image/png;base64," + new string('A', size),
+            string.Concat(Enumerable.Repeat("a:", size / 2)),
+            string.Concat(Enumerable.Repeat("\"zip\":\"\",", size / 9)),
+            "{\"zip\": " + string.Concat(Enumerable.Repeat("[\"", size / 2)),
+        ];
+        foreach (var text in hostile)
         {
             var clock = Stopwatch.StartNew();
             var masked = health.Scrub(text);

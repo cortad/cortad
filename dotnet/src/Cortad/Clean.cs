@@ -5,7 +5,7 @@ namespace Cortad;
 /// <summary>
 /// How one turn's strings are masked: Pii's list, then with health on Health's, then the words the app
 /// hid on the turn. A kept name's value loses emails and hidden words alone; with health on, everything
-/// under a key Health.Keyed names goes whole, numbers too.
+/// under a key Health.Keyed names goes whole, numbers and kept names too.
 /// </summary>
 internal sealed class Clean(bool health, Regex? hidden)
 {

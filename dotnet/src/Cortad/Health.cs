@@ -4,9 +4,9 @@ namespace Cortad;
 
 /// <summary>
 /// What CORTAD_MASK=health masks on top of Pii, and the words an app hides on a turn: js/health.mjs's
-/// list in its order, each pattern as written there, and its rules. RegexOptions.ECMAScript keeps \b
-/// and \d to ASCII as JavaScript does. test/fixtures/health.json holds the texts every runtime must
-/// mask alike.
+/// list in its order, each pattern labelled by its HIPAA Safe Harbor category and written as it is
+/// there, and its rules. RegexOptions.ECMAScript keeps \b and \d to ASCII as JavaScript does.
+/// test/fixtures/health.json holds the texts every runtime must mask alike.
 /// </summary>
 internal static class Health
 {
@@ -20,18 +20,53 @@ internal static class Health
     const string Day = @"\d{1,2}(?:st|nd|rd|th)?";
     const string Over89 = @"(?:9\d|1[0-4]\d)";
 
+    // A cue's tail ("ID", "no.", "number", "#", ":") and the values a cue names.
+    const string Suffix = @"(?:[ \t]{0,8}(?:ID|Id|id|[Nn]o\.?|[Nn]umber|#))?[ \t]{0,8}[:#=]?[ \t]{0,8}";
+    const string Numbered = @"[ \t]{0,8}(?:ID|[Nn]o\.?|[Nn]umber|#)";
+    const string Number = @"\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}-?\d[A-Za-z0-9-]{1,40}";
+    const string Plate = @"\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}[ -]?\d[A-Za-z0-9-]{1,40}";
+    const string Dialed = @"\+?\(?\d[\d \t().-]{5,24}\d";
+    // A number Pii already masked is labelled again by the cue before it: an NHS number reads as a phone.
+    const string Scrubbed = @"\(?\[redacted:(?:phone|card|ssn|iban)\]";
+    // Inline media after Pii, which may have masked runs of it as [redacted:token].
+    const string Media = @"/[A-Za-z0-9.+-]{1,40};base64,[A-Za-z0-9+/=_:\[\]-]*";
+    // Medicare's beneficiary identifier: its letters leave out B, I, L, O, S and Z.
+    const string Mbi = "AC-HJKMNP-RT-Y";
+    const string Hex = "[0-9A-Fa-f]{1,4}";
+
+    static string Cued(string cues, string value = Scrubbed + "|" + Number) => @"(\b(?:" + cues + ")" + Suffix + ")(" + value + ")";
+
     static readonly (string Label, string Pattern)[] Patterns =
     [
         ("url", @"()(\b(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)[^ \t\r\n""'<>]{0,2048}[^ \t\r\n""'<>.,;:!?)\]])"),
-        ("id", @"(\b(?:MRN|NHS|NPI|VIN|[Mm]edical[ \t]{1,8}[Rr]ecord|[Mm]ember|[Pp]olicy|[Aa]ccount|[Aa]cct|[Ll]icen[cs]e|[Pp]atient|[Cc]laim|[Ss]ubscriber|[Bb]eneficiary|[Ii]nsurance|[Hh]ealth[ \t]{1,8}[Pp]lan|[Cc]ertificate|[Ss]erial|[Pp]late)(?:[ \t]{0,8}(?:ID|Id|id|[Nn]o\.?|[Nn]umber|#))?[ \t]{0,8}[:#=]?[ \t]{0,8})(\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}-?\d[A-Za-z0-9-]{1,40})"),
+        ("photo", @"()(\bdata:(?:image|video)" + Media + ")"),
+        ("biometric", @"()(\bdata:audio" + Media + ")"),
+        ("biometric", @"(\b(?:[Ff]ingerprint|[Ff]ace[ \t]?print|[Vv]oice[ \t]?print|[Rr]etinal?[ \t]{1,8}scan|[Ii]ris[ \t]{1,8}scan|[Bb]iometric)(?:[ \t]{1,8}(?:ID|[Tt]emplate|[Hh]ash|[Dd]ata))?[ \t]{0,8}[:=][ \t]{0,8})([^ \t\r\n""',;]{4,2048})"),
+        ("fax", Cued("FAX|[Ff]ax", Scrubbed + "|" + Dialed)),
+        ("phone", Cued(@"PHONE|[Pp]hone|[Tt]elephone|TEL|[Tt]el\.?|[Mm]obile|[Cc]ell[ \t]?[Pp]hone|[Cc]ontact[ \t]{1,8}[Nn]umber", Dialed)),
+        ("ssn", Cued(@"SSN|[Ss]ocial[ \t]{1,8}[Ss]ecurity", @"\d{3}[ \t-]?\d{2}[ \t-]?\d{4}\b")),
+        ("mrn", Cued(@"MRN|NHS|[Mm]edical[ \t]{1,8}[Rr]ecords?|[Pp]atient")),
+        ("health-plan", Cued(@"[Mm]ember|[Pp]olicy|[Ss]ubscriber|[Bb]eneficiary|[Ii]nsurance|[Hh]ealth[ \t]{1,8}[Pp]lan|[Cc]laim|MBI|[Mm]edica(?:re|id)" + Numbered + "|[Gg]roup" + Numbered)),
+        ("health-plan", @"()(\b[1-9][" + Mbi + "][" + Mbi + @"0-9]\d-?[" + Mbi + "][" + Mbi + @"0-9]\d-?[" + Mbi + @"]{2}\d{2}\b)"),
+        ("account", Cued("[Aa]ccount|[Aa]cct|[Ii]nvoice")),
+        ("vehicle", Cued(@"VIN|[Vv]ehicle|[Ll]icen[cs]e[ \t]{1,8}[Pp]late|[Pp]late|[Rr]egistration" + Numbered, Scrubbed + "|" + Plate)),
+        ("license", Cued("[Ll]icen[cs]e|[Cc]ertificate|[Pp]assport|DEA|NPI")),
+        ("device", Cued("[Ss]erial|S/N|SN|[Dd]evice|UDI|IMEI")),
+        ("device", @"()(\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b)"),
+        ("ip", @"()(\b(?:" + Hex + ":){7}" + Hex + @"\b|\b(?:" + Hex + ":){1,7}:" + Hex + "(?::" + Hex + @"){0,6}\b)"),
+        ("id", Cued("ID|[Ii]dentifier|[Cc]ase" + Numbered + "|[Rr]eference" + Numbered + "|[Tt]ax" + Numbered, Number)),
         ("id", @"()(\b[A-Za-z]{0,3}\d{6,}\b)"),
+        ("vehicle", @"()(\b[A-HJ-NPR-Z0-9]{8}[0-9X][A-HJ-NPR-Z0-9]{2}\d{6}\b)"),
         ("date", @"()(\b(?:\d{4}[/.-]\d{1,2}[/.-]\d{1,2}(?:T\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))\b)"),
         ("date", @"()(\b(?:" + Month + @"[ \t]{1,8}" + Day + @"(?:,?[ \t]{1,8}\d{4})?|" + Day + @"[ \t]{1,8}(?:of[ \t]{1,8})?" + Month + @"(?:,?[ \t]{1,8}\d{4})?|" + Month + @",?[ \t]{1,8}\d{4})\b)"),
+        ("date", @"(\b(?:[Aa]dmitted|[Dd]ischarged|[Dd]ied|[Bb]orn|DOB|[Dd]ate[ \t]{1,8}of[ \t]{1,8}(?:[Bb]irth|[Dd]eath|[Aa]dmission|[Dd]ischarge|[Ss]ervice))(?:[ \t]{1,8}on)?[ \t]{0,8}:?[ \t]{0,8})(\d{1,2}[/-]\d{1,2}\b)"),
         ("age", @"()(\b" + Over89 + @"[ \t-]{0,8}(?:[Yy]ears?|[Yy]rs?|[Yy]/?[Oo])(?:[ \t-]{0,8}[Oo]ld)?\b)"),
         ("age", @"(\b[Aa]ged?[ \t]{0,8}:?[ \t]{0,8})(" + Over89 + @"\b)"),
         ("address", @"()(\b\d{1,6}[A-Za-z]?[ \t]{1,8}(?:[A-Z0-9][A-Za-z0-9.'-]*[ \t]{1,8}){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Close|Crescent|Parkway|Pkwy|Highway|Hwy|Square|Sq|Circle|Cir|street|avenue|road|lane|drive|court|way|place)\b\.?)"),
         ("address", @"(\b(?:(?:ZIP|[Zz]ip)(?:[ \t]?[Cc]ode)?|[Pp]ost(?:al)?[ \t]?[Cc]ode)[ \t]{0,8}:?[ \t]{0,8})(\d{5}(?:-\d{4})?\b|[A-Z]{1,2}\d[A-Z\d]?[ \t]?\d[A-Z]{2}\b)"),
         ("address", @"()(\b[A-Z]{2}[ \t]{1,8}\d{5}(?:-\d{4})?\b|\b[A-Z]{1,2}\d[A-Z\d]?[ \t]\d[A-Z]{2}\b)"),
+        ("address", @"(\b(?:[Cc]ity|[Tt]own|[Cc]ounty|[Pp]recinct)[ \t]{0,8}[:=][ \t]{0,8}|\b(?:[Ll]ives?|[Ll]iving|[Rr]esides?|[Rr]esiding)[ \t]{1,8}in[ \t]{1,8})(" + Capitalized + ")"),
+        ("address", @"()(\b(?:" + Word + @"[ \t]{1,8}){1,3}(?:County|Parish|Borough)\b)"),
         ("name", @"(\b(?:Mr|Mrs|Ms|Miss|Mx|[Dd]r|Prof|Mme|Mlle|Sr|Sra|Herr|Frau)\.?[ \t]{1,8})(" + Capitalized + ")"),
         ("name", @"(\b(?:[Mm]y[ \t]{1,8}name[ \t]{1,8}is|[Mm]y[ \t]{1,8}name's|[Nn]ame[ \t]{1,8}is|[Cc]all[ \t]{1,8}me|(?:[Ff]ull|[Ff]irst|[Ll]ast|[Mm]iddle|[Gg]iven|[Ff]amily|[Mm]aiden|[Pp]atient)?[ \t]{0,8}[Nn]ame[ \t]{0,8}[:=]|[Pp]atient[ \t]{0,8}[:=]|[Ss]urname[ \t]{0,8}[:=]?)[ \t]{0,8})(" + Name + ")"),
         ("name", @"(\b(?:I[ \t]{1,8}am|I'm|I" + "\x2019" + @"m|[Tt]his[ \t]{1,8}is|[Nn]amed|[Cc]alled|[Pp]atient|[Ss]on|[Dd]aughter|[Ww]ife|[Hh]usband|[Mm]other|[Ff]ather|[Bb]rother|[Ss]ister|[Mm]om|[Mm]um|[Dd]ad|[Pp]artner|[Cc]aregiver|[Cc]arer|[Gg]rand(?:mother|father|ma|pa)|[Ff]riend|[Nn]urse|[Dd]octor|[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear|[Tt]hanks|[Tt]hank[ \t]{1,8}you)[ \t]{0,8},?[ \t]{1,8})(" + Capitalized + ")"),
@@ -47,15 +82,23 @@ internal static class Health
     static readonly (string Label, Regex Pattern)[] Keys =
     [
         ("name", new Regex(@"^(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)\z")),
-        ("date", new Regex(@"^(?:dob|dateofbirth|birthdate|birthday)\z")),
-        ("address", new Regex(@"^(?:address(?:line[0-9]?)?|streetaddress|street|city|town|zip|zipcode|postalcode|postcode)\z")),
-        ("id", new Regex(@"^(?:mrn|medicalrecordnumber|nhsnumber|memberid|policynumber|insuranceid)\z")),
+        ("date", new Regex(@"^(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)\z")),
+        ("address", new Regex(@"^(?:(?:home|mailing|street)?address(?:line[0-9]?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)\z")),
+        ("phone", new Regex(@"^(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)\z")),
+        ("fax", new Regex(@"^(?:fax|faxnumber)\z")),
+        ("email", new Regex(@"^(?:email|emailaddress)\z")),
+        ("ssn", new Regex(@"^(?:ssn|socialsecuritynumber)\z")),
+        ("mrn", new Regex(@"^(?:mrn|medicalrecordnumber|patientid|nhsnumber)\z")),
+        ("health-plan", new Regex(@"^(?:memberid|membernumber|policynumber|policyid|insuranceid|insurancenumber|subscriberid|groupnumber|beneficiaryid|healthplanid|mbi|medicareid|medicaidid|claimnumber|claimid)\z")),
+        ("account", new Regex(@"^(?:accountnumber|acctnumber|bankaccount|iban|cardnumber)\z")),
+        ("license", new Regex(@"^(?:licen[cs]enumber|drivers?licen[cs]e|passport|passportnumber|certificatenumber|npi|dea)\z")),
+        ("vehicle", new Regex(@"^(?:vin|licen[cs]eplate|plate|platenumber|vehicleid)\z")),
+        ("device", new Regex(@"^(?:serial|serialnumber|deviceid|udi|imei|macaddress)\z")),
+        ("ip", new Regex(@"^(?:ip|ipaddress)\z")),
+        ("biometric", new Regex(@"^(?:fingerprint|voiceprint|faceprint|biometric|biometrics)\z")),
+        ("photo", new Regex(@"^(?:photo|photograph|picture|avatar|headshot|selfie|portrait|profilephoto|profilepicture)\z")),
+        ("id", new Regex(@"^(?:username|nationalid|governmentid|taxid)\z")),
     ];
-
-    // A JSON key and its string value written out as text, as a tool's arguments carry them.
-    static readonly Regex KeyedText = new(@"(""([A-Za-z][A-Za-z0-9_ -]{0,39})""[ \t]*:[ \t]*"")([^""\\\n]+)", RegexOptions.ECMAScript | RegexOptions.Compiled, MostScan);
-
-    static readonly MatchEvaluator MaskKeyed = m => Keyed(m.Groups[2].Value) is { } label ? $"{m.Groups[1].Value}[redacted:{label}]" : m.Value;
 
     const int MostHidden = 100;
     const int Longest = 200;
@@ -85,7 +128,7 @@ internal static class Health
         if (text.Length < 2) return text;
         try
         {
-            text = KeyedText.Replace(text, MaskKeyed);
+            text = KeyedText.Mask(text);
             foreach (var (pattern, to) in Compiled) text = pattern.Replace(text, to);
             return text;
         }
