@@ -71,7 +71,7 @@ _MOST_HIDDEN = 100
 _LONGEST = 200
 # Only a Latin letter or a digit beside a match makes it part of a longer word: scripts written without
 # spaces between words, Chinese say, are masked wherever the words stand.
-_LATIN = re.compile("[A-Za-z0-9\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]")
+_LATIN = "A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F"
 
 
 def hide(words, phrases):
@@ -98,14 +98,9 @@ def hidden(words):
         every.update(w for w in p.split() if len(w) >= 2)
     if not every:
         return None
-    pattern = re.compile("|".join(re.escape(w) for w in sorted(every, key=len, reverse=True)), re.IGNORECASE)
-
-    def masked(m):
-        text, start, end = m.string, m.start(), m.end()
-        joined = (start > 0 and _LATIN.match(text[start - 1])) or (end < len(text) and _LATIN.match(text[end]))
-        return m.group(0) if joined else "[redacted:hidden]"
-
-    return lambda text: pattern.sub(masked, text) if isinstance(text, str) else text
+    alternatives = "|".join(re.escape(w) for w in sorted(every, key=len, reverse=True))
+    pattern = re.compile(f"(?<![{_LATIN}])(?:{alternatives})(?![{_LATIN}])", re.IGNORECASE)
+    return lambda text: pattern.sub("[redacted:hidden]", text) if isinstance(text, str) else text
 
 
 def _whole(key):

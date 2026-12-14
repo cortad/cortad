@@ -91,7 +91,7 @@ const LONGEST = 200;
 const SPECIAL = /[.*+?^${}()|[\]\\]/g;
 // Only a Latin letter or a digit beside a match makes it part of a longer word: scripts written without
 // spaces between words, Chinese say, are masked wherever the words stand.
-const latin = /[A-Za-z0-9À-ÖØ-öø-ɏ]/;
+const LATIN = "A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F";
 
 export function hidden(words) {
   if (!words?.size) return undefined;
@@ -103,10 +103,9 @@ export function hidden(words) {
     for (const w of p.split(/\s+/)) if (long(w)) all.add(w);
   }
   if (!all.size) return undefined;
-  const re = new RegExp([...all].sort((a, b) => b.length - a.length).map((w) => w.replace(SPECIAL, "\\$&")).join("|"), "giu");
-  return (text) => (typeof text !== "string" ? text : text.replace(re, (match, offset, whole) => (
-    latin.test(whole[offset - 1] ?? "") || latin.test(whole[offset + match.length] ?? "") ? match : "[redacted:hidden]"
-  )));
+  const alternatives = [...all].sort((a, b) => [...b].length - [...a].length).map((w) => w.replace(SPECIAL, "\\$&")).join("|");
+  const re = new RegExp(`(?<![${LATIN}])(?:${alternatives})(?![${LATIN}])`, "giu");
+  return (text) => (typeof text === "string" ? text.replace(re, "[redacted:hidden]") : text);
 }
 
 export function hide(turnWords, phrases) {

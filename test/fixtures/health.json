@@ -273,6 +273,20 @@
       ],
       "text": "a.b+c and aXb+c",
       "masked": "[redacted:hidden] and aXb+c"
+    },
+    {
+      "words": [
+        "Jane Doe"
+      ],
+      "text": "Jane Doex wrote; JOSÉ and Jane-Doe too.",
+      "masked": "[redacted:hidden] Doex wrote; JOSÉ and [redacted:hidden]-[redacted:hidden] too."
+    },
+    {
+      "words": [
+        "José"
+      ],
+      "text": "JOSÉ, josé and Josée.",
+      "masked": "[redacted:hidden], [redacted:hidden] and Josée."
     }
   ]
 }
