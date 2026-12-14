@@ -22,7 +22,7 @@ final class Ending {
 
     private static boolean isJson(String text) {
         try {
-            JsonMask.of(text, (key, value) -> value);
+            JsonMask.of(text, JsonMask.Values.AS_IS);
             return true;
         } catch (IllegalArgumentException partial) {
             return false;

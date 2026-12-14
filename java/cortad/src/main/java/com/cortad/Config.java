@@ -64,7 +64,7 @@ final class Config {
                 refuse("CORTAD_URL is not Cortad, so Deming is off.");
                 return null;
             }
-            CURRENT.compareAndSet(null, new Wire(api + "/v1/turns", key, release(), userHeader()));
+            CURRENT.compareAndSet(null, new Wire(api + "/v1/turns", key, release(), userHeader(), health()));
             return CURRENT.get();
         } finally {
             looked = true;
@@ -84,6 +84,21 @@ final class Config {
         }
         warn("user header", "CORTAD_USER_HEADER is not a header name, so no person is read from requests.");
         return "";
+    }
+
+    /**
+     * CORTAD_MASK=health masks a health conversation's identifiers too ({@link Health}). Any other value
+     * turns it on as well, with a warning: a misspelled opt-in must not send what it meant to mask.
+     */
+    private static boolean health() {
+        String value = env("CORTAD_MASK").strip().toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) {
+            return false;
+        }
+        if (!value.equals("health")) {
+            warn("mask", "CORTAD_MASK is set but is not \"health\", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.");
+        }
+        return true;
     }
 
     static boolean on() {

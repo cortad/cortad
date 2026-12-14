@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class MaskTest {
     @Test
     void anEmailUnderAKeptNameIsMaskedAndEveryOtherIdStays() {
-        String body = Mask.json("{\"id\":\"chat:ana@example.com\",\"messages\":[{\"role\":\"user\",\"name\":\"ana@example.com\",\"content\":\"hi\"},"
+        String body = Mask.PLAIN.json("{\"id\":\"chat:ana@example.com\",\"messages\":[{\"role\":\"user\",\"name\":\"ana@example.com\",\"content\":\"hi\"},"
                 + "{\"role\":\"tool\",\"tool_call_id\":\"call_0123456789abcdefghijklmnopqrstuv\",\"name\":\"lookup\",\"content\":\"ok\"}]}");
         for (String kept : new String[] {"\"id\":\"chat:[redacted:email]\"", "\"name\":\"[redacted:email]\"", "\"name\":\"lookup\"",
                 "\"tool_call_id\":\"call_0123456789abcdefghijklmnopqrstuv\""}) {
@@ -21,7 +21,7 @@ class MaskTest {
     @Test
     void anImageOrASoundSentInlineLeavesAsItsSize() {
         String image = "iVBORw0KGgo".repeat(400);
-        String body = Mask.json("{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + image + "\"}}]}],"
+        String body = Mask.PLAIN.json("{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + image + "\"}}]}],"
                 + "\"contents\":[{\"parts\":[{\"inlineData\":{\"mimeType\":\"audio/wav\",\"data\":\"" + image + "\"}}]}],\"note\":{\"data\":\"" + image + "\"}}");
         assertTrue(!body.contains("iVBORw0KGgo"), body);
         assertEquals(3, body.split("\"\\[inline 3 KB]\"", -1).length - 1, body);
@@ -103,7 +103,7 @@ class MaskTest {
 
     @Test
     void jsonIsMaskedValueByValueLeavingIdsAndNumbersAlone() {
-        String masked = Mask.body(("{\"id\":\"chatcmpl-0123456789abcdefghijklmnopqrstuv\",\"model\":\"gpt-4o\",\"seed\":4111111111111111,"
+        String masked = Mask.PLAIN.body(("{\"id\":\"chatcmpl-0123456789abcdefghijklmnopqrstuv\",\"model\":\"gpt-4o\",\"seed\":4111111111111111,"
                 + "\"price\":1.50e3,\"user\":\"ana@example.com\",\"messages\":[{\"role\":\"user\",\"content\":\"ana@example.com\"}]}").getBytes(StandardCharsets.UTF_8),
                 "application/json");
         for (String want : new String[] {
@@ -115,7 +115,7 @@ class MaskTest {
 
     @Test
     void anEventStreamIsMaskedLineByLine() {
-        String stream = Mask.body("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n".getBytes(StandardCharsets.UTF_8),
+        String stream = Mask.PLAIN.body("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n".getBytes(StandardCharsets.UTF_8),
                 "text/event-stream");
         assertEquals("event: delta\ndata: {\"text\":\"[redacted:email]\"}\n\ndata: [DONE]\n\n", stream);
     }
@@ -123,8 +123,8 @@ class MaskTest {
     @Test
     void ndjsonAndPlainTextAreMasked() {
         assertEquals("{\"a\":\"[redacted:email]\"}\n{\"a\":\"x\"}",
-                Mask.body("{\"a\":\"ana@example.com\"}\n{\"a\":\"x\"}".getBytes(StandardCharsets.UTF_8), "application/x-ndjson"));
-        assertEquals("write to [redacted:email]", Mask.body("write to ana@example.com".getBytes(StandardCharsets.UTF_8), "text/plain"));
+                Mask.PLAIN.body("{\"a\":\"ana@example.com\"}\n{\"a\":\"x\"}".getBytes(StandardCharsets.UTF_8), "application/x-ndjson"));
+        assertEquals("write to [redacted:email]", Mask.PLAIN.body("write to ana@example.com".getBytes(StandardCharsets.UTF_8), "text/plain"));
     }
 
     @Test
@@ -160,7 +160,7 @@ class MaskTest {
         byte[] numbers = ("[" + "1,".repeat(size / 2 - 1) + "1]").getBytes(StandardCharsets.UTF_8);
         com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
         long before = threads.getThreadAllocatedBytes(Thread.currentThread().getId());
-        String masked = Mask.body(numbers, "application/json");
+        String masked = Mask.PLAIN.body(numbers, "application/json");
         long allocated = threads.getThreadAllocatedBytes(Thread.currentThread().getId()) - before;
         assertEquals(numbers.length, masked.length());
         assertTrue(allocated < 12L * size, "masking " + size + " bytes allocated " + allocated);
@@ -170,7 +170,7 @@ class MaskTest {
     void aValueThatIsNotAStringIsMaskedThroughWhateverHoldsIt() {
         Object plain = Traits.plain(Map.of("emails", new String[] {"ana@example.com"}, "set", java.util.Set.of("ana@example.com"),
                 "opt", java.util.Optional.of("ana@example.com"), "nested", Map.of("k", java.util.List.of("ana@example.com"))), 0);
-        String written = Json.write(Mask.masked(plain, ""));
+        String written = Json.write(Mask.masked(Mask.PLAIN, plain));
         assertTrue(!written.contains("ana@example.com") && written.split("redacted:email", -1).length == 5, written);
     }
 

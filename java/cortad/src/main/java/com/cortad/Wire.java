@@ -33,7 +33,7 @@ final class Wire {
     static volatile Reader reader = Encoder::raw;
 
     interface Reader {
-        String read(Turn turn, String release, String key);
+        String read(Turn turn, String release, String key, boolean health);
     }
 
     private enum Outcome { SENT, RETRY, DROP }
@@ -48,6 +48,8 @@ final class Wire {
     private final String release;
     /** The header CORTAD_USER_HEADER names, empty when it names none. */
     final String userHeader;
+    /** Whether CORTAD_MASK asked for health masking. */
+    private final boolean health;
 
     private final Object lock = new Object();
     private final Deque<Turn> queue = new ArrayDeque<>();
@@ -61,11 +63,12 @@ final class Wire {
     private boolean started;
     private boolean discarded;
 
-    Wire(String endpoint, String key, String release, String userHeader) {
+    Wire(String endpoint, String key, String release, String userHeader, boolean health) {
         this.endpoint = endpoint;
         this.key = key;
         this.release = release;
         this.userHeader = userHeader;
+        this.health = health;
     }
 
     void push(Turn turn) {
@@ -206,7 +209,7 @@ final class Wire {
         }
         byte[] raw = null;
         try {
-            raw = reader.read(turn, release, key).getBytes(StandardCharsets.UTF_8);
+            raw = reader.read(turn, release, key, health).getBytes(StandardCharsets.UTF_8);
         } catch (Throwable fault) {
             Config.warn("encoding", "Deming could not read one turn (" + fault + "); it was dropped, not sent.");
             turn.release();

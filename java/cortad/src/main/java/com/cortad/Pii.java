@@ -16,7 +16,7 @@ final class Pii {
 
     private static final String WORD_EDGE = "(?:(?<=\\w)(?!\\w)|(?<!\\w)(?=\\w))";
     /** JavaScript's {@code \s}, which Java's is not: Unicode spaces count, as in js/pii.mjs. */
-    private static final String SPACE =
+    static final String SPACE =
             "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
 
     static final List<Kind> KINDS = List.of(
@@ -48,11 +48,16 @@ final class Pii {
 
     /** One kind's pattern alone, with the word edges the whole list uses. */
     static Pattern only(String label) {
-        return Pattern.compile(KINDS.stream().filter(k -> k.label().equals(label)).findFirst().orElseThrow().pattern().replace("\\b", WORD_EDGE));
+        return compile(KINDS.stream().filter(k -> k.label().equals(label)).findFirst().orElseThrow().pattern());
+    }
+
+    /** A pattern written for JavaScript, its word edges spelled in ASCII. */
+    static Pattern compile(String pattern) {
+        return Pattern.compile(pattern.replace("\\b", WORD_EDGE));
     }
 
     private static Pattern alternation(List<Kind> kinds) {
-        return Pattern.compile(String.join("|", kinds.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
+        return compile(String.join("|", kinds.stream().map(k -> "(" + k.pattern() + ")").toList()));
     }
 
     /**

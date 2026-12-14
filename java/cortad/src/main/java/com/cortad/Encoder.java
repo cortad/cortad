@@ -14,9 +14,13 @@ import java.util.Map;
 final class Encoder {
     private Encoder() {}
 
-    /** The turn as one raw turn of the wire, JSON; empty for a turn none of whose calls was a model call. */
-    static String raw(Turn turn, String release, String key) {
+    /**
+     * The turn as one raw turn of the wire, JSON; empty for a turn none of whose calls was a model call.
+     * With health on it is marked {@code "mask":"health"}, so Cortad's server masks it again with the same list.
+     */
+    static String raw(Turn turn, String release, String key, boolean health) {
         Turn.Sealed t = turn.seal();
+        Mask mask = Mask.of(health, t.hidden());
         List<Call.Sealed> calls = new ArrayList<>();
         List<Step> steps = new ArrayList<>(t.steps());
         for (Call.Sealed c : t.calls().stream().map(Call::seal).toList()) {
@@ -47,45 +51,48 @@ final class Encoder {
         if (t.aborted()) {
             out.append(",\"aborted\":true");
         }
-        problem(out, t.failure());
+        problem(out, t.failure(), mask);
         text(out, "visit", t.visit());
         text(out, "release", release);
         if (traits != null) {
-            out.append(",\"properties\":").append(Json.write(Mask.masked(traits, "")));
+            out.append(",\"properties\":").append(Json.write(Mask.masked(mask, traits)));
+        }
+        if (health) {
+            out.append(",\"mask\":\"health\"");
         }
         if (t.delivered().length > 0) {
             out.append(",\"delivered\":{\"type\":");
             Json.quote(out, t.deliveredType());
             out.append(",\"text\":");
-            Json.quote(out, Mask.body(t.delivered(), t.deliveredType()));
+            Json.quote(out, mask.body(t.delivered(), t.deliveredType()));
             out.append('}');
         }
         out.append(",\"calls\":[");
         for (int i = 0; i < calls.size(); i++) {
             out.append(i == 0 ? "" : ",");
-            call(out, calls.get(i));
+            call(out, calls.get(i), mask);
         }
         out.append(']');
-        steps(out, steps);
+        steps(out, steps, mask);
         return out.append('}').toString();
     }
 
-    private static void call(StringBuilder out, Call.Sealed c) {
+    private static void call(StringBuilder out, Call.Sealed c, Mask mask) {
         out.append("{\"host\":");
         Json.quote(out, c.host());
         out.append(",\"path\":");
-        Json.quote(out, Mask.scrub(c.path()));
+        Json.quote(out, mask.text(c.path()));
         out.append(",\"status\":").append(c.status());
         text(out, "type", c.type());
         out.append(",\"sent\":");
-        Json.quote(out, Mask.body(c.sent(), "application/json"));
+        Json.quote(out, mask.body(c.sent(), "application/json"));
         byte[] got = Decode.body(c.got(), c.encoding());
         out.append(",\"got\":");
-        Json.quote(out, Mask.body(got, c.type()));
+        Json.quote(out, mask.body(got, c.type()));
         out.append(",\"start\":").append(c.start());
         number(out, "first", c.first());
         number(out, "end", c.end());
-        problem(out, failure(c, got));
+        problem(out, failure(c, got), mask);
         out.append('}');
     }
 
@@ -95,7 +102,7 @@ final class Encoder {
         return cut ? new Problem("AbortError", "the response was closed before its end") : c.failure();
     }
 
-    private static void steps(StringBuilder out, List<Step> steps) {
+    private static void steps(StringBuilder out, List<Step> steps, Mask mask) {
         if (steps.isEmpty()) {
             return;
         }
@@ -107,7 +114,7 @@ final class Encoder {
             out.append(",\"host\":");
             Json.quote(out, s.host());
             out.append(",\"path\":");
-            Json.quote(out, Mask.scrub(s.path()));
+            Json.quote(out, mask.text(s.path()));
             out.append(",\"status\":").append(s.status()).append(",\"start\":").append(s.start());
             number(out, "end", s.end());
             out.append('}');
@@ -116,14 +123,14 @@ final class Encoder {
     }
 
     /** What failed is masked like everything else: an error message can carry a key or an address. */
-    private static void problem(StringBuilder out, Problem p) {
+    private static void problem(StringBuilder out, Problem p, Mask mask) {
         if (p == null) {
             return;
         }
         out.append(",\"error\":{\"name\":");
         Json.quote(out, p.name());
         out.append(",\"message\":");
-        Json.quote(out, Mask.scrub(p.message()));
+        Json.quote(out, mask.text(p.message()));
         if (p.status() != 0) {
             out.append(",\"status\":").append(p.status());
         }
