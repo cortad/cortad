@@ -73,6 +73,12 @@ before(async () => {
     await axios.post(`${M}/openai/v1/chat/completions`, chat("gpt-test", "q"));
     res.json({ ok: true });
   });
+  routes.post("/traits", async (req, res) => {
+    deming.identify("member-43", { name: "Ana Diaz", email: "ana@example.com", grade: "7", phone: "+1 415 555 0100" });
+    deming.context({ properties: { phone: "+1 415 555 0199", ticket: "reach me at bo@example.com" } });
+    await axios.post(`${M}/openai/v1/chat/completions`, chat("gpt-test", "I am Ana, ana@example.com"));
+    res.json({ ok: true });
+  });
   routes.post("/later", async (req, res) => {
     res.status(202).json({ queued: true });
     await new Promise((r) => setTimeout(r, 20));
@@ -167,6 +173,14 @@ test("deming.identify alone names the person of the request being answered", asy
   const [named] = await turnsAfter(() => post("/identified", {}, { "x-user-id": "someone-else" }));
   assert.equal(named.user, digest("member-42"));
   assert.equal(named.user_source, "app");
+});
+
+test("identify's traits go on the request's turn as given; properties and what was said stay masked", async () => {
+  const [turn] = await turnsAfter(() => post("/traits", {}));
+  assert.equal(turn.user, digest("member-43"));
+  assert.deepEqual(turn.traits, { name: "Ana Diaz", email: "ana@example.com", grade: "7" });
+  assert.deepEqual(turn.properties, { phone: "[redacted:phone]", ticket: "reach me at [redacted:email]" }, "a property of a trait's name goes masked");
+  assert.equal(turn.input, "I am Ana, [redacted:email]");
 });
 
 test("deming.context names the person and conversation; deming.run gives a job its own turn", async () => {

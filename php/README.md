@@ -38,6 +38,8 @@ authentication names them, with plain traits Deming groups people by:
 Cortad\Cortad::identify($user->id, ['plan' => $user->plan]);
 ```
 
+Traits are sent unmasked as the app gave them, so pass only what your users have agreed to.
+
 `Cortad::conversation($id)` names the conversation where the request does not. An id that is not a
 string, an integer or a `Stringable` (a guest's `null`) names no one, and neither call ever throws. In a
 queue worker, which serves no request, each model call is a turn of its own: name the person before the

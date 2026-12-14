@@ -9,24 +9,47 @@ class TraitsTest < CortadTest
     end)
   end
 
+  # The runtime has no properties of its own, so the cases that give some are Node's and Python's.
+  def test_each_case_in_test_fixtures_traits_json_leaves_as_given
+    cases = JSON.parse(File.read(File.expand_path("../../test/fixtures/traits.json", __dir__))).reject { _1.key?("properties") }
+    cases.each_with_index do |c, i|
+      c["identify"].each { Cortad.identify("fixture-#{i}", _1) }
+      ask("fixture-#{i}")
+      turn = turns(i + 1)[i]
+      assert_equal c["traits"], turn["traits"], c["case"]
+      refute turn.key?("properties"), c["case"]
+    end
+  end
+
   def test_a_number_json_cannot_hold_leaves_the_turn_and_the_other_traits_alone
     Cortad.identify("member-1", plan: "pro", score: Float::NAN, rate: Float::INFINITY, seats: 3)
     ask("member-1")
     turn = turns(1).first
-    assert_equal({ "plan" => "pro", "seats" => 3 }, turn["properties"])
+    assert_equal({ "plan" => "pro", "seats" => 3 }, turn["traits"])
     assert_equal 0, Cortad.wire.instance_variable_get(:@dropped)
   end
 
-  def test_a_trait_is_masked_whatever_it_is_called
-    Cortad.identify("member-2", name: "ana@example.com", status: "ssn 123-45-6789", plan: "pro")
-    ask("member-2")
-    assert_equal({ "name" => "[redacted:email]", "status" => "ssn [redacted:ssn]", "plan" => "pro" }, turns(1).first["properties"])
-  end
-
-  def test_symbols_and_other_objects_are_kept_as_their_text_and_masked
+  def test_symbols_and_other_objects_are_kept_as_their_text
     Cortad.identify("member-3", tier: :gold, contact: URI("mailto:ana@example.com"))
     ask("member-3")
-    assert_equal({ "tier" => "gold", "contact" => "mailto:[redacted:email]" }, turns(1).first["properties"])
+    assert_equal({ "tier" => "gold", "contact" => "mailto:ana@example.com" }, turns(1).first["traits"])
+  end
+
+  def test_a_trait_that_is_not_utf8_is_sent_as_utf8
+    Cortad.identify("member-5", city: "M\xFCnchen".b, plan: "pro")
+    ask("member-5")
+    assert_equal({ "city" => "M�nchen", "plan" => "pro" }, turns(1).first["traits"])
+  end
+
+  def test_what_was_said_is_masked_beside_the_traits
+    serve(lambda do |_env|
+      Cortad.identify("member-6", email: "ana@example.com")
+      chat(JSON.generate(model: "gpt-test", messages: [{ role: "user", content: "I am ana@example.com" }]))
+      [200, {}, ["ok"]]
+    end)
+    turn = turns(1).first
+    assert_equal({ "email" => "ana@example.com" }, turn["traits"])
+    refute_includes turn["calls"].first["sent"], "ana@example.com"
   end
 
   def test_a_value_is_cut_to_a_kilobyte

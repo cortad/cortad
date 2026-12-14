@@ -56,10 +56,15 @@ another.
 5. **What the person received.** The bytes the app writes after the turn's first model call, for
    text, JSON and event streams, up to 128 KiB.
 6. **identify.** `identify(userId, traits)` names the person of the current turn (source `app`) and
-   lays `traits` (plain values: plan, country, role) on that person's turns as `properties`, each
-   call's traits over the ones before. Traits are held for at least the 10,000 people identified last,
-   and a call costs the same however many people came before it.
-7. **Masking.** Before anything leaves the app: every string of words is masked with the patterns of
+   lays `traits` (plain values: plan, country, role, name, email) on that person's turns as `traits`,
+   each call's traits over the ones before. Traits are looked up by the turn's person when it is sent,
+   so a turn the runtime opened itself carries them too. They are held for at least the 10,000 people
+   identified last, and a call costs the same however many people came before it.
+7. **Traits leave unmasked.** The app chose them to say who the person is, so neither the runtime nor
+   Cortad's server masks them. Everything else stays masked: properties, what was said, what was
+   received. A trait whose name a property also sets is left out of `traits`, and the property goes
+   masked in its place. `test/fixtures/traits.json` holds the cases every runtime must send alike.
+8. **Masking.** Before anything leaves the app: every string of words is masked with the patterns of
    `js/pii.mjs`, in its order, Luhn-checked cards, as `[redacted:<label>]`. JSON bodies are masked
    value by value, the values of the keys in `go/mask.go`'s `keep` for email addresses alone; event
    streams and NDJSON line by line; anything else as text. Languages whose regular expressions have
@@ -67,7 +72,7 @@ another.
    `user` is not one, since in a provider's body it is the app's own name for a person. A string over
    2,048 characters that is a base64 data URL, or base64 under the key `data`, is an image or a sound
    sent inline, and goes as `[inline <n> KB]`, n its decoded size in bytes divided by 1,024, rounded.
-8. **The person and the conversation** leave only as the hex HMAC-SHA256 of `cortad:user:<id>` and
+9. **The person and the conversation** leave only as the hex HMAC-SHA256 of `cortad:user:<id>` and
    `cortad:conversation:<id>`, keyed with `CORTAD_API_KEY`. Cortad keeps only the key's SHA-256, so it
    cannot test a guessed id against what arrives. `test/fixtures/ids.json` holds the digests every
    runtime must make.
@@ -91,7 +96,7 @@ Body: `{"sdk": "cortad-<lang>/<version>", "release": <commit or null>, "dropped"
   "user": "64 hex", "user_source": "app|request|header",
   "conversation": "64 hex", "conversation_source": "app|request",
   "status": 200, "aborted": false, "error": {"name": "", "message": "", "status": 0},
-  "visit": "", "release": "", "properties": {"plan": "pro"},
+  "visit": "", "release": "", "traits": {"plan": "pro", "email": "ana@example.com"},
   "delivered": {"type": "text/event-stream", "text": "..."},
   "calls": [{"host": "api.openai.com", "path": "/v1/chat/completions", "status": 200,
              "type": "text/event-stream", "sent": "...", "got": "...",

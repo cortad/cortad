@@ -1,5 +1,6 @@
 import { apiOf, providerOf } from "./capture/match.mjs";
 import { encode } from "./encode.mjs";
+import { beside } from "./people.mjs";
 import { scrub } from "./pii.mjs";
 import { shape } from "./shapes.mjs";
 import { digests } from "./wire.mjs";
@@ -7,7 +8,8 @@ import { digests } from "./wire.mjs";
 // A turn from Cortad's Go, Ruby, Java, .NET and PHP runtimes, which keep each model call's request
 // and response as the bytes that crossed the network and leave reading them to Cortad's server. Read
 // here by the code this package reads its own calls with, into the turn it would have sent. Its words
-// were masked in the app, its person is already a digest, and it is masked again on the way out.
+// were masked in the app, its person is already a digest, and it is masked again on the way out, all
+// but the traits identify was given.
 
 export async function fromRaw(raw) {
   const calls = [];
@@ -32,5 +34,6 @@ export async function fromRaw(raw) {
     s.answers = await digests(s.gists.answers);
     delete s.gists;
   }
+  s.traits = beside(raw.traits, raw.properties);
   return JSON.parse(encode(s, scrub));
 }

@@ -12,8 +12,11 @@ const KEEP = new Set(["id", "conversation", "links", "answers", "release", "repl
 // JSON for anything an app hands a model: long strings cut with a count, bytes as their size,
 // cycles and very deep values marked, so one odd value can never fail a batch. clean, when given,
 // rewrites each string of words on the way (the mask Deming applies before anything leaves).
+// `traits` on the turn itself are what the app chose to tell Cortad of the person through identify, and
+// go unmasked.
 const words = (v) => typeof v === "string" || (Array.isArray(v) && v.every((x) => typeof x === "string"));
 const kept = (key, value, depth) => words(value) && (KEEP.has(key) || (key === "user" && depth === 0));
+const cleanOf = (clean, key, value, depth) => (key === "traits" && depth === 0 ? undefined : kept(key, value, depth) ? emails : clean);
 
 export function encode(value, clean) {
   return json(value, new Set(), 0, clean) ?? "null";
@@ -47,7 +50,7 @@ function json(value, stack, depth, clean) {
     else {
       const parts = [];
       for (const k of Object.keys(value)) {
-        const v = json(value[k], stack, depth + 1, clean && (kept(k, value[k], depth) ? emails : clean));
+        const v = json(value[k], stack, depth + 1, clean && cleanOf(clean, k, value[k], depth));
         if (v !== undefined) parts.push(`${JSON.stringify(k)}:${v}`);
       }
       out = `{${parts.join(",")}}`;

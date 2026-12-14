@@ -95,14 +95,14 @@ class ServerTest < CortadTest
     serve(app, headers: { "HTTP_X_USER_ID" => "someone-else" })
     turn = turns(1).first
     assert_equal [digest("member-42"), "app", digest("case-7", "conversation"), "app"], turn.values_at("user", "user_source", "conversation", "conversation_source")
-    assert_equal({ "plan" => "pro", "email" => "[redacted:email]", "seats" => 3, "owner" => false }, turn["properties"])
+    assert_equal({ "plan" => "pro", "email" => "ana@example.com", "seats" => 3, "owner" => false }, turn["traits"])
   end
 
   def test_identify_outside_any_request_still_lays_traits_on_the_person_later
     ENV["CORTAD_USER_HEADER"] = "X-User-Id"
     Cortad.identify("member-9", plan: "team")
     serve(->(_env) { chat && [200, {}, ["ok"]] }, headers: { "HTTP_X_USER_ID" => "member-9" })
-    assert_equal({ "plan" => "team" }, turns(1).first["properties"])
+    assert_equal({ "plan" => "team" }, turns(1).first["traits"])
   end
 
   def test_only_what_is_written_after_the_first_model_call_is_received

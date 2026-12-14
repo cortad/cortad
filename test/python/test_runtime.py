@@ -64,17 +64,19 @@ class Runtime(unittest.TestCase):
         digest = digester(fixture["key"])
         self.assertEqual([digest(c["kind"], c["id"]) for c in fixture["ids"]], [c["digest"] for c in fixture["ids"]])
 
-    def test_identify_traits_go_with_later_turns(self):
-        self.deming.identify("u_7", {"plan": "pro", "seats": 3})
+    def test_identify_traits_go_with_later_turns_as_given(self):
+        self.deming.identify("u_7", {"plan": "pro", "seats": 3, "email": "ana@example.com", "phone": "+1 415 555 0100"})
         self.deming.identify("u_7", {"seats": 4})
-        turn = self.deming.begin(user="u_7", input="Hi", properties={"plan": "team"})
+        turn = self.deming.begin(user="u_7", input="Hi", properties={"plan": "team", "email": "bo@example.com", "note": "call 415-555-0199"})
         turn.end("Hello.")
         other = self.deming.begin(user="u_8", input="Hi")
         other.end("Hello.")
         self.deming.flush()
         batches = json.load(urllib.request.urlopen(f"{self.origin}/__batches"))
         sent = {t["id"]: t for b in batches for t in (b["body"].get("turns") or [])}
-        self.assertEqual(sent[turn.id]["properties"], {"plan": "team", "seats": 4})
+        self.assertEqual(sent[turn.id]["traits"], {"seats": 4, "phone": "+1 415 555 0100"})
+        self.assertEqual(sent[turn.id]["properties"], {"plan": "team", "email": "[redacted:email]", "note": "call [redacted:phone]"}, "a property of a trait's name goes masked")
+        self.assertIsNone(sent[other.id].get("traits"))
         self.assertIsNone(sent[other.id].get("properties"))
 
     def test_identify_keeps_the_people_named_last_however_many(self):
@@ -89,7 +91,7 @@ class Runtime(unittest.TestCase):
         self.deming.flush()
         batches = json.load(urllib.request.urlopen(f"{self.origin}/__batches"))
         sent = {t["id"]: t for b in batches for t in (b["body"].get("turns") or [])}
-        self.assertEqual([sent[t.id].get("properties") for t in turns], [{"n": 24999}, {"n": 15000}, None])
+        self.assertEqual([sent[t.id].get("traits") for t in turns], [{"n": 24999}, {"n": 15000}, None])
 
     def test_openai_chat_same_result_and_recorded(self):
         bare = self.bare.chat.completions.create(model="gpt-test", messages=ASK, temperature=0.2)

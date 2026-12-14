@@ -66,8 +66,40 @@ final class IdentifyTest extends TestCase
         })['turns'][0];
 
         $this->assertCount($before + 1, Sink::raw());
-        $this->assertSame('pro', $turn['properties']['plan']);
-        $this->assertArrayNotHasKey('score', $turn['properties']);
-        $this->assertArrayNotHasKey('limit', $turn['properties']);
+        $this->assertSame('pro', $turn['traits']['plan']);
+        $this->assertArrayNotHasKey('score', $turn['traits']);
+        $this->assertArrayNotHasKey('limit', $turn['traits']);
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>, array<string, mixed>}> */
+    public static function fixture(): iterable
+    {
+        $cases = json_decode((string) file_get_contents(dirname(__DIR__, 3) . '/test/fixtures/traits.json'), true, 512, JSON_THROW_ON_ERROR);
+        // The runtime has no properties of its own, so the cases that give some are Node's and Python's.
+        foreach ($cases as $case) {
+            if (!isset($case['properties'])) {
+                yield $case['case'] => [$case['identify'], $case['traits']];
+            }
+        }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $calls
+     * @param array<string, mixed> $traits
+     */
+    #[DataProvider('fixture')]
+    public function testEachCaseInTestFixturesTraitsJsonLeavesAsGiven(array $calls, array $traits): void
+    {
+        $client = $this->client();
+        $person = 'fixture-' . bin2hex(random_bytes(8));
+        $turn = Served::request(function () use ($client, $calls, $person): void {
+            foreach ($calls as $given) {
+                Cortad::identify($person, $given);
+            }
+            $this->chat($client, 'hi');
+        })['turns'][0];
+
+        $this->assertEquals($traits, $turn['traits']);
+        $this->assertArrayNotHasKey('properties', $turn);
     }
 }

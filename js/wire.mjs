@@ -1,4 +1,5 @@
 import { encode } from "./encode.mjs";
+import { traitsOf } from "./people.mjs";
 import { scrub } from "./pii.mjs";
 import { shape } from "./shapes.mjs";
 
@@ -163,6 +164,7 @@ async function encoded(t, digest) {
   const spoke = t.auto && t.calls?.length > 0 && t.calls.every((c) => c.http?.sent?.length > 0);
   const s = shape(t);
   if (spoke && !s.calls.length) return null;
+  s.traits = traitsOf(t.user, s.properties);
   s.user = await digest("user", t.user);
   s.conversation = await digest("conversation", s.conversation);
   if (s.gists) {

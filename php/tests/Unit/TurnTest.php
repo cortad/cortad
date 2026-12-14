@@ -102,15 +102,20 @@ final class TurnTest extends TestCase
     public function testIdentifyNamesThePersonAndLaysTheirTraits(): void
     {
         $client = $this->client();
+        $before = count(Sink::read());
         $served = Served::request(function () use ($client): void {
             Cortad::identify('member-42', ['plan' => 'pro', 'email' => 'ana@example.com', 'seats' => 3, 'object' => new \stdClass()]);
             Cortad::conversation('case-7');
-            $this->chat($client, 'hi');
+            $this->chat($client, 'I am ana@example.com');
         }, ['HTTP_X_USER_ID' => 'someone-else']);
 
         $turn = $served['turns'][0];
         $this->assertSame([Sink::digest('user', 'member-42'), 'app', Sink::digest('conversation', 'case-7'), 'app'], [$turn['user'], $turn['user_source'], $turn['conversation'], $turn['conversation_source']]);
-        $this->assertSame(['plan' => 'pro', 'email' => '[redacted:email]', 'seats' => 3], $turn['properties']);
+        $this->assertSame(['plan' => 'pro', 'email' => 'ana@example.com', 'seats' => 3], $turn['traits']);
+        $this->assertArrayNotHasKey('properties', $turn);
+        $read = Sink::readSince($before)[0];
+        $this->assertSame(['plan' => 'pro', 'email' => 'ana@example.com', 'seats' => 3], $read['traits'], "Cortad's reader keeps them as given");
+        $this->assertSame('I am [redacted:email]', $read['input'], 'what was said stays masked');
     }
 
     public function testAnIdentityGivenBeforeAnyRequestIsOpenGoesToTheTurnThatFollows(): void
@@ -134,7 +139,7 @@ final class TurnTest extends TestCase
         }
         $before = count(Sink::raw());
         $turn = Served::request(fn () => $this->chat($client, 'hi'), ['HTTP_X_USER_ID' => 'a'])['turns'][0];
-        $this->assertSame(['plan' => 'free'], $turn['properties']);
+        $this->assertSame(['plan' => 'free'], $turn['traits']);
         $this->assertCount($before + 1, Sink::raw());
     }
 

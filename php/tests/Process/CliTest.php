@@ -33,7 +33,7 @@ final class CliTest extends TestCase
         $this->assertCount(2, $turns);
         foreach ($turns as $turn) {
             $this->assertCount(1, $turn['calls']);
-            $this->assertSame([Sink::digest('user', 'worker-1'), 'app', Sink::digest('conversation', 'job-9'), 'app', ['plan' => 'pro']], [$turn['user'], $turn['user_source'], $turn['conversation'], $turn['conversation_source'], $turn['properties']]);
+            $this->assertSame([Sink::digest('user', 'worker-1'), 'app', Sink::digest('conversation', 'job-9'), 'app', ['plan' => 'pro']], [$turn['user'], $turn['user_source'], $turn['conversation'], $turn['conversation_source'], $turn['traits']]);
             $this->assertArrayNotHasKey('delivered', $turn);
         }
     }
@@ -61,7 +61,7 @@ final class CliTest extends TestCase
         $this->assertSame(['', '0'], [$out, $status]);
 
         [$one, $two] = Sink::since($before);
-        $this->assertSame([Sink::digest('user', 'alice'), Sink::digest('conversation', 'conv-alice-1'), ['plan' => 'pro']], [$one['user'], $one['conversation'], $one['properties']]);
-        $this->assertSame([false, false, false], [isset($two['user']), isset($two['conversation']), isset($two['properties'])]);
+        $this->assertSame([Sink::digest('user', 'alice'), Sink::digest('conversation', 'conv-alice-1'), ['plan' => 'pro']], [$one['user'], $one['conversation'], $one['traits']]);
+        $this->assertSame([false, false, false], [isset($two['user']), isset($two['conversation']), isset($two['traits'])]);
     }
 }

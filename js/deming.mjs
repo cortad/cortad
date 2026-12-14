@@ -1,6 +1,7 @@
 import { turnAround } from "./capture/runtimes.mjs";
 import { hook } from "./hooks.mjs";
 import { conversationOf, personOf } from "./infer.mjs";
+import { keep } from "./people.mjs";
 import { Scope, alone, current, enter, keepAlive, leave, within } from "./scope.mjs";
 import { capture, context, now, on } from "./state.mjs";
 import { KEY_PREFIX } from "./wire.mjs";
@@ -9,28 +10,13 @@ import { KEY_PREFIX } from "./wire.mjs";
 // object filled by reference, and serializing and sending happen on the wire's background flush.
 // With no CORTAD_API_KEY, or with CORTAD_DISABLED=1, every call does nothing.
 
-// What identify said of each person, laid on their later turns under the properties begin sets.
-// ponytail: held in this process for at least the 10,000 people identified last, in two generations:
-// a person identified joins the young one, and when it fills the old one is dropped whole. Dropping
-// the oldest key one at a time made every call scan the holes a Map's deletions leave. A person
-// identified only in another instance carries nothing here.
-const MOST_PEOPLE = 10_000;
-let young = new Map();
-let old = new Map();
-const traitsOf = (user) => {
-  if (user == null || user === "") return undefined;
-  const key = String(user);
-  return young.get(key) ?? old.get(key);
-};
-
 class Turn {
   constructor({ user, conversation, input, properties, replay, visit }, wire) {
     this.id = crypto.randomUUID();
     this.user = user;
     this.conversation = conversation;
     this.input = input;
-    const traits = traitsOf(user);
-    this.properties = traits ? { ...traits, ...properties } : properties;
+    this.properties = properties;
     this.replay = replay;
     this.visit = visit;
     this.release = wire.release;
@@ -176,13 +162,11 @@ export const deming = {
   },
 
   // Names the person of the request being answered, as context does, and lays their traits on this
-  // turn and their later ones.
+  // turn and their later ones. Traits leave unmasked: the app chose them to say who the person is.
   identify(user, traits) {
     if (!on() || user == null || user === "") return;
     deming.context({ user });
-    if (!traits) return;
-    young.set(String(user), { ...traitsOf(user), ...traits });
-    if (young.size >= MOST_PEOPLE) [old, young] = [young, new Map()];
+    if (traits) keep(user, traits);
   },
 
   // Where an app's own OpenTelemetry exports to Cortad: the traces endpoint, and a token derived from
