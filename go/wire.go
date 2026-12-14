@@ -41,6 +41,7 @@ const (
 
 type wire struct {
 	endpoint, key, release, userHeader string
+	health                             bool
 	client                             *http.Client
 
 	mu      sync.Mutex
@@ -52,9 +53,9 @@ type wire struct {
 	busy    bool
 }
 
-func newWire(endpoint, key, release, userHeader string) *wire {
+func newWire(endpoint, key, release, userHeader string, health bool) *wire {
 	return &wire{
-		endpoint: endpoint, key: key, release: release, userHeader: userHeader,
+		endpoint: endpoint, key: key, release: release, userHeader: userHeader, health: health,
 		client: &http.Client{Timeout: sendTimeout, Transport: plainTransport{}},
 		wake:   make(chan struct{}, 1),
 	}
@@ -313,6 +314,7 @@ type rawTurn struct {
 	Visit              string     `json:"visit,omitempty"`
 	Release            string     `json:"release,omitempty"`
 	Properties         any        `json:"properties,omitempty"`
+	Mask               string     `json:"mask,omitempty"`
 	Delivered          *delivered `json:"delivered,omitempty"`
 	Calls              []rawCall  `json:"calls"`
 	Steps              []step     `json:"steps,omitempty"`
@@ -320,26 +322,38 @@ type rawTurn struct {
 
 // encodeTurn reads a finished turn into what crosses the wire: the request's ids read, bodies decoded
 // and masked, paths masked, the person and the conversation as the digests every Cortad runtime makes
-// of them. A call whose body no model API reads goes as a step, its body never leaving.
+// of them. A call whose body no model API reads goes as a step, its body never leaving. With health
+// on, the turn says so, and Cortad's server masks it again with the same list.
 func encodeTurn(t *turn, w *wire) rawTurn {
 	t.mu.Lock()
 	if t.id == "" {
 		t.id = uuid()
 	}
 	t.inferred(w.userHeader)
+	hidden, err := newHider(t.hiddenLocked())
+	if err != nil {
+		t.mu.Unlock()
+		t.release()
+		warn("hide unreadable", "a word passed to hide could not be read, so a turn was not sent.")
+		return rawTurn{}
+	}
+	clean := newCleaner(w.health, hidden)
 	out := rawTurn{
 		ID: t.id, ConversationSource: t.conversationSource, UserSource: t.userSource,
 		Start: ms(t.start), End: ms(t.end), Status: t.status, Aborted: t.aborted, Error: t.failure, Visit: t.visit,
 		Calls: []rawCall{},
 	}
+	if w.health {
+		out.Mask = "health"
+	}
 	for _, s := range t.steps {
-		s.Path = scrub(s.Path)
+		s.Path = clean.words(s.Path)
 		out.Steps = append(out.Steps, s)
 	}
 	if t.user != "" {
 		out.User = idDigest(w.key, "user", t.user)
 		if p := traitsFor(t.user); p != nil {
-			out.Properties = masked(copyAny(p), "")
+			out.Properties = masked(p, "", "", clean)
 		}
 	} else {
 		out.UserSource = ""
@@ -350,7 +364,7 @@ func encodeTurn(t *turn, w *wire) rawTurn {
 		out.ConversationSource = ""
 	}
 	if text := t.delivered.take(); len(text) > 0 {
-		out.Delivered = &delivered{Type: t.deliveredType, Text: maskBody(text, t.deliveredType)}
+		out.Delivered = &delivered{Type: t.deliveredType, Text: maskBody(text, t.deliveredType, clean)}
 	}
 	t.body.take()
 	calls := t.calls
@@ -360,15 +374,15 @@ func encodeTurn(t *turn, w *wire) rawTurn {
 		c.mu.Lock()
 		c.taken = true
 		sent, got := c.sent.take(), c.got.take()
-		rc := rawCall{Host: c.host, Path: scrub(c.path), Status: c.status, Type: c.typ, Start: ms(c.start), First: ms(c.first), End: ms(c.end), Error: c.failure}
+		rc := rawCall{Host: c.host, Path: clean.words(c.path), Status: c.status, Type: c.typ, Start: ms(c.start), First: ms(c.first), End: ms(c.end), Error: c.failure}
 		enc := c.enc
 		c.mu.Unlock()
 		if len(sent) > 0 && !modelBody(c.path, sent) {
 			out.Steps = append(out.Steps, step{Kind: "http", Method: http.MethodPost, Host: rc.Host, Path: rc.Path, Status: rc.Status, Start: rc.Start, End: rc.End})
 			continue
 		}
-		rc.Sent = maskBody(text(sent), "application/json")
-		rc.Got = maskBody(text(decoded(got, enc)), rc.Type)
+		rc.Sent = maskBody(text(sent), "application/json", clean)
+		rc.Got = maskBody(text(decoded(got, enc)), rc.Type, clean)
 		out.Calls = append(out.Calls, rc)
 	}
 	return out
@@ -404,13 +418,5 @@ func decoded(b []byte, encoding string) []byte {
 		return nil
 	}
 	out, _ := io.ReadAll(io.LimitReader(r, mostInflated))
-	return out
-}
-
-func copyAny(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
 	return out
 }

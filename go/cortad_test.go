@@ -232,7 +232,7 @@ func TestAHandledRequestIsOneTurnWithWhoAskedAndWhatTheyReceived(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodPost, app.URL+"/api/ask", strings.NewReader(`{"conversationId":"conv-12345","message":"Is my claim open? Write to ana@example.com"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-User-Id", "user-7")
-	req.AddCookie(&http.Cookie{Name: "cortad_visit", Value: "0f0e0d0c-aaaa"})
+	req.AddCookie(&http.Cookie{Name: "cortad_visit", Value: "0f0e0d0c-aaaa.w1.p1"})
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -827,6 +827,28 @@ func TestMasking(t *testing.T) {
 		"key sk-proj-abcdefghijklmnop1234":    "key [redacted:apikey]",
 		"Authorization: Bearer abc.def.ghijk": "Authorization: [redacted:auth]",
 		"ssn 123-45-6789":                     "ssn [redacted:ssn]",
+		"call 0792004566 or 020 7946 0958":    "call [redacted:phone] or [redacted:phone]",
+		"date 01-02-2024, 0.123456789":        "date 01-02-2024, 0.123456789",
+		"p=0.0123456789":                      "p=0.0123456789",
+		"confidence 0.0123456789":             "confidence 0.0123456789",
+		"call 0792004566 now":                 "call [redacted:phone] now",
+		"Tel.0792004566":                      "Tel.[redacted:phone]",
+		"Tel.020 7946 0958":                   "Tel.[redacted:phone]",
+		"05-11-2026 09:15":                    "05-11-2026 09:15",
+		"on 01-02-2024 10:30 the call":        "on 01-02-2024 10:30 the call",
+		"06-12-34-56-78":                      "[redacted:phone]",
+		"090-1234-5678":                       "[redacted:phone]",
+		"call 07-92-004566 now":               "call [redacted:phone] now",
+		"05-11-2026 0792004566":               "05-11-2026 [redacted:phone]",
+		"order 12345 0792004566":              "order 12345 [redacted:phone]",
+		"order 12345 123-45-6789":             "order 12345 [redacted:ssn]",
+		"ref 123456789 020 7946 0958":         "ref 123456789 [redacted:phone]",
+		"on 05-12-2026 07 92 00 45 66":        "on [redacted:phone]",
+		"account 1234567890 07 92 00 45 66":   "account 1234567890 [redacted:phone]",
+		"05-11-2026 020 7946 0958":            "[redacted:phone]",
+		"415-555-0100 1234":                   "[redacted:phone] 1234",
+		"0792004566 12345":                    "[redacted:phone] 12345",
+		"020 7946 0958 12":                    "[redacted:phone] 12",
 		"-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- after": "[redacted:key] after",
 	}
 	for in, want := range cases {
@@ -834,24 +856,24 @@ func TestMasking(t *testing.T) {
 			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
 		}
 	}
-	body := maskJSON([]byte(`{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}`))
+	body := maskJSON([]byte(`{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}`), cleaner{})
 	for _, want := range []string{`"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"`, `"seed":4111111111111111`, `"user":"[redacted:email]"`, `"content":"[redacted:email]"`, `"role":"user"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("masked JSON %s lacks %s", body, want)
 		}
 	}
-	body = maskJSON([]byte(`{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}`))
+	body = maskJSON([]byte(`{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}`), cleaner{})
 	for _, want := range []string{`"id":"chat:[redacted:email]"`, `"name":"[redacted:email]"`, `"tool_call_id":"call_0123456789abcdefghijklmnopqrstuv"`, `"name":"lookup"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("masked JSON %s lacks %s", body, want)
 		}
 	}
 	image := strings.Repeat("iVBORw0KGgo", 400)
-	body = maskJSON([]byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,` + image + `"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"` + image + `"}}]}],"note":{"data":"` + image + `"}}`))
+	body = maskJSON([]byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,`+image+`"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"`+image+`"}}]}],"note":{"data":"`+image+`"}}`), cleaner{})
 	if strings.Contains(body, "iVBORw0KGgo") || strings.Count(body, `"[inline 3 KB]"`) != 3 {
 		t.Errorf("inline bytes left as %s", body)
 	}
-	stream := maskBody([]byte("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n"), "text/event-stream")
+	stream := maskBody([]byte("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n"), "text/event-stream", cleaner{})
 	if stream != "event: delta\ndata: {\"text\":\"[redacted:email]\"}\n\ndata: [DONE]\n\n" {
 		t.Errorf("masked stream %q", stream)
 	}
@@ -917,5 +939,38 @@ func TestTraitsKeepThePeopleIdentifiedLastAndMergeEachCall(t *testing.T) {
 	}
 	if traitsFor("p24999")["n"] != 24999 || traitsFor("p15000")["n"] != 15000 || traitsFor("first") != nil {
 		t.Errorf("held %v, %v, %v", traitsFor("p24999"), traitsFor("p15000"), traitsFor("first"))
+	}
+}
+
+func TestVisitFromHeaderLanguageOrCookie(t *testing.T) {
+	const visit, language = "01937c4e-7b3c-7d4e-9f00-123456789abc", "x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc"
+	for _, c := range []struct{ header, language, site, cookie, want string }{
+		{header: visit, language: "x-cortad-00000000-00000000-00000000-00000000", site: "same-site", cookie: "1111bbbb.w.p", want: visit},
+		{language: "ar, " + language + " ,en", site: "same-site", want: visit},
+		{language: language, site: "same-origin", want: visit},
+		{language: language, site: "cross-site", cookie: "1111bbbb.w.p", want: "1111bbbb"},
+		{language: language, site: "none", want: ""},
+		{language: language, cookie: "1111bbbb.w.p", want: "1111bbbb"},
+		{language: "x-cortad-" + visit, site: "same-site", want: ""},
+		{language: "x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC", site: "same-site", cookie: visit + ".w1.p1", want: visit},
+		{language: language + "-0", site: "same-site", want: ""},
+		{language: "en", site: "same-site", want: ""},
+	} {
+		r, _ := http.NewRequest(http.MethodGet, "/", nil)
+		if c.header != "" {
+			r.Header.Set("X-Cortad-Visit", c.header)
+		}
+		if c.language != "" {
+			r.Header.Set("Content-Language", c.language)
+		}
+		if c.site != "" {
+			r.Header.Set("Sec-Fetch-Site", c.site)
+		}
+		if c.cookie != "" {
+			r.AddCookie(&http.Cookie{Name: "cortad_visit", Value: c.cookie})
+		}
+		if got := visitOf(r); got != c.want {
+			t.Errorf("%+v: visit %q", c, got)
+		}
 	}
 }

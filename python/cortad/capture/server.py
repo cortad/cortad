@@ -18,10 +18,15 @@ _MOST_DELIVERED = 128 * 1024
 _SENT = re.compile(r"text/|application/(?:[\w.+-]*json|x-ndjson)", re.ASCII)
 _JSON = re.compile(r"json", re.I)
 # The Cortad page tag's visit, which links the turn to its recording: its header on a request to the
-# page's own server, or its cookie (up to the first dot) on another host of the same site.
+# page's own server; on the app's other hosts a Content-Language entry x-cortad- and its 32 hex digits
+# in four groups of 8, a valid BCP 47 tag CORS lets through unasked; or its cookie (up to the first
+# dot) where the app sends credentials. Any site's page can send that Content-Language unasked too, so
+# it counts only on a request the browser marks as from the app's own site, which page script cannot fake.
 _VISIT = re.compile(r"[0-9a-f-]{8,64}")
+_LANGUAGE = re.compile(r"(?:^|,)[ \t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \t]*(?:,|\Z)")
+_SAME_SITE = ("same-origin", "same-site")
 _COOKIE = re.compile(r"(?:^|;\s*)cortad_visit=([^;.]+)")
-_VISIT_HEADERS = ("x-cortad-visit", "cookie")
+_VISIT_HEADERS = ("x-cortad-visit", "content-language", "sec-fetch-site", "cookie")
 
 
 def header_names():
@@ -115,6 +120,9 @@ def _visit_of(headers):
     header = headers.get("x-cortad-visit")
     if header is not None and _VISIT.fullmatch(header):
         return header
+    m = headers.get("sec-fetch-site") in _SAME_SITE and _LANGUAGE.search(headers.get("content-language") or "")
+    if m:
+        return "{}-{}-{}-{}-{}{}".format(*m.groups())
     m = _COOKIE.search(headers.get("cookie") or "")
     return m.group(1) if m and _VISIT.fullmatch(m.group(1)) else None
 
