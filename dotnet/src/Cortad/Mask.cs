@@ -179,19 +179,22 @@ internal static class Mask
         return true;
     }
 
-    // Where a body names a tool: the start of each object that holds one of Health.ToolKeys, or a type
-    // in Health.ToolTypes. Read once, and only for a body with a bare name in it.
+    // Where a body names a tool: the start of each object that holds one of Health.ToolKeys with an
+    // object under it (or a string under "arguments"), or a type in Health.ToolTypes. Read once, and
+    // only for a body with a bare name in it.
     static HashSet<long> ToolObjects(byte[] bytes)
     {
         var found = new HashSet<long>();
         var open = new Stack<long>();
         var reader = new Utf8JsonReader(bytes, Reading);
         var type = false;
+        string? tool = null;
         while (reader.Read())
         {
             switch (reader.TokenType)
             {
                 case JsonTokenType.StartObject:
+                    if (tool is not null) found.Add(open.Peek());
                     open.Push(reader.TokenStartIndex);
                     break;
                 case JsonTokenType.StartArray:
@@ -202,14 +205,15 @@ internal static class Mask
                     break;
                 case JsonTokenType.PropertyName:
                     var key = reader.GetString()!;
-                    if (Health.ToolKeys.Contains(key)) found.Add(open.Peek());
+                    tool = Health.ToolKeys.Contains(key) ? key : null;
                     type = key == "type";
                     continue;
-                case JsonTokenType.String when type && Health.ToolTypes.Contains(reader.GetString()!):
+                case JsonTokenType.String when tool == "arguments" || type && Health.ToolTypes.Contains(reader.GetString()!):
                     found.Add(open.Peek());
                     break;
             }
             type = false;
+            tool = null;
         }
         return found;
     }

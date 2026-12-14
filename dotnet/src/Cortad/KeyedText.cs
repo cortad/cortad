@@ -45,8 +45,9 @@ internal static class KeyedText
 
     /// <summary>
     /// Where the text names a tool, as js/health.mjs's toolNames: the position of each bare "name" key
-    /// whose object holds one of Health.ToolKeys or a type in Health.ToolTypes. Braces are counted outside
-    /// strings, an object left open is decided at the end, and a name this reading misses is a person's.
+    /// whose object holds one of Health.ToolKeys with an object after it (or a string after "arguments"),
+    /// or a type in Health.ToolTypes. Braces are counted outside strings, an object left open is decided at
+    /// the end, and a name this reading misses is a person's.
     /// </summary>
     static HashSet<int> ToolNames(string text)
     {
@@ -78,7 +79,7 @@ internal static class KeyedText
                         var key = text[(i + 1)..(end - 1)];
                         var frame = open[^1];
                         if (Health.Bare(key)) frame.Names.Add(i);
-                        else if (Health.ToolKeys.Contains(key)) frame.Tool = true;
+                        else if (Health.ToolKeys.Contains(key)) frame.Tool |= Health.ToolStart(key, text, After(text, colon + 1));
                         else if (key == "type") frame.Tool |= StringAt(text, After(text, colon + 1)) is { } type && Health.ToolTypes.Contains(type);
                     }
                     i = end;

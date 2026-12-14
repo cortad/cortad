@@ -87,9 +87,9 @@ public class HealthTests
     public void WithHealthOnABareNameGoesUnlessItNamesAToolAFunctionAnErrorOrASignal()
     {
         var clean = Clean.For(true, null);
-        var masked = Mask.Body("""{"messages":[{"role":"user","name":"ana_ruiz"},{"type":"function","function":{"name":"lookup","arguments":"{\"name\": \"Ana Ruiz\"}"}}],"tools":[{"name":"book_visit","input_schema":{}},{"Name":"Clinic Desk"}],"error":{"name":"HTTPError"},"signals":[{"name":"thumbs_up"}]}"""u8, "application/json", clean);
+        var masked = Mask.Body("""{"messages":[{"role":"user","name":"ana_ruiz"},{"type":"function","function":{"name":"lookup","arguments":"{\"name\": \"Ana Ruiz\"}"}}],"tools":[{"name":"book_visit","input_schema":{}},{"Name":"Clinic Desk"},{"name":"Jo Park","description":"care team","input":[],"args":"x"}],"error":{"name":"HTTPError"},"signals":[{"name":"thumbs_up"}]}"""u8, "application/json", clean);
 
-        Assert.Equal("""{"messages":[{"role":"user","name":"[redacted:name]"},{"type":"function","function":{"name":"lookup","arguments":"{\"name\": \"[redacted:name]\"}"}}],"tools":[{"name":"book_visit","input_schema":{}},{"Name":"[redacted:name]"}],"error":{"name":"HTTPError"},"signals":[{"name":"thumbs_up"}]}""", masked);
+        Assert.Equal("""{"messages":[{"role":"user","name":"[redacted:name]"},{"type":"function","function":{"name":"lookup","arguments":"{\"name\": \"[redacted:name]\"}"}}],"tools":[{"name":"book_visit","input_schema":{}},{"Name":"[redacted:name]"},{"name":"[redacted:name]","description":"care team","input":[],"args":"x"}],"error":{"name":"HTTPError"},"signals":[{"name":"thumbs_up"}]}""", masked);
     }
 
     [Fact]

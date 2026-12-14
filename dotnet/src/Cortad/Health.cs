@@ -111,9 +111,14 @@ internal static class Health
     static readonly char[] Spaces = [.. "\t\n\v\f\r \x00A0\x1680\x2028\x2029\x202F\x205F\x3000\xFEFF", .. Enumerable.Range(0x2000, 11).Select(c => (char)c)];
 
     // A bare `name` stays where it names a tool, a function, an error or a signal: in an object that also
-    // holds one of ToolKeys or a type in ToolTypes, or that sits under one of Naming. Every other is a
-    // person's.
-    public static readonly HashSet<string> ToolKeys = new(StringComparer.Ordinal) { "arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response" };
+    // holds one of ToolKeys with an object under it (or a string under "arguments"), or a type in
+    // ToolTypes, or that sits under one of Naming. Every other is a person's: a plain value beside a name
+    // is as likely an intake form's answer as a tool's.
+    public static readonly HashSet<string> ToolKeys = new(StringComparer.Ordinal) { "arguments", "input", "parameters", "args", "input_schema", "inputSchema", "response" };
+
+    // ToolKeys' rule for JSON text, read from the first character of the value.
+    public static bool ToolStart(string key, string text, int at) =>
+        at < text.Length && (text[at] == '{' || (key == "arguments" && text[at] == '"'));
     public static readonly HashSet<string> ToolTypes = new(StringComparer.Ordinal) { "function", "tool", "tool_use", "function_call", "tool-call" };
     public static readonly HashSet<string> Naming = new(StringComparer.Ordinal) { "error", "function", "signals" };
 
