@@ -133,6 +133,8 @@ type turn struct {
 	answering                                          atomic.Bool
 	delivered, body                                    buffer
 	deliveredType                                      string
+	// hidden is what the app hid on the turn (Hide), held here alone and never sent.
+	hidden []string
 	// req is the request a Handler turn answers, and once the handler returns a copy of the parts its
 	// ids are read from. They are read once, when the turn is encoded or a later call needs them.
 	req *http.Request
@@ -251,7 +253,7 @@ func (t *turn) inferred(userHeader string) {
 
 // later is the turn for a call made with a request's context once the request's own turn can take no
 // more (it has gone, it is full, or the request became a socket): a turn of the call's own, for the
-// same person and conversation.
+// same person and conversation, with the same words hidden.
 func (t *turn) later() *turn {
 	n := newTurn()
 	n.closed = true
@@ -260,6 +262,7 @@ func (t *turn) later() *turn {
 		t.inferred(w.userHeader)
 	}
 	n.user, n.userSource, n.conversation, n.conversationSource, n.visit = t.user, t.userSource, t.conversation, t.conversationSource, t.visit
+	n.hidden = append([]string(nil), t.hidden...)
 	t.mu.Unlock()
 	return n
 }

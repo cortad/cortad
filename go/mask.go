@@ -137,27 +137,55 @@ func luhn(s string) bool {
 // one: in a provider's body it is the app's own name for a person, often an email.
 var keep = map[string]bool{"id": true, "conversation": true, "model": true, "provider": true, "host": true, "role": true, "type": true, "finish": true, "method": true, "kind": true, "name": true, "tool_call_id": true, "tool_use_id": true, "call_id": true, "toolUseId": true, "object": true, "finish_reason": true, "stop_reason": true, "finishReason": true, "event": true, "index": true, "item_id": true, "response_id": true, "previous_response_id": true, "responseId": true, "modelVersion": true, "status": true, "system_fingerprint": true}
 
+// cleaner is the mask for one turn's strings (js/health.mjs's cleaner): pii's, then with health on
+// the health list's, then the words the app hid on the turn.
+type cleaner struct {
+	health bool
+	hidden *hider
+}
+
+func (c cleaner) words(text string) string {
+	text = scrub(text)
+	if c.health {
+		text = health(text)
+	}
+	return c.hidden.mask(text)
+}
+
+// kept is a kept name's value: emails and hidden words are all it loses.
+func (c cleaner) kept(text string) string {
+	return c.hidden.mask(email.ReplaceAllLiteralString(text, "[redacted:email]"))
+}
+
+// under is the label everything under key is masked as, with health on.
+func (c cleaner) under(key string) string {
+	if !c.health {
+		return ""
+	}
+	return keyed(key)
+}
+
 // maskBody masks the strings of a body as it crossed the network: JSON value by value, each event
 // of a stream or line of NDJSON the same way, and anything else as words.
-func maskBody(b []byte, typ string) string {
+func maskBody(b []byte, typ string, c cleaner) string {
 	if len(b) == 0 {
 		return ""
 	}
 	t := bytes.TrimSpace(b)
 	if len(t) > 0 && (t[0] == '{' || t[0] == '[') && json.Valid(t) {
-		return maskJSON(t)
+		return maskJSON(t, c)
 	}
 	if strings.Contains(typ, "event-stream") || bytes.HasPrefix(t, []byte("data:")) || bytes.HasPrefix(t, []byte("event:")) || strings.Contains(typ, "ndjson") || (len(t) > 0 && t[0] == '{') {
 		lines := strings.Split(string(b), "\n")
 		for i, line := range lines {
-			lines[i] = maskLine(line)
+			lines[i] = maskLine(line, c)
 		}
 		return strings.Join(lines, "\n")
 	}
-	return scrub(string(b))
+	return c.words(string(b))
 }
 
-func maskLine(line string) string {
+func maskLine(line string, c cleaner) string {
 	payload, prefix := line, ""
 	if strings.HasPrefix(line, "data:") {
 		prefix, payload = "data:", line[5:]
@@ -169,23 +197,23 @@ func maskLine(line string) string {
 	}
 	trimmed := strings.TrimRight(payload, "\r")
 	if json.Valid([]byte(trimmed)) {
-		return prefix + maskJSON([]byte(trimmed)) + payload[len(trimmed):]
+		return prefix + maskJSON([]byte(trimmed), c) + payload[len(trimmed):]
 	}
-	return prefix + scrub(payload)
+	return prefix + c.words(payload)
 }
 
-func maskJSON(b []byte) string {
+func maskJSON(b []byte, c cleaner) string {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
 	var v any
 	if d.Decode(&v) != nil {
-		return scrub(string(b))
+		return c.words(string(b))
 	}
 	var out bytes.Buffer
 	e := json.NewEncoder(&out)
 	e.SetEscapeHTML(false)
-	if e.Encode(masked(v, "")) != nil {
-		return scrub(string(b))
+	if e.Encode(masked(v, "", c)) != nil {
+		return c.words(string(b))
 	}
 	return strings.TrimSuffix(out.String(), "\n")
 }
@@ -204,24 +232,28 @@ func inline(s, key string) (string, bool) {
 	return "[inline " + strconv.Itoa(int(math.Round(float64(len(s))*3/4/1024))) + " KB]", true
 }
 
-func masked(v any, key string) any {
+func masked(v any, key string, c cleaner) any {
 	switch x := v.(type) {
 	case string:
 		if size, ok := inline(x, key); ok {
 			return size
 		}
 		if keep[key] {
-			return email.ReplaceAllLiteralString(x, "[redacted:email]")
+			return c.kept(x)
 		}
-		return scrub(x)
+		return c.words(x)
 	case map[string]any:
 		for k, item := range x {
-			x[k] = masked(item, k)
+			if label := c.under(k); label != "" {
+				x[k] = whole(item, label, c)
+			} else {
+				x[k] = masked(item, k, c)
+			}
 		}
 		return x
 	case []any:
 		for i, item := range x {
-			x[i] = masked(item, "")
+			x[i] = masked(item, "", c)
 		}
 		return x
 	}

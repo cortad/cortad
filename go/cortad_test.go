@@ -834,24 +834,24 @@ func TestMasking(t *testing.T) {
 			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
 		}
 	}
-	body := maskJSON([]byte(`{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}`))
+	body := maskJSON([]byte(`{"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv","model":"gpt-4o","seed":4111111111111111,"user":"ana@example.com","messages":[{"role":"user","content":"ana@example.com"}]}`), cleaner{})
 	for _, want := range []string{`"id":"chatcmpl-0123456789abcdefghijklmnopqrstuv"`, `"seed":4111111111111111`, `"user":"[redacted:email]"`, `"content":"[redacted:email]"`, `"role":"user"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("masked JSON %s lacks %s", body, want)
 		}
 	}
-	body = maskJSON([]byte(`{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}`))
+	body = maskJSON([]byte(`{"id":"chat:ana@example.com","messages":[{"role":"user","name":"ana@example.com","content":"hi"},{"role":"tool","tool_call_id":"call_0123456789abcdefghijklmnopqrstuv","name":"lookup","content":"ok"}]}`), cleaner{})
 	for _, want := range []string{`"id":"chat:[redacted:email]"`, `"name":"[redacted:email]"`, `"tool_call_id":"call_0123456789abcdefghijklmnopqrstuv"`, `"name":"lookup"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("masked JSON %s lacks %s", body, want)
 		}
 	}
 	image := strings.Repeat("iVBORw0KGgo", 400)
-	body = maskJSON([]byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,` + image + `"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"` + image + `"}}]}],"note":{"data":"` + image + `"}}`))
+	body = maskJSON([]byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,`+image+`"}}]}],"contents":[{"parts":[{"inlineData":{"mimeType":"audio/wav","data":"`+image+`"}}]}],"note":{"data":"`+image+`"}}`), cleaner{})
 	if strings.Contains(body, "iVBORw0KGgo") || strings.Count(body, `"[inline 3 KB]"`) != 3 {
 		t.Errorf("inline bytes left as %s", body)
 	}
-	stream := maskBody([]byte("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n"), "text/event-stream")
+	stream := maskBody([]byte("event: delta\ndata: {\"text\":\"ana@example.com\"}\n\ndata: [DONE]\n\n"), "text/event-stream", cleaner{})
 	if stream != "event: delta\ndata: {\"text\":\"[redacted:email]\"}\n\ndata: [DONE]\n\n" {
 		t.Errorf("masked stream %q", stream)
 	}

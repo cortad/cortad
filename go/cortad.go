@@ -66,6 +66,19 @@ func Conversation(ctx context.Context, id string) {
 	}
 }
 
+// Hide masks words the app knows, a patient's name from its records say, wherever they stand in the
+// current turn, in any case, as [redacted:hidden]: each phrase, and each of its words of two characters
+// or more. It works with or without CORTAD_MASK. The words stay in this process and are never sent.
+func Hide(ctx context.Context, phrases ...string) {
+	if t := turnIn(ctx); t != nil {
+		t.mu.Lock()
+		if !t.queued {
+			t.hidden = addHidden(t.hidden, phrases)
+		}
+		t.mu.Unlock()
+	}
+}
+
 // Flush sends every finished turn now and returns when they have gone or ctx is done. A server never
 // needs it; a program that exits straight after its last turn calls it first.
 func Flush(ctx context.Context) error {
