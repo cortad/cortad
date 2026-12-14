@@ -104,7 +104,7 @@ def keyed(key):
 
 
 # A bare `name` stays where it names a tool, a function, an error or a signal, as js/health.mjs says.
-_TOOL_KEYS = ("arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response")
+_TOOL_KEYS = ("arguments", "input", "parameters", "args", "input_schema", "inputSchema", "response")
 _TOOL_TYPES = frozenset(("function", "tool", "tool_use", "function_call", "tool-call"))
 _NAMING = frozenset(("error", "function", "signals"))
 
@@ -113,9 +113,21 @@ def _bare(key):
     return _plain(key) == "name"
 
 
+def _tool_value(key, value):
+    return isinstance(value, dict) or (key == "arguments" and isinstance(value, str))
+
+
+def _tool_start(key, c):
+    return c == "{" or (key == "arguments" and c == '"')
+
+
 def _names(holder, at):
     kind = holder.get("type")
-    return at in _NAMING or (isinstance(kind, str) and kind in _TOOL_TYPES) or any(k in holder for k in _TOOL_KEYS)
+    return (
+        at in _NAMING
+        or (isinstance(kind, str) and kind in _TOOL_TYPES)
+        or any(k in holder and _tool_value(k, holder[k]) for k in _TOOL_KEYS)
+    )
 
 
 def _keyed_in(key, holder, at):
@@ -201,7 +213,8 @@ _SPACE = re.compile("[^ \t\r\n]")
 
 def _tool_names(text):
     """Where JSON text names a tool, as js/health.mjs's toolNames: the position of each bare "name" key
-    whose object holds one of _TOOL_KEYS or a type in _TOOL_TYPES."""
+    whose object holds one of _TOOL_KEYS with an object after it (or a string after "arguments"), or a
+    type in _TOOL_TYPES."""
     found = set()
     opened = [([], False)]
 
@@ -227,8 +240,9 @@ def _tool_names(text):
                 names, tool = opened[-1]
                 if _bare(key):
                     names.append(i)
-                elif key in _TOOL_KEYS:
-                    opened[-1] = (names, True)
+                elif key in _TOOL_KEYS and not tool:
+                    value = _after(text, colon + 1)
+                    opened[-1] = (names, _tool_start(key, text[value:value + 1]))
                 elif key == "type" and not tool:
                     opened[-1] = (names, _string_at(text, _after(text, colon + 1)) in _TOOL_TYPES)
         m = _MARK.search(text, end)

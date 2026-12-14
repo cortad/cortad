@@ -197,8 +197,16 @@
       "masked": "[{\"type\": \"tool_use\", \"name\": \"lookup_patient\", \"input\": {\"name\": \"[redacted:name]\", \"dob\": \"[redacted:date]\"}}, {\"name\": \"[redacted:name]\"}]"
     },
     {
-      "text": "{\"tools\": [{\"name\": \"book_visit\", \"description\": \"Books a visit\"}, {\"Name\": \"Clinic Desk\"}], \"user\": {\"name\": \"Ana Ruiz\"}}",
-      "masked": "{\"tools\": [{\"name\": \"book_visit\", \"description\": \"Books a visit\"}, {\"Name\": \"[redacted:name]\"}], \"user\": {\"name\": \"[redacted:name]\"}}"
+      "text": "{\"tools\": [{\"name\": \"book_visit\", \"description\": \"Books a visit\", \"input_schema\": {\"type\": \"object\"}}, {\"Name\": \"Clinic Desk\"}], \"user\": {\"name\": \"Ana Ruiz\"}}",
+      "masked": "{\"tools\": [{\"name\": \"book_visit\", \"description\": \"Books a visit\", \"input_schema\": {\"type\": \"object\"}}, {\"Name\": \"[redacted:name]\"}], \"user\": {\"name\": \"[redacted:name]\"}}"
+    },
+    {
+      "text": "[{\"name\": \"Dr. Okafor\", \"description\": \"Cardiologist\"}, {\"name\": \"Ana Ruiz\", \"description\": \"Annual physical\"}, {\"name\": \"Ana Ruiz\", \"response\": \"Yes\"}]",
+      "masked": "[{\"name\": \"[redacted:name]\", \"description\": \"Cardiologist\"}, {\"name\": \"[redacted:name]\", \"description\": \"Annual physical\"}, {\"name\": \"[redacted:name]\", \"response\": \"Yes\"}]"
+    },
+    {
+      "text": "[{\"name\": \"Ana Ruiz\", \"input\": \"walk-in\", \"args\": [1], \"parameters\": null}, {\"name\": \"Ana Ruiz\", \"arguments\": 3}, {\"name\": \"lookup\", \"arguments\": \"{}\"}, {\"name\": \"book_visit\", \"description\": \"Books a visit\"}]",
+      "masked": "[{\"name\": \"[redacted:name]\", \"input\": \"walk-in\", \"args\": [1], \"parameters\": null}, {\"name\": \"[redacted:name]\", \"arguments\": 3}, {\"name\": \"lookup\", \"arguments\": \"{}\"}, {\"name\": \"[redacted:name]\", \"description\": \"Books a visit\"}]"
     },
     {
       "text": "{\"note\": \"a } b\", \"name\": \"Ana Ruiz\"} {\"note\": \"{\", \"name\": \"lookup\", \"args\": {}}",
@@ -740,6 +748,92 @@
         "Dr. [redacted:name]": {
           "id": "o-1"
         }
+      }
+    },
+    {
+      "body": {
+        "team": [
+          {
+            "name": "Dr. Okafor",
+            "description": "Cardiologist"
+          }
+        ],
+        "appointments": [
+          {
+            "name": "Ana Ruiz",
+            "description": "Annual physical"
+          }
+        ],
+        "intake": [
+          {
+            "name": "Ana Ruiz",
+            "response": "Yes"
+          },
+          {
+            "name": "Ana Ruiz",
+            "input": "walk-in",
+            "args": [
+              1
+            ],
+            "parameters": null,
+            "arguments": 3
+          }
+        ],
+        "tools": [
+          {
+            "name": "book_visit",
+            "description": "Books a visit",
+            "input_schema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "lookup",
+            "arguments": "{}"
+          }
+        ]
+      },
+      "masked": {
+        "team": [
+          {
+            "name": "[redacted:name]",
+            "description": "Cardiologist"
+          }
+        ],
+        "appointments": [
+          {
+            "name": "[redacted:name]",
+            "description": "Annual physical"
+          }
+        ],
+        "intake": [
+          {
+            "name": "[redacted:name]",
+            "response": "Yes"
+          },
+          {
+            "name": "[redacted:name]",
+            "input": "walk-in",
+            "args": [
+              1
+            ],
+            "parameters": null,
+            "arguments": 3
+          }
+        ],
+        "tools": [
+          {
+            "name": "book_visit",
+            "description": "Books a visit",
+            "input_schema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "lookup",
+            "arguments": "{}"
+          }
+        ]
       }
     }
   ],
