@@ -3,6 +3,7 @@ package cortad
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"sort"
 )
 
@@ -47,11 +48,23 @@ func sortedObject(m map[string]any) object {
 	return o
 }
 
-// decodeJSON reads one JSON value, objects as object and numbers as json.Number.
-func decodeJSON(d *json.Decoder) (any, error) {
+// mostDepth is encoding/json's own nesting limit. Decoder.Token does not keep it, and every pass
+// over a decoded body recurses once per level, so decodeJSON keeps it itself.
+const mostDepth = 10_000
+
+var errTooDeep = errors.New("cortad: JSON nested too deep")
+
+// decodeJSON reads one JSON value, objects as object and numbers as json.Number. depth is how many
+// objects and lists the value sits inside.
+func decodeJSON(d *json.Decoder, depth int) (any, error) {
 	tok, err := d.Token()
 	if err != nil {
 		return nil, err
+	}
+	if tok == json.Delim('{') || tok == json.Delim('[') {
+		if depth++; depth > mostDepth {
+			return nil, errTooDeep
+		}
 	}
 	switch tok {
 	case json.Delim('{'):
@@ -61,7 +74,7 @@ func decodeJSON(d *json.Decoder) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			v, err := decodeJSON(d)
+			v, err := decodeJSON(d, depth)
 			if err != nil {
 				return nil, err
 			}
@@ -72,7 +85,7 @@ func decodeJSON(d *json.Decoder) (any, error) {
 	case json.Delim('['):
 		list := []any{}
 		for d.More() {
-			v, err := decodeJSON(d)
+			v, err := decodeJSON(d, depth)
 			if err != nil {
 				return nil, err
 			}

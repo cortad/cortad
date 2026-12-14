@@ -113,6 +113,18 @@ func TestKeysAreMaskedOnceAndToldApartInTheirOrder(t *testing.T) {
 	}
 }
 
+func TestABodyNestedPastTheLimitIsMaskedAsText(t *testing.T) {
+	nested := func(depth int) string {
+		return strings.Repeat("[ ", depth) + `"ana@example.com"` + strings.Repeat(" ]", depth)
+	}
+	if got, want := maskJSON([]byte(nested(mostDepth)), cleaner{}), strings.Repeat("[", mostDepth)+`"[redacted:email]"`+strings.Repeat("]", mostDepth); got != want {
+		t.Errorf("at the limit the body was not masked as JSON: %.80s", got)
+	}
+	if got, want := maskJSON([]byte(nested(mostDepth+1)), cleaner{}), strings.Repeat("[ ", mostDepth+1)+`"[redacted:email]"`+strings.Repeat(" ]", mostDepth+1); got != want {
+		t.Errorf("past the limit the body was not masked as text: %.80s", got)
+	}
+}
+
 // ask serves one turn that names a patient in its traits, hides the patient's name and speaks of them,
 // and returns it as it reached Cortad.
 func ask(t *testing.T, mask string) (rawTurn, string) {

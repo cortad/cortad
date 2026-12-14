@@ -249,7 +249,7 @@ func maskLine(line string, c cleaner) string {
 func maskJSON(b []byte, c cleaner) string {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
-	v, err := decodeJSON(d)
+	v, err := decodeJSON(d, 0)
 	if err != nil {
 		return c.words(string(b))
 	}
