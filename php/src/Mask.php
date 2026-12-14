@@ -18,7 +18,7 @@ final class Mask
     /** The spaces JavaScript's \s takes beyond ASCII, as UTF-8: U+00A0, U+1680, U+2000-200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF. */
     private const WIDE_SPACE = '#\xC2\xA0|\xE1\x9A\x80|\xE2\x80[\x80-\x8A\xA8\xA9\xAF]|\xE2\x81\x9F|\xE3\x80\x80|\xEF\xBB\xBF#';
 
-    private const UNREADABLE = '[redacted:unreadable]';
+    public const UNREADABLE = '[redacted:unreadable]';
 
     private const PII = [
         ['key', '-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]{0,8192}?-----END [A-Z ]{0,40}PRIVATE KEY-----'],
@@ -88,44 +88,74 @@ final class Mask
     }
 
     /** Masks a body as it crossed the network: JSON value by value, a stream line by line, else words. */
-    public static function body(string $bytes, string $type): string
+    public static function body(string $bytes, string $type, ?Clean $clean = null): string
     {
         if ($bytes === '') {
             return '';
         }
+        $clean ??= Clean::plain();
         $trimmed = trim($bytes);
         $first = $trimmed[0] ?? '';
         if (($first === '{' || $first === '[') && self::decode($trimmed, $value)) {
-            return self::encode(self::value($value));
+            return self::encode(self::value($value, '', $clean));
         }
         $lines = str_contains($type, 'event-stream') || str_contains($type, 'ndjson')
             || str_starts_with($trimmed, 'data:') || str_starts_with($trimmed, 'event:') || $first === '{';
         if ($lines) {
-            return implode("\n", array_map(self::line(...), explode("\n", $bytes)));
+            return implode("\n", array_map(static fn (string $line): string => self::line($line, $clean), explode("\n", $bytes)));
         }
 
-        return self::scrub($bytes);
+        return $clean->scrub($bytes);
     }
 
     /**
      * Masks a decoded JSON value, or a traits array. The values of the names in KEEP are masked for email
      * addresses alone, and an image or a sound sent inline leaves as its size.
      */
-    public static function value(mixed $value, string $key = ''): mixed
+    public static function value(mixed $value, string $key = '', ?Clean $clean = null): mixed
     {
+        $clean ??= Clean::plain();
+        if (($label = $clean->label($key)) !== null) {
+            return self::whole($value, $label);
+        }
         if (is_string($value)) {
-            return self::inline($value, $key) ?? (isset(self::keep()[$key]) ? self::emails($value) : self::scrub($value));
+            return self::inline($value, $key) ?? (isset(self::keep()[$key]) ? $clean->kept($value) : $clean->scrub($value));
         }
         if ($value instanceof \stdClass) {
             foreach ($value as $name => $item) {
-                $value->{$name} = self::value($item, (string) $name);
+                $value->{$name} = self::value($item, (string) $name, $clean);
             }
 
             return $value;
         }
         if (is_array($value)) {
             foreach ($value as $name => $item) {
-                $value[$name] = self::value($item, is_string($name) ? $name : '');
+                $value[$name] = self::value($item, is_string($name) ? $name : '', $clean);
+            }
+        }
+
+        return $value;
+    }
+
+    /** Everything under a key that names a person, a birth date, an address or a record number. */
+    private static function whole(mixed $value, string $label): mixed
+    {
+        if ($value === '') {
+            return $value;
+        }
+        if (is_string($value) || is_int($value) || is_float($value)) {
+            return "[redacted:{$label}]";
+        }
+        if ($value instanceof \stdClass) {
+            foreach ($value as $name => $item) {
+                $value->{$name} = isset(self::keep()[(string) $name]) && is_string($item) ? self::emails($item) : self::whole($item, $label);
+            }
+
+            return $value;
+        }
+        if (is_array($value)) {
+            foreach ($value as $name => $item) {
+                $value[$name] = is_string($name) && isset(self::keep()[$name]) && is_string($item) ? self::emails($item) : self::whole($item, $label);
             }
         }
 
@@ -143,12 +173,12 @@ final class Mask
     }
 
     /** An id or a name can be an email address; masking one leaves every other id as the evaluation needs it. */
-    private static function emails(string $value): string
+    public static function emails(string $value): string
     {
         return preg_replace('/' . self::PII[array_search('email', array_column(self::PII, 0), true)][1] . '/', '[redacted:email]', $value) ?? self::UNREADABLE;
     }
 
-    private static function line(string $line): string
+    private static function line(string $line, Clean $clean): string
     {
         $prefix = '';
         $payload = $line;
@@ -164,10 +194,10 @@ final class Mask
         }
         $trimmed = rtrim($payload, "\r");
         if (self::decode($trimmed, $value)) {
-            return $prefix . self::encode(self::value($value)) . substr($payload, strlen($trimmed));
+            return $prefix . self::encode(self::value($value, '', $clean)) . substr($payload, strlen($trimmed));
         }
 
-        return $prefix . self::scrub($payload);
+        return $prefix . $clean->scrub($payload);
     }
 
     private static function decode(string $json, mixed &$value): bool

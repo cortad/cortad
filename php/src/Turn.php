@@ -33,6 +33,9 @@ final class Turn
     public string $deliveredType = '';
     public bool $queued = false;
 
+    /** @var array<string, true> the words Cortad::hide named, kept in the process and never sent */
+    public array $hidden = [];
+
     /** True once the first model call began: what the app writes to the person from here is kept. */
     public bool $answering = false;
 

@@ -50,6 +50,15 @@ final class Cortad
         });
     }
 
+    /**
+     * Masks these words (a patient's name, say) wherever they stand in the current turn, as
+     * [redacted:hidden]: each phrase and each word of it, in any case. They never leave the app.
+     */
+    public static function hide(string|array ...$phrases): void
+    {
+        Guard::run('hiding words', static fn () => Runtime::get()->hide($phrases));
+    }
+
     /** Names the conversation the current turn belongs to, where the request does not. */
     public static function conversation(mixed $id): void
     {

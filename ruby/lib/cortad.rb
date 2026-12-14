@@ -44,6 +44,13 @@ module Cortad
       nil
     end
 
+    # Masks these words (a patient's name, say) wherever they stand in the current turn, as
+    # [redacted:hidden]: each phrase and each word of it, in any case. They never leave the app.
+    def hide(*phrases)
+      guard(:server) { Store.current&.hide(phrases) }
+      nil
+    end
+
     # Names the conversation the current turn belongs to, where the request does not.
     def conversation(id)
       guard(:server) do

@@ -51,6 +51,23 @@ final class Settings
         return 'HTTP_' . strtoupper(str_replace('-', '_', $name));
     }
 
+    /**
+     * CORTAD_MASK=health masks a health conversation's identifiers too (Health). Any other value turns it
+     * on as well, with a warning: a misspelled opt-in must not send what it meant to mask.
+     */
+    public static function health(): bool
+    {
+        $value = strtolower(trim(self::env('CORTAD_MASK')));
+        if ($value === '') {
+            return false;
+        }
+        if ($value !== 'health') {
+            Guard::warn('mask', 'CORTAD_MASK is not "health"; health masking is on.');
+        }
+
+        return true;
+    }
+
     public static function truthy(string $value): bool
     {
         return in_array(strtolower($value), ['1', 'true', 'yes'], true);

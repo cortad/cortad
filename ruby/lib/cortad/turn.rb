@@ -1,7 +1,9 @@
 require "securerandom"
+require "set"
 require_relative "buffer"
 require_relative "call"
 require_relative "clock"
+require_relative "health"
 require_relative "late"
 
 module Cortad
@@ -46,6 +48,14 @@ module Cortad
     def name_conversation(id)
       sync { @conversation, @conversation_source = id, "app" }
     end
+
+    # Words masked wherever they stand in this turn (Cortad.hide). Once the turn is queued they are read
+    # for its encoding, and none is added after.
+    def hide(phrases)
+      sync { Health.hide(@hidden ||= Set.new, phrases) unless @queued }
+    end
+
+    def hidden = sync { @hidden&.dup }
 
     # What the request itself showed, where the app has not said: filled in once, when it ends.
     def infer(who)

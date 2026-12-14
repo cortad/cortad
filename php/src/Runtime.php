@@ -71,7 +71,7 @@ final class Runtime
             return $this->refuse('CORTAD_URL is not Cortad, so Deming is off.');
         }
 
-        return $this->wire = new Wire($api . '/v1/turns', $key, Settings::release());
+        return $this->wire = new Wire($api . '/v1/turns', $key, Settings::release(), Settings::health());
     }
 
     /**
@@ -116,6 +116,19 @@ final class Runtime
             [$turn->user, $turn->userSource] = [$user, 'app'];
         } else {
             $this->ambientUser = $user;
+        }
+    }
+
+    /**
+     * Words masked wherever they stand in the open request's turn.
+     *
+     * @param array<mixed> $phrases
+     */
+    public function hide(array $phrases): void
+    {
+        $turn = $this->current;
+        if ($turn !== null && !$turn->queued) {
+            $turn->hidden = Health::hide($turn->hidden, $phrases);
         }
     }
 
