@@ -100,7 +100,7 @@ module Cortad
     UNBRACE = "}".ord
 
     # A bare `name` stays where it names a tool, a function, an error or a signal, as js/health.mjs says.
-    TOOL_KEYS = %w[arguments input parameters args description input_schema inputSchema response].freeze
+    TOOL_KEYS = %w[arguments input parameters args input_schema inputSchema response].freeze
     TOOL_TYPES = %w[function tool tool_use function_call tool-call].freeze
     NAMING = %w[error function signals].freeze
 
@@ -129,8 +129,12 @@ module Cortad
     def bare?(key) = key.is_a?(String) && key.delete(" _-").downcase == "name"
 
     def names?(holder, at)
-      NAMING.include?(at) || TOOL_TYPES.include?(holder["type"]) || TOOL_KEYS.any? { holder.key?(_1) }
+      NAMING.include?(at) || TOOL_TYPES.include?(holder["type"]) || TOOL_KEYS.any? { tool_value?(_1, holder[_1]) }
     end
+
+    def tool_value?(key, value) = value.is_a?(Hash) || (key == "arguments" && value.is_a?(String))
+
+    def tool_start?(key, byte) = byte == BRACE || (key == "arguments" && byte == QUOTE)
 
     # keyed, but a bare name in an object (holder, found under at) that names a tool stays.
     def keyed_in(key, holder, at)
@@ -200,7 +204,8 @@ module Cortad
     end
 
     # Where JSON text names a tool, as js/health.mjs's toolNames: the byte offset of each bare "name" key
-    # whose object holds one of TOOL_KEYS or a type in TOOL_TYPES. Braces are counted outside strings.
+    # whose object holds one of TOOL_KEYS with an object after it (or a string after "arguments"), or a
+    # type in TOOL_TYPES. Braces are counted outside strings.
     def tool_names(bytes)
       found = Set.new
       frames = [[[], false]]
@@ -219,7 +224,7 @@ module Cortad
           key = bytes.byteslice(i + 1, at - i - 2)
           frame = frames.last
           if bare?(key) then frame[0] << i
-          elsif TOOL_KEYS.include?(key) then frame[1] = true
+          elsif TOOL_KEYS.include?(key) && !frame[1] then frame[1] = tool_start?(key, bytes.getbyte(after(bytes, colon + 1)))
           elsif key == "type" && !frame[1] then frame[1] = TOOL_TYPES.include?(string_at(bytes, after(bytes, colon + 1)))
           end
         end

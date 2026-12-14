@@ -158,7 +158,7 @@ final class Mask
         return $value;
     }
 
-    private static function isObject(mixed $value): bool
+    public static function isObject(mixed $value): bool
     {
         return $value instanceof \stdClass || (is_array($value) && $value !== [] && !array_is_list($value));
     }
