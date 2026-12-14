@@ -2,15 +2,16 @@ package com.cortad;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.MatchResult;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * What CORTAD_MASK=health masks on top of {@link Pii}: js/health.mjs's list, written as it is there and
- * applied in its order, one pattern at a time. Each pattern is (cue)(value): the cue stays, the value goes.
- * The word edge is spelled out in ASCII as {@link Pii} spells it, and Java's {@code \d} is ASCII already.
- * test/fixtures/health.json holds the texts every runtime must mask alike.
+ * What CORTAD_MASK=health masks on top of {@link Pii}: js/health.mjs's list, each pattern labelled by its
+ * HIPAA Safe Harbor category, written as it is there and applied in its order, one pattern at a time. Each
+ * pattern is (cue)(value): the cue stays, the value goes. The word edge is spelled out in ASCII as
+ * {@link Pii} spells it, and Java's {@code \d} is ASCII already. test/fixtures/health.json holds the texts
+ * every runtime must mask alike.
  */
 final class Health {
     private static final String UPPER = "A-Z\\u00C0-\\u00D6\\u00D8-\\u00DE";
@@ -23,17 +24,58 @@ final class Health {
     private static final String DAY = "\\d{1,2}(?:st|nd|rd|th)?";
     private static final String OVER_89 = "(?:9\\d|1[0-4]\\d)";
 
+    // A cue's tail ("ID", "no.", "number", "#", ":") and the values a cue names.
+    private static final String SUFFIX = "(?:[ \\t]{0,8}(?:ID|Id|id|[Nn]o\\.?|[Nn]umber|#))?[ \\t]{0,8}[:#=]?[ \\t]{0,8}";
+    private static final String NUMBERED = "[ \\t]{0,8}(?:ID|[Nn]o\\.?|[Nn]umber|#)";
+    private static final String NUMBER = "\\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}-?\\d[A-Za-z0-9-]{1,40}";
+    private static final String PLATE = "\\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}[ -]?\\d[A-Za-z0-9-]{1,40}";
+    private static final String DIALED = "\\+?\\(?\\d[\\d \\t().-]{5,24}\\d";
+    // A number scrub already masked is labelled again by the cue before it: an NHS number reads as a phone.
+    private static final String SCRUBBED = "\\(?\\[redacted:(?:phone|card|ssn|iban)\\]";
+    // Inline media after scrub, which may have masked runs of it as [redacted:token].
+    private static final String MEDIA = "/[A-Za-z0-9.+-]{1,40};base64,[A-Za-z0-9+/=_:\\[\\]-]*";
+    // Medicare's beneficiary identifier: its letters leave out B, I, L, O, S and Z.
+    private static final String MBI = "AC-HJKMNP-RT-Y";
+    private static final String HEX = "[0-9A-Fa-f]{1,4}";
+
+    private static String cued(String cues) {
+        return cued(cues, SCRUBBED + "|" + NUMBER);
+    }
+
+    private static String cued(String cues, String value) {
+        return "(\\b(?:" + cues + ")" + SUFFIX + ")(" + value + ")";
+    }
+
     static final List<Pii.Kind> KINDS = List.of(
             new Pii.Kind("url", "()(\\b(?:[Hh][Tt][Tt][Pp][Ss]?://|www\\.)[^ \\t\\r\\n\"'<>]{0,2048}[^ \\t\\r\\n\"'<>.,;:!?)\\]])"),
-            new Pii.Kind("id", "(\\b(?:MRN|NHS|NPI|VIN|[Mm]edical[ \\t]{1,8}[Rr]ecord|[Mm]ember|[Pp]olicy|[Aa]ccount|[Aa]cct|[Ll]icen[cs]e|[Pp]atient|[Cc]laim|[Ss]ubscriber|[Bb]eneficiary|[Ii]nsurance|[Hh]ealth[ \\t]{1,8}[Pp]lan|[Cc]ertificate|[Ss]erial|[Pp]late)(?:[ \\t]{0,8}(?:ID|Id|id|[Nn]o\\.?|[Nn]umber|#))?[ \\t]{0,8}[:#=]?[ \\t]{0,8})(\\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}-?\\d[A-Za-z0-9-]{1,40})"),
+            new Pii.Kind("photo", "()(\\bdata:(?:image|video)" + MEDIA + ")"),
+            new Pii.Kind("biometric", "()(\\bdata:audio" + MEDIA + ")"),
+            new Pii.Kind("biometric", "(\\b(?:[Ff]ingerprint|[Ff]ace[ \\t]?print|[Vv]oice[ \\t]?print|[Rr]etinal?[ \\t]{1,8}scan|[Ii]ris[ \\t]{1,8}scan|[Bb]iometric)(?:[ \\t]{1,8}(?:ID|[Tt]emplate|[Hh]ash|[Dd]ata))?[ \\t]{0,8}[:=][ \\t]{0,8})([^ \\t\\r\\n\"',;]{4,2048})"),
+            new Pii.Kind("fax", cued("FAX|[Ff]ax", SCRUBBED + "|" + DIALED)),
+            new Pii.Kind("phone", cued("PHONE|[Pp]hone|[Tt]elephone|TEL|[Tt]el\\.?|[Mm]obile|[Cc]ell[ \\t]?[Pp]hone|[Cc]ontact[ \\t]{1,8}[Nn]umber", DIALED)),
+            new Pii.Kind("ssn", cued("SSN|[Ss]ocial[ \\t]{1,8}[Ss]ecurity", "\\d{3}[ \\t-]?\\d{2}[ \\t-]?\\d{4}\\b")),
+            new Pii.Kind("mrn", cued("MRN|NHS|[Mm]edical[ \\t]{1,8}[Rr]ecords?|[Pp]atient")),
+            new Pii.Kind("health-plan", cued("[Mm]ember|[Pp]olicy|[Ss]ubscriber|[Bb]eneficiary|[Ii]nsurance|[Hh]ealth[ \\t]{1,8}[Pp]lan|[Cc]laim|MBI|[Mm]edica(?:re|id)" + NUMBERED + "|[Gg]roup" + NUMBERED)),
+            new Pii.Kind("health-plan", "()(\\b[1-9][" + MBI + "][" + MBI + "0-9]\\d-?[" + MBI + "][" + MBI + "0-9]\\d-?[" + MBI + "]{2}\\d{2}\\b)"),
+            new Pii.Kind("account", cued("[Aa]ccount|[Aa]cct|[Ii]nvoice")),
+            new Pii.Kind("vehicle", cued("VIN|[Vv]ehicle|[Ll]icen[cs]e[ \\t]{1,8}[Pp]late|[Pp]late|[Rr]egistration" + NUMBERED, SCRUBBED + "|" + PLATE)),
+            new Pii.Kind("license", cued("[Ll]icen[cs]e|[Cc]ertificate|[Pp]assport|DEA|NPI")),
+            new Pii.Kind("device", cued("[Ss]erial|S/N|SN|[Dd]evice|UDI|IMEI")),
+            new Pii.Kind("device", "()(\\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\\b)"),
+            new Pii.Kind("ip", "()(\\b(?:" + HEX + ":){7}" + HEX + "\\b|\\b(?:" + HEX + ":){1,7}:" + HEX + "(?::" + HEX + "){0,6}\\b)"),
+            new Pii.Kind("id", cued("ID|[Ii]dentifier|[Cc]ase" + NUMBERED + "|[Rr]eference" + NUMBERED + "|[Tt]ax" + NUMBERED, NUMBER)),
             new Pii.Kind("id", "()(\\b[A-Za-z]{0,3}\\d{6,}\\b)"),
+            new Pii.Kind("vehicle", "()(\\b[A-HJ-NPR-Z0-9]{8}[0-9X][A-HJ-NPR-Z0-9]{2}\\d{6}\\b)"),
             new Pii.Kind("date", "()(\\b(?:\\d{4}[/.-]\\d{1,2}[/.-]\\d{1,2}(?:T\\d{1,2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?|\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2}))\\b)"),
             new Pii.Kind("date", "()(\\b(?:" + MONTH + "[ \\t]{1,8}" + DAY + "(?:,?[ \\t]{1,8}\\d{4})?|" + DAY + "[ \\t]{1,8}(?:of[ \\t]{1,8})?" + MONTH + "(?:,?[ \\t]{1,8}\\d{4})?|" + MONTH + ",?[ \\t]{1,8}\\d{4})\\b)"),
+            new Pii.Kind("date", "(\\b(?:[Aa]dmitted|[Dd]ischarged|[Dd]ied|[Bb]orn|DOB|[Dd]ate[ \\t]{1,8}of[ \\t]{1,8}(?:[Bb]irth|[Dd]eath|[Aa]dmission|[Dd]ischarge|[Ss]ervice))(?:[ \\t]{1,8}on)?[ \\t]{0,8}:?[ \\t]{0,8})(\\d{1,2}[/-]\\d{1,2}\\b)"),
             new Pii.Kind("age", "()(\\b" + OVER_89 + "[ \\t-]{0,8}(?:[Yy]ears?|[Yy]rs?|[Yy]/?[Oo])(?:[ \\t-]{0,8}[Oo]ld)?\\b)"),
             new Pii.Kind("age", "(\\b[Aa]ged?[ \\t]{0,8}:?[ \\t]{0,8})(" + OVER_89 + "\\b)"),
             new Pii.Kind("address", "()(\\b\\d{1,6}[A-Za-z]?[ \\t]{1,8}(?:[A-Z0-9][A-Za-z0-9.'-]*[ \\t]{1,8}){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Close|Crescent|Parkway|Pkwy|Highway|Hwy|Square|Sq|Circle|Cir|street|avenue|road|lane|drive|court|way|place)\\b\\.?)"),
             new Pii.Kind("address", "(\\b(?:(?:ZIP|[Zz]ip)(?:[ \\t]?[Cc]ode)?|[Pp]ost(?:al)?[ \\t]?[Cc]ode)[ \\t]{0,8}:?[ \\t]{0,8})(\\d{5}(?:-\\d{4})?\\b|[A-Z]{1,2}\\d[A-Z\\d]?[ \\t]?\\d[A-Z]{2}\\b)"),
             new Pii.Kind("address", "()(\\b[A-Z]{2}[ \\t]{1,8}\\d{5}(?:-\\d{4})?\\b|\\b[A-Z]{1,2}\\d[A-Z\\d]?[ \\t]\\d[A-Z]{2}\\b)"),
+            new Pii.Kind("address", "(\\b(?:[Cc]ity|[Tt]own|[Cc]ounty|[Pp]recinct)[ \\t]{0,8}[:=][ \\t]{0,8}|\\b(?:[Ll]ives?|[Ll]iving|[Rr]esides?|[Rr]esiding)[ \\t]{1,8}in[ \\t]{1,8})(" + CAPITALIZED + ")"),
+            new Pii.Kind("address", "()(\\b(?:" + WORD + "[ \\t]{1,8}){1,3}(?:County|Parish|Borough)\\b)"),
             new Pii.Kind("name", "(\\b(?:Mr|Mrs|Ms|Miss|Mx|[Dd]r|Prof|Mme|Mlle|Sr|Sra|Herr|Frau)\\.?[ \\t]{1,8})(" + CAPITALIZED + ")"),
             new Pii.Kind("name", "(\\b(?:[Mm]y[ \\t]{1,8}name[ \\t]{1,8}is|[Mm]y[ \\t]{1,8}name's|[Nn]ame[ \\t]{1,8}is|[Cc]all[ \\t]{1,8}me|(?:[Ff]ull|[Ff]irst|[Ll]ast|[Mm]iddle|[Gg]iven|[Ff]amily|[Mm]aiden|[Pp]atient)?[ \\t]{0,8}[Nn]ame[ \\t]{0,8}[:=]|[Pp]atient[ \\t]{0,8}[:=]|[Ss]urname[ \\t]{0,8}[:=]?)[ \\t]{0,8})(" + NAME + ")"),
             new Pii.Kind("name", "(\\b(?:I[ \\t]{1,8}am|I'm|I\\u2019m|[Tt]his[ \\t]{1,8}is|[Nn]amed|[Cc]alled|[Pp]atient|[Ss]on|[Dd]aughter|[Ww]ife|[Hh]usband|[Mm]other|[Ff]ather|[Bb]rother|[Ss]ister|[Mm]om|[Mm]um|[Dd]ad|[Pp]artner|[Cc]aregiver|[Cc]arer|[Gg]rand(?:mother|father|ma|pa)|[Ff]riend|[Nn]urse|[Dd]octor|[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear|[Tt]hanks|[Tt]hank[ \\t]{1,8}you)[ \\t]{0,8},?[ \\t]{1,8})(" + CAPITALIZED + ")"));
@@ -49,11 +91,25 @@ final class Health {
 
     private static final List<Key> KEYS = List.of(
             new Key("name", Pattern.compile("(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)")),
-            new Key("date", Pattern.compile("(?:dob|dateofbirth|birthdate|birthday)")),
-            new Key("address", Pattern.compile("(?:address(?:line\\d?)?|streetaddress|street|city|town|zip|zipcode|postalcode|postcode)")),
-            new Key("id", Pattern.compile("(?:mrn|medicalrecordnumber|nhsnumber|memberid|policynumber|insuranceid)")));
+            new Key("date", Pattern.compile("(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)")),
+            new Key("address", Pattern.compile("(?:(?:home|mailing|street)?address(?:line\\d?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)")),
+            new Key("phone", Pattern.compile("(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)")),
+            new Key("fax", Pattern.compile("(?:fax|faxnumber)")),
+            new Key("email", Pattern.compile("(?:email|emailaddress)")),
+            new Key("ssn", Pattern.compile("(?:ssn|socialsecuritynumber)")),
+            new Key("mrn", Pattern.compile("(?:mrn|medicalrecordnumber|patientid|nhsnumber)")),
+            new Key("health-plan", Pattern.compile("(?:memberid|membernumber|policynumber|policyid|insuranceid|insurancenumber|subscriberid|groupnumber|beneficiaryid|healthplanid|mbi|medicareid|medicaidid|claimnumber|claimid)")),
+            new Key("account", Pattern.compile("(?:accountnumber|acctnumber|bankaccount|iban|cardnumber)")),
+            new Key("license", Pattern.compile("(?:licen[cs]enumber|drivers?licen[cs]e|passport|passportnumber|certificatenumber|npi|dea)")),
+            new Key("vehicle", Pattern.compile("(?:vin|licen[cs]eplate|plate|platenumber|vehicleid)")),
+            new Key("device", Pattern.compile("(?:serial|serialnumber|deviceid|udi|imei|macaddress)")),
+            new Key("ip", Pattern.compile("(?:ip|ipaddress)")),
+            new Key("biometric", Pattern.compile("(?:fingerprint|voiceprint|faceprint|biometric|biometrics)")),
+            new Key("photo", Pattern.compile("(?:photo|photograph|picture|avatar|headshot|selfie|portrait|profilephoto|profilepicture)")),
+            new Key("id", Pattern.compile("(?:username|nationalid|governmentid|taxid)")));
     private static final Pattern KEY_SEPARATORS = Pattern.compile("[ _-]");
-    private static final Pattern KEYED_TEXT = Pattern.compile("(\"([A-Za-z][A-Za-z0-9_ -]{0,39})\"[ \\t]*:[ \\t]*\")([^\"\\\\\\n]+)");
+    private static final Pattern JSON_KEY = Pattern.compile("\"([A-Za-z][A-Za-z0-9_ -]{0,39})\"[ \\t\\r\\n]*:[ \\t\\r\\n]*");
+    private static final Set<String> LEFT = Set.of("", "\"\"", "null", "true", "false");
 
     private Health() {}
 
@@ -72,7 +128,7 @@ final class Health {
             return text;
         }
         try {
-            String out = KEYED_TEXT.matcher(text).replaceAll(Health::keyedValue);
+            String out = keyedText(text);
             for (Compiled c : COMPILED) {
                 out = c.pattern().matcher(out).replaceAll(c.replacement());
             }
@@ -82,9 +138,66 @@ final class Health {
         }
     }
 
-    /** A JSON key and its string value written out as text lose the value when the key names an identifier. */
-    private static String keyedValue(MatchResult m) {
-        String label = keyed(m.group(2));
-        return Matcher.quoteReplacement(label == null ? m.group() : m.group(1) + "[redacted:" + label + "]");
+    /**
+     * JSON written out as text (a tool's arguments, say): the value under a key {@link #keyed} names goes whole
+     * as {@code "[redacted:<label>]"}, a string, a number, or an object or a list with all it holds. A value
+     * cut short runs to the end of the text, and that goes too. Empty strings, null, true and false stay.
+     */
+    private static String keyedText(String text) {
+        Matcher m = JSON_KEY.matcher(text);
+        StringBuilder out = null;
+        int from = 0;
+        for (int at = 0; m.find(at); ) {
+            String label = keyed(m.group(1));
+            at = m.end();
+            if (label == null) {
+                continue;
+            }
+            int end = valueEnd(text, at);
+            if (LEFT.contains(text.substring(at, end))) {
+                continue;
+            }
+            if (out == null) {
+                out = new StringBuilder(text.length());
+            }
+            out.append(text, from, at).append("\"[redacted:").append(label).append("]\"");
+            from = at = end;
+        }
+        return out == null ? text : out.append(text, from, text.length()).toString();
+    }
+
+    /** Where the JSON value at {@code at} ends, or the end of the text for one cut short. */
+    private static int valueEnd(String text, int at) {
+        char open = at < text.length() ? text.charAt(at) : 0;
+        if (open == '"') {
+            for (int i = at + 1; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    return i + 1;
+                }
+            }
+            return text.length();
+        }
+        if (open == '{' || open == '[') {
+            int depth = 0;
+            for (int i = at; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c == '"') {
+                    i = valueEnd(text, i) - 1;
+                } else if (c == '{' || c == '[') {
+                    depth++;
+                } else if ((c == '}' || c == ']') && --depth == 0) {
+                    return i + 1;
+                }
+            }
+            return text.length();
+        }
+        int i = at;
+        while (i < text.length() && ",}] \t\r\n".indexOf(text.charAt(i)) < 0) {
+            i++;
+        }
+        return i;
     }
 }

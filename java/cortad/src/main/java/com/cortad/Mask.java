@@ -172,23 +172,24 @@ final class Mask implements JsonMask.Values {
         return inline != null ? inline : KEEP.contains(key) ? kept(text) : text(text);
     }
 
-    /** With health on, everything under a key that names an identifier goes whole, numbers too. */
+    /** With health on, everything under a key that names an identifier goes whole, numbers and kept names too. */
     @Override
     public JsonMask.Values under(String key) {
         String label = health ? Health.keyed(key) : null;
         return label == null ? this : new Whole(label);
     }
 
-    /** Everything under a key that names an identifier, as js/health.mjs's whole: a kept name's value is masked for emails alone. */
+    /** Everything under a key that names an identifier, as js/health.mjs's whole: kept names too, and a keyed key further down gives its own label. */
     private record Whole(String label) implements JsonMask.Values {
         @Override
         public String string(String key, String text) {
-            return KEEP.contains(key) ? emails(text) : text.isEmpty() ? text : "[redacted:" + label + "]";
+            return text.isEmpty() ? text : "[redacted:" + label + "]";
         }
 
         @Override
         public JsonMask.Values under(String key) {
-            return this;
+            String inner = Health.keyed(key);
+            return inner == null ? this : new Whole(inner);
         }
 
         @Override

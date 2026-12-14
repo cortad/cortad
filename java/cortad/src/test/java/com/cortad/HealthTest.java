@@ -41,6 +41,15 @@ class HealthTest {
     }
 
     @Test
+    void everyBodyOfTheFixtureIsMaskedAsJavaScriptMasksIt() throws Exception {
+        Mask health = Mask.of(true, List.of());
+        for (Doc c : fixture().at("bodies").items()) {
+            String body = c.at("body").toString();
+            assertEquals(c.at("masked").toString(), new Doc(Json.parse(health.json(body))).toString(), body);
+        }
+    }
+
+    @Test
     void hiddenWordsAreMaskedAsTheFixtureSays() throws Exception {
         for (Doc c : fixture().at("hidden").items()) {
             Set<String> held = new LinkedHashSet<>();
@@ -50,7 +59,7 @@ class HealthTest {
     }
 
     @Test
-    void underAKeyThatNamesAPersonEverythingGoesWholeKeptNamesStayAndHiddenWordsGoEverywhere() {
+    void underAKeyedKeyEverythingGoesWholeKeptNamesElsewhereStayAndHiddenWordsGoEverywhere() {
         String body = "{\"mask\":\"health\",\"messages\":[{\"role\":\"user\",\"name\":\"Jane\",\"content\":\"Hi, my name is Jane Doe. Is my refill ready?\"},"
                 + "{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"lookup_patient\",\"input\":{\"patient_name\":\"jane doe\","
                 + "\"dob\":\"1950-03-14\",\"mrn\":12345678,\"address\":{\"type\":\"home\",\"street\":\"12 Main St\",\"city\":\"Springfield\",\"lines\":[\"Flat 2\",4,true]},"
@@ -58,7 +67,7 @@ class HealthTest {
         String masked = Mask.of(true, List.of("Jane Doe")).json(body);
         assertEquals("{\"mask\":\"health\",\"messages\":[{\"role\":\"user\",\"name\":\"[redacted:hidden]\",\"content\":\"Hi, my name is [redacted:name]. Is my refill ready?\"},"
                 + "{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"lookup_patient\",\"input\":{\"patient_name\":\"[redacted:name]\","
-                + "\"dob\":\"[redacted:date]\",\"mrn\":\"[redacted:id]\",\"address\":{\"type\":\"home\",\"street\":\"[redacted:address]\",\"city\":\"[redacted:address]\","
+                + "\"dob\":\"[redacted:date]\",\"mrn\":\"[redacted:mrn]\",\"address\":{\"type\":\"[redacted:address]\",\"street\":\"[redacted:address]\",\"city\":\"[redacted:address]\","
                 + "\"lines\":[\"[redacted:address]\",\"[redacted:address]\",true]},\"reason\":\"refill for [redacted:hidden]\"}}]}]}", masked);
     }
 
@@ -103,6 +112,12 @@ class HealthTest {
                 "1".repeat(size),
                 "March ".repeat(size / 6),
                 "\"first_name\": \"".repeat(size / 15),
+                "\"zip\":\"\",".repeat(size / 9),
+                "{\"zip\": " + "[\"".repeat(size / 2),
+                "Fax" + " ".repeat(size) + "x",
+                "fingerprint:" + "a".repeat(size),
+                "a:".repeat(size / 2),
+                "data:image/png;base64," + "A".repeat(size),
                 "ZIP code ".repeat(size / 9),
                 "MRN ".repeat(size / 4) + "1",
                 "Aa".repeat(size / 2));
