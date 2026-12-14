@@ -51,6 +51,10 @@ is safe only when all three of these hold; otherwise a client can name any perso
 
 Nothing else a request carries names a person, and a turn with no person is anonymous.
 
+`CORTAD_MASK=health` masks the identifiers a health conversation carries as well (SECURITY.md lists them).
+`Cortad.Deming.Hide(patient.FullName)` masks words your app knows, such as the patient's own name,
+wherever they appear in the current request's turn; they never leave the app.
+
 A program that exits straight after its last turn awaits `Cortad.Deming.FlushAsync()` first; a server
 never needs it. It sends at once, without waiting out the second of quiet, and returns when the turns
 have gone or the token is done. During an outage it goes on through the retries (1, 2, 4 and 8

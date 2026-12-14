@@ -64,6 +64,24 @@ public static class Deming
     }
 
     /// <summary>
+    /// Masks these words (a patient's name, say) wherever they stand in the current turn, as
+    /// [redacted:hidden]: each phrase and each word of it, in any case. They stay in this process and
+    /// never leave it.
+    /// </summary>
+    public static void Hide(params string?[] phrases)
+    {
+        if (phrases is null || Ambient.Current is not { } turn) return;
+        try
+        {
+            turn.Hide(phrases);
+        }
+        catch (Exception e)
+        {
+            Warnings.Once("hide", $"Deming could not note the words to hide ({e.GetType().Name}: {e.Message}).");
+        }
+    }
+
+    /// <summary>
     /// Sends every finished turn now and returns when they have gone or the token is done. A server
     /// never needs it; a program that exits straight after its last turn awaits it first.
     /// </summary>

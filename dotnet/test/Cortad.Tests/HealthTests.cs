@@ -1,0 +1,111 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace Cortad.Tests;
+
+public class HealthTests
+{
+    static readonly JsonElement Fixture = JsonDocument.Parse(File.ReadAllText(PathsTests.Fixture("health.json"))).RootElement;
+
+    static HashSet<string> Hidden(IEnumerable<string?> phrases)
+    {
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        Health.Hide(words, phrases);
+        return words;
+    }
+
+    [Fact]
+    public void HealthMaskingGivesTheFixture()
+    {
+        var health = Clean.For(true, null);
+        foreach (var c in Fixture.GetProperty("texts").EnumerateArray())
+        {
+            Assert.Equal(c.GetProperty("masked").GetString(), health.Scrub(c.GetProperty("text").GetString()!));
+        }
+    }
+
+    [Fact]
+    public void KeysAreNamedAsTheFixtureNamesThem()
+    {
+        foreach (var c in Fixture.GetProperty("keys").EnumerateArray())
+        {
+            Assert.True(c.GetProperty("label").GetString() == Health.Keyed(c.GetProperty("key").GetString()), c.GetProperty("key").GetString());
+        }
+    }
+
+    [Fact]
+    public void HiddenWordsGiveTheFixture()
+    {
+        foreach (var c in Fixture.GetProperty("hidden").EnumerateArray())
+        {
+            var words = Hidden(c.GetProperty("words").EnumerateArray().Select(w => w.GetString()));
+            Assert.Equal(c.GetProperty("masked").GetString(), Clean.For(false, words).Scrub(c.GetProperty("text").GetString()!));
+        }
+    }
+
+    [Fact]
+    public void AtMostAHundredPhrasesAreHiddenEachCutToTwoHundredCharacters()
+    {
+        var words = Hidden([.. Enumerable.Range(0, 150).Select(i => "name" + i), null, "   "]);
+        var cut = Hidden([new string('a', 199) + "\U0001F600" + "tail"]);
+
+        Assert.Equal(100, words.Count);
+        Assert.Equal(new string('a', 199) + "\U0001F600", Assert.Single(cut));
+    }
+
+    [Fact]
+    public void WithHealthOnAValueUnderAKeyThatNamesAPersonGoesWholeAndKeptNamesStay()
+    {
+        var clean = Clean.For(true, Hidden(["Jane Doe"]));
+        var masked = Mask.Body("""{"messages":[{"role":"user","name":"Jane","content":"Hi, my name is Jane Doe."},{"type":"tool_use","name":"lookup_patient","input":{"patient_name":"jane doe","mrn":12345678,"address":{"type":"home","street":"12 Main St","lines":["Flat 2",4],"verified":true},"reason":"refill for Jane"}}]}"""u8, "application/json", clean);
+
+        Assert.Equal("""{"messages":[{"role":"user","name":"[redacted:hidden]","content":"Hi, my name is [redacted:name]."},{"type":"tool_use","name":"lookup_patient","input":{"patient_name":"[redacted:name]","mrn":"[redacted:id]","address":{"type":"home","street":"[redacted:address]","lines":["[redacted:address]","[redacted:address]"],"verified":true},"reason":"refill for [redacted:hidden]"}}]}""", masked);
+        Assert.Equal("""{"content":"my name is Jane Doe","patient_name":"Jane"}""", Mask.Body("""{"content":"my name is Jane Doe","patient_name":"Jane"}"""u8, "application/json"));
+    }
+
+    [Fact]
+    public void WithHealthOnATraitThatNamesAPersonGoesWhole()
+    {
+        var traits = new Dictionary<string, object?> { ["first_name"] = "Ana", ["dob"] = 19500314, ["plan"] = "care", ["zip"] = "" };
+
+        var masked = Mask.Traits(traits, Clean.For(true, null));
+
+        Assert.Equal(new Dictionary<string, object?> { ["first_name"] = "[redacted:name]", ["dob"] = "[redacted:date]", ["plan"] = "care", ["zip"] = "" }, masked);
+    }
+
+    [Fact]
+    public void HealthMaskingStaysLinearOnHostileText()
+    {
+        var health = Clean.For(true, null);
+        health.Scrub("Dr. Okafor, aged 91, MRN: 12345678");
+        var spaces = new string(' ', 64 << 10);
+        foreach (var text in new[] { $"Hi{spaces}1", $"zip{spaces}x", $"Member{spaces}x", $"aged{spaces}x", $"my name is{spaces}1", "www." + new string('.', 64 << 10) })
+        {
+            var clock = Stopwatch.StartNew();
+            var masked = health.Scrub(text);
+
+            Assert.True(clock.ElapsedMilliseconds < 500, $"{text[..12].Trim()}: {clock.ElapsedMilliseconds} ms");
+            Assert.NotEqual("[redacted:unscanned]", masked);
+        }
+    }
+
+    // js/health.mjs's own mask, run by Node on the same random texts, with health on and with hidden words.
+    [Fact]
+    public void ThreeThousandRandomTextsMaskAsTheNpmPackageMasksThem()
+    {
+        string[] pieces = ["Dr. ", "Mrs ", "my name is ", "Name: ", "Patient: ", "Hi ", "my son ", "I'm ", "called ", "Jane", "Doe", "JANE", "jane doe", "José", "GARCÍA", "Josée", "O'Brien-Hall", "李伟", "03/14/1950", "2024-03-14T09:00:00Z", "March 3, 2024", "5 Jan. 2024", "3rd of May", "93 years old", "aged 91", "MRN: ", "12345678", "W123456789", "member ID ", "#A-77812", "12 Main St", "1600 Pennsylvania Avenue", "IL 62704", "SW1A 1AA", "zip: ", "90210-1234", "https://portal.example.com/p/42?x=1", "www.example.org/r", "\"first_name\": \"", "\"name\": \"", "\"", ", ", ". ", " ", "\t", "\n", " ", "é", "ana@example.com", "+1 (415) 555-0100", "x", "1", "-", ":"];
+        string[] words = ["Jane Doe", "José García", "李伟"];
+        var random = new Random(11);
+        var texts = Enumerable.Range(0, 3000).Select(_ => string.Concat(Enumerable.Range(0, 2 + random.Next(8)).Select(_ => pieces[random.Next(pieces.Length)]))).ToArray();
+        var module = JsonSerializer.Serialize(new Uri(Path.Combine(MaskingTests.Root(), "js", "health.mjs")).AbsoluteUri);
+        var script = $"import {{ cleaner }} from {module}; const all = JSON.parse(await new Response(process.stdin).text()); const health = cleaner(true), hidden = cleaner(false, new Set({JsonSerializer.Serialize(words)})); process.stdout.write(JSON.stringify([all.map(health), all.map(hidden)]));";
+        var node = JsonSerializer.Deserialize<string[][]>(MaskingTests.Node(script, JsonSerializer.Serialize(texts)))!;
+        var health = Clean.For(true, null);
+        var hidden = Clean.For(false, words);
+        for (var i = 0; i < texts.Length; i++)
+        {
+            Assert.True(node[0][i] == health.Scrub(texts[i]), $"{JsonSerializer.Serialize(texts[i])}: Node {JsonSerializer.Serialize(node[0][i])}, .NET {JsonSerializer.Serialize(health.Scrub(texts[i]))}");
+            Assert.True(node[1][i] == hidden.Scrub(texts[i]), $"{JsonSerializer.Serialize(texts[i])}: Node {JsonSerializer.Serialize(node[1][i])}, .NET {JsonSerializer.Serialize(hidden.Scrub(texts[i]))}");
+        }
+    }
+}

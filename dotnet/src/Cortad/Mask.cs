@@ -42,25 +42,34 @@ internal static class Mask
 
     static readonly JsonWriterOptions Writing = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, SkipValidation = true, MaxDepth = MostDepth };
 
-    public static string Body(ReadOnlySpan<byte> body, string? type)
+    public static string Body(ReadOnlySpan<byte> body, string? type, Clean? clean = null)
     {
         if (body.IsEmpty) return "";
+        var mask = clean ?? Clean.Plain;
         var text = Encoding.UTF8.GetString(body);
         var trimmed = text.Trim();
-        if (trimmed.Length > 0 && (trimmed[0] is '{' or '[') && TryJson(trimmed, out var masked)) return masked;
+        if (trimmed.Length > 0 && (trimmed[0] is '{' or '[') && TryJson(trimmed, mask, out var masked)) return masked;
         var lines = (type?.Contains("event-stream", StringComparison.Ordinal) ?? false)
             || (type?.Contains("ndjson", StringComparison.Ordinal) ?? false)
             || trimmed.StartsWith("data:", StringComparison.Ordinal)
             || trimmed.StartsWith("event:", StringComparison.Ordinal)
             || trimmed.StartsWith('{');
-        return lines ? string.Join('\n', text.Split('\n').Select(Line)) : Pii.Scrub(text);
+        return lines ? string.Join('\n', text.Split('\n').Select(line => Line(line, mask))) : mask.Scrub(text);
     }
 
-    /// <summary>The values of plain traits, masked, under the names they came with.</summary>
-    public static Dictionary<string, object?> Traits(IReadOnlyDictionary<string, object?> traits) =>
-        traits.ToDictionary(t => t.Key, t => t.Value is string s ? Pii.Scrub(s) : t.Value);
+    /// <summary>
+    /// The values of plain traits, masked, under the names they came with. With health on, a trait
+    /// Health.Keyed names goes whole.
+    /// </summary>
+    public static Dictionary<string, object?> Traits(IReadOnlyDictionary<string, object?> traits, Clean? clean = null)
+    {
+        var mask = clean ?? Clean.Plain;
+        return traits.ToDictionary(t => t.Key, t => mask.Label(t.Key) is { } label ? Whole(t.Value, label) : t.Value is string s ? mask.Scrub(s) : t.Value);
+    }
 
-    static string Line(string line)
+    static object? Whole(object? value, string label) => value is null or bool or "" ? value : $"[redacted:{label}]";
+
+    static string Line(string line, Clean clean)
     {
         var prefix = "";
         var payload = line;
@@ -79,12 +88,12 @@ internal static class Mask
             return line;
         }
         var trimmed = payload.TrimEnd('\r');
-        return TryJson(trimmed, out var masked)
+        return TryJson(trimmed, clean, out var masked)
             ? prefix + masked + payload[trimmed.Length..]
-            : prefix + Pii.Scrub(payload);
+            : prefix + clean.Scrub(payload);
     }
 
-    static bool TryJson(string json, out string masked)
+    static bool TryJson(string json, Clean clean, out string masked)
     {
         masked = "";
         var bytes = Encoding.UTF8.GetBytes(json);
@@ -95,6 +104,9 @@ internal static class Mask
             using var writer = new Utf8JsonWriter(output, Writing);
             var reader = new Utf8JsonReader(bytes, Reading);
             string? key = null;
+            // Inside an object or array under a key Health.Keyed names: the label every value in it goes as.
+            string? whole = null;
+            var wholeDepth = 0;
             while (reader.Read())
             {
                 switch (reader.TokenType)
@@ -104,19 +116,20 @@ internal static class Mask
                         writer.WritePropertyName(key!);
                         continue;
                     case JsonTokenType.String:
-                        WriteString(writer, ref reader, bytes, key);
+                        WriteString(writer, ref reader, bytes, key, clean, whole);
                         break;
-                    case JsonTokenType.StartObject:
-                        writer.WriteStartObject();
+                    case JsonTokenType.Number when (whole ?? clean.Label(key)) is { } label:
+                        writer.WriteStringValue($"[redacted:{label}]");
                         break;
-                    case JsonTokenType.EndObject:
-                        writer.WriteEndObject();
+                    case JsonTokenType.StartObject or JsonTokenType.StartArray:
+                        if (whole is null && clean.Label(key) is { } under) (whole, wholeDepth) = (under, reader.CurrentDepth);
+                        if (reader.TokenType == JsonTokenType.StartObject) writer.WriteStartObject();
+                        else writer.WriteStartArray();
                         break;
-                    case JsonTokenType.StartArray:
-                        writer.WriteStartArray();
-                        break;
-                    case JsonTokenType.EndArray:
-                        writer.WriteEndArray();
+                    case JsonTokenType.EndObject or JsonTokenType.EndArray:
+                        if (reader.TokenType == JsonTokenType.EndObject) writer.WriteEndObject();
+                        else writer.WriteEndArray();
+                        if (whole is not null && reader.CurrentDepth == wholeDepth) whole = null;
                         break;
                     default:
                         writer.WriteRawValue(reader.ValueSpan, skipInputValidation: true);
@@ -134,10 +147,10 @@ internal static class Mask
         return true;
     }
 
-    static void WriteString(Utf8JsonWriter writer, ref Utf8JsonReader reader, byte[] source, string? key)
+    static void WriteString(Utf8JsonWriter writer, ref Utf8JsonReader reader, byte[] source, string? key, Clean clean, string? whole)
     {
         var value = reader.GetString()!;
-        var scrubbed = Inline(value, key) ?? (key is not null && Keep.Contains(key) ? Pii.Emails(value) : Pii.Scrub(value));
+        var scrubbed = Masked(value, key, clean, whole);
         if (scrubbed != value)
         {
             writer.WriteStringValue(scrubbed);
@@ -147,4 +160,16 @@ internal static class Mask
         var raw = source.AsSpan((int)reader.TokenStartIndex, reader.ValueSpan.Length + 2);
         writer.WriteRawValue(raw, skipInputValidation: true);
     }
+
+    // Inside a value under a key Health.Keyed names, every string goes as the label but a kept name's,
+    // which loses emails alone, as js/encode.mjs masks it.
+    static string Masked(string value, string? key, Clean clean, string? whole)
+    {
+        var kept = key is not null && Keep.Contains(key);
+        if (whole is not null) return kept ? Pii.Emails(value) : Redacted(value, whole);
+        if (clean.Label(key) is { } label) return Redacted(value, label);
+        return Inline(value, key) ?? (kept ? clean.Kept(value) : clean.Scrub(value));
+    }
+
+    static string Redacted(string value, string label) => value.Length == 0 ? value : $"[redacted:{label}]";
 }

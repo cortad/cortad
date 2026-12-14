@@ -28,9 +28,9 @@ internal sealed class Wire
     bool _running, _stopped;
     TaskCompletionSource? _settled;
 
-    public Wire(string endpoint, string key, string release, string? userHeader = null)
+    public Wire(string endpoint, string key, string release, string? userHeader = null, bool health = false)
     {
-        _delivery = new Delivery(endpoint, key, release);
+        _delivery = new Delivery(endpoint, key, release, health);
         UserHeader = userHeader;
     }
 

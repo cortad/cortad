@@ -29,6 +29,9 @@ internal sealed class Turn
     public string DeliveredType = "";
     public byte[]? Encoded;
 
+    /// <summary>The words Deming.Hide named on this turn. They stay in the process and never leave it.</summary>
+    public HashSet<string>? Hidden;
+
     /// <summary>What the request carried, kept to read who and which conversation when the turn is encoded.</summary>
     public RequestFacts? Facts;
 
@@ -80,6 +83,15 @@ internal sealed class Turn
         lock (Gate)
         {
             if (!_queued && Steps.Count < MostSteps) Steps.Add(step);
+        }
+    }
+
+    /// <summary>Words masked wherever they stand in this turn. Once the turn is queued none is added.</summary>
+    public void Hide(IEnumerable<string?> phrases)
+    {
+        lock (Gate)
+        {
+            if (!_queued) Health.Hide(Hidden ??= new HashSet<string>(StringComparer.Ordinal), phrases);
         }
     }
 

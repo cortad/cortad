@@ -8,7 +8,7 @@ namespace Cortad;
 internal enum Outcome { Sent, Retry, Drop }
 
 /// <summary>One batch of turns, encoded off every request: gzipped, signed and posted.</summary>
-internal sealed class Delivery(string endpoint, string key, string release)
+internal sealed class Delivery(string endpoint, string key, string release, bool health)
 {
     const int MostBytes = 8 << 20;
 
@@ -58,7 +58,7 @@ internal sealed class Delivery(string endpoint, string key, string release)
         taken = 0;
         foreach (var turn in batch)
         {
-            var encoded = TurnWriter.Encode(turn, release, key);
+            var encoded = TurnWriter.Encode(turn, release, key, health);
             if (size + encoded.Length > MostBytes && turns.Count > 0) break;
             taken++;
             if (encoded.Length == 0) continue;

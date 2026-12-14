@@ -17,7 +17,7 @@ internal static class TurnWriter
     /// bytes, since reading it empties what the app held. Empty for a turn none of whose calls was a
     /// model call.
     /// </summary>
-    public static byte[] Encode(Turn turn, string release, string key)
+    public static byte[] Encode(Turn turn, string release, string key, bool health = false)
     {
         lock (turn.Gate)
         {
@@ -25,7 +25,7 @@ internal static class TurnWriter
         }
         using var stream = new MemoryStream();
         bool any;
-        using (var json = new Utf8JsonWriter(stream)) any = Write(json, turn, release, key);
+        using (var json = new Utf8JsonWriter(stream)) any = Write(json, turn, release, key, health);
         var encoded = any ? stream.ToArray() : [];
         lock (turn.Gate) turn.Encoded = encoded;
         return encoded;
@@ -38,12 +38,13 @@ internal static class TurnWriter
     internal static string Digest(string key, string kind, string id) =>
         Hex.Lower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes($"cortad:{kind}:{id}")));
 
-    static bool Write(Utf8JsonWriter json, Turn turn, string release, string key)
+    static bool Write(Utf8JsonWriter json, Turn turn, string release, string key, bool health)
     {
         Call[] calls;
         Step[] steps;
         ReadOnlyMemory<byte> delivered;
         string user, deliveredType, id;
+        string[]? hidden;
         ReadIds(turn);
         lock (turn.Gate)
         {
@@ -54,7 +55,9 @@ internal static class TurnWriter
             steps = [.. turn.Steps];
             deliveredType = turn.DeliveredType;
             delivered = turn.Delivered.Take();
+            hidden = turn.Hidden?.ToArray();
         }
+        var clean = Clean.For(health, hidden);
         var models = new List<(Call Call, ReadOnlyMemory<byte> Sent, ReadOnlyMemory<byte> Got)>();
         foreach (var call in calls)
         {
@@ -85,21 +88,22 @@ internal static class TurnWriter
         Nonzero(json, "end", turn.End);
         Nonzero(json, "status", turn.Status);
         if (turn.Aborted) json.WriteBoolean("aborted", true);
-        WriteProblem(json, "error", turn.Failure);
+        WriteProblem(json, "error", turn.Failure, clean);
         Optional(json, "visit", turn.Visit);
         Optional(json, "release", release);
-        if (user.Length > 0 && Traits.For(user) is { } traits) WriteTraits(json, Mask.Traits(traits));
+        if (health) json.WriteString("mask", "health");
+        if (user.Length > 0 && Traits.For(user) is { } traits) WriteTraits(json, Mask.Traits(traits, clean));
         if (!delivered.IsEmpty)
         {
             json.WriteStartObject("delivered");
             json.WriteString("type", deliveredType);
-            json.WriteString("text", Mask.Body(delivered.Span, deliveredType));
+            json.WriteString("text", Mask.Body(delivered.Span, deliveredType, clean));
             json.WriteEndObject();
         }
         json.WriteStartArray("calls");
-        foreach (var (call, sent, got) in models) WriteCall(json, call, sent, got);
+        foreach (var (call, sent, got) in models) WriteCall(json, call, sent, got, clean);
         json.WriteEndArray();
-        if (steps.Length > 0) WriteSteps(json, steps);
+        if (steps.Length > 0) WriteSteps(json, steps, clean);
         json.WriteEndObject();
         return true;
     }
@@ -127,23 +131,23 @@ internal static class TurnWriter
         }
     }
 
-    static void WriteCall(Utf8JsonWriter json, Call call, ReadOnlyMemory<byte> sent, ReadOnlyMemory<byte> got)
+    static void WriteCall(Utf8JsonWriter json, Call call, ReadOnlyMemory<byte> sent, ReadOnlyMemory<byte> got, Clean clean)
     {
         json.WriteStartObject();
         json.WriteString("host", call.Host);
-        json.WriteString("path", Pii.Scrub(call.Path));
+        json.WriteString("path", clean.Scrub(call.Path));
         json.WriteNumber("status", call.Status);
         Optional(json, "type", call.Type);
-        json.WriteString("sent", Mask.Body(sent.Span, "application/json"));
-        json.WriteString("got", Mask.Body(Decode.Body(got, call.Encoding).Span, call.Type));
+        json.WriteString("sent", Mask.Body(sent.Span, "application/json", clean));
+        json.WriteString("got", Mask.Body(Decode.Body(got, call.Encoding).Span, call.Type, clean));
         json.WriteNumber("start", call.Start);
         Nonzero(json, "first", call.First);
         Nonzero(json, "end", call.End);
-        WriteProblem(json, "error", call.Failure);
+        WriteProblem(json, "error", call.Failure, clean);
         json.WriteEndObject();
     }
 
-    static void WriteSteps(Utf8JsonWriter json, Step[] steps)
+    static void WriteSteps(Utf8JsonWriter json, Step[] steps, Clean clean)
     {
         json.WriteStartArray("steps");
         foreach (var step in steps)
@@ -152,7 +156,7 @@ internal static class TurnWriter
             json.WriteString("kind", "http");
             json.WriteString("method", step.Method);
             json.WriteString("host", step.Host);
-            json.WriteString("path", Pii.Scrub(step.Path));
+            json.WriteString("path", clean.Scrub(step.Path));
             json.WriteNumber("status", step.Status);
             json.WriteNumber("start", step.Start);
             Nonzero(json, "end", step.End);
@@ -183,12 +187,12 @@ internal static class TurnWriter
         json.WriteEndObject();
     }
 
-    static void WriteProblem(Utf8JsonWriter json, string name, Problem? problem)
+    static void WriteProblem(Utf8JsonWriter json, string name, Problem? problem, Clean clean)
     {
         if (problem is null) return;
         json.WriteStartObject(name);
         Optional(json, "name", problem.Name);
-        Optional(json, "message", Pii.Scrub(JsonBytes.Valid(problem.Message)));
+        Optional(json, "message", clean.Scrub(JsonBytes.Valid(problem.Message)));
         Nonzero(json, "status", problem.Status);
         json.WriteEndObject();
     }
