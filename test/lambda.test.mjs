@@ -27,7 +27,7 @@ test("each invocation is a turn, sent before the handler returns", async () => {
     return { statusCode: 200, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: data.choices[0].message.content }) };
   });
   const event = {
-    version: "2.0", rawPath: "/chats/lambda-chat-1", headers: { Authorization: jwt("u_someone_else") },
+    version: "2.0", rawPath: "/chats/lambda-chat-1", headers: { Authorization: jwt("u_someone_else"), "Content-Language": "x-cortad-01938f2a-7b3c7d4e-9f001234-56789abc", "Sec-Fetch-Site": "same-site" },
     requestContext: { authorizer: { jwt: { claims: { sub: "u_lambda" } } } }, body: JSON.stringify({ message: "Is my claim open?" }), isBase64Encoded: false,
   };
   const before = server.batches.length;
@@ -41,6 +41,7 @@ test("each invocation is a turn, sent before the handler returns", async () => {
   assert.equal(t.user_source, "request");
   assert.equal(t.input, "Is my claim open?");
   assert.equal(t.delivered.text, "Your claim is open.");
+  assert.equal(t.visit, "01938f2a-7b3c-7d4e-9f00-123456789abc", "the page tag's visit, carried from another host");
 });
 
 test("a handler that throws still sends its turn, and the error reaches the caller", async () => {
@@ -79,7 +80,7 @@ test("deming.handler: a Worker's request is a turn, with the person the app name
       return new Response(JSON.stringify({ answer }), { headers: { "content-type": "application/json" } });
     },
   });
-  const request = new Request("https://app.example/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: jwt("u_someone_else") }, body: JSON.stringify({ conversationId: "conv-worker-1", message: "Is my claim open?" }) });
+  const request = new Request("https://app.example/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: jwt("u_someone_else"), "x-cortad-visit": "01938f2a-7b3c-7d4e-9f00-123456789abc" }, body: JSON.stringify({ conversationId: "conv-worker-1", message: "Is my claim open?" }) });
   await (await worker.fetch(request, {}, { waitUntil: (p) => waited.push(p) })).text();
   await Promise.all(waited);
   await new Promise((r) => setTimeout(r, 30));
@@ -87,5 +88,6 @@ test("deming.handler: a Worker's request is a turn, with the person the app name
   const turn = server.batches.flatMap((b) => b.body.turns ?? []).find((t) => t.conversation === idDigest("conversation", "conv-worker-1"));
   assert.equal(turn.user, digest("u_worker"));
   assert.equal(turn.delivered.text, "Your claim is open.");
+  assert.equal(turn.visit, "01938f2a-7b3c-7d4e-9f00-123456789abc", "the page tag's visit links the turn to its recording");
   assert.ok(waited.length > 0, "the send handed to waitUntil");
 });

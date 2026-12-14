@@ -130,6 +130,26 @@ test("nothing a client sends names a person: a header, a body's userId, a bearer
   assert.equal(turn.user_source, undefined);
 });
 
+test("on another host of the site the visit comes in Content-Language, beside the app's own language, and the header still wins", async () => {
+  const visit = "01937c4e-7b3c-7d4e-9f00-123456789abc";
+  const language = "ar, x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc";
+  const sameSite = (headers) => ({ "sec-fetch-site": "same-site", ...headers });
+  const [carried] = await turnsAfter(() => post("/chat/c-1", { message: "hi" }, sameSite({ "content-language": language })));
+  assert.equal(carried.visit, visit, "rebuilt from its four groups of 8");
+  const [own] = await turnsAfter(() => post("/chat/c-5", { message: "hi" }, { "sec-fetch-site": "same-origin", "content-language": language }));
+  assert.equal(own.visit, visit);
+  const [crossSite] = await turnsAfter(() => post("/chat/c-6", { message: "hi" }, { "sec-fetch-site": "cross-site", "content-language": language }));
+  assert.equal(crossSite.visit, undefined, "another site's page cannot attach a visit");
+  const [unmarked] = await turnsAfter(() => post("/chat/c-7", { message: "hi" }, { "content-language": language, cookie: "cortad_visit=1111bbbb.w.p" }));
+  assert.equal(unmarked.visit, "1111bbbb", "without Sec-Fetch-Site the cookie is read instead");
+  const [old] = await turnsAfter(() => post("/chat/c-2", { message: "hi" }, sameSite({ "content-language": `x-cortad-${visit}` })));
+  assert.equal(old.visit, undefined, "the visit as a uuid is no BCP 47 tag and is left alone");
+  const [upper] = await turnsAfter(() => post("/chat/c-3", { message: "hi" }, sameSite({ "content-language": "x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC" })));
+  assert.equal(upper.visit, undefined, "a language that is not a visit is left alone");
+  const [both] = await turnsAfter(() => post("/chat/c-4", { message: "hi" }, sameSite({ "x-cortad-visit": visit, "content-language": "x-cortad-00000000-00000000-00000000-00000000", cookie: "cortad_visit=1111bbbb.w.p" })));
+  assert.equal(both.visit, visit);
+});
+
 test("a request whose only call on a model's path is not a model call sends nothing", async () => {
   assert.deepEqual(await turnsAfter(() => post("/mail", {})), []);
 });

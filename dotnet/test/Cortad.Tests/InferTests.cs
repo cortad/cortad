@@ -95,5 +95,27 @@ public class InferTests
     {
         Assert.Equal("0f0e0d0c-aaaa", Read(new() { VisitHeader = "NOT A VISIT", Cookie = "a=b; cortad_visit=0f0e0d0c-aaaa" }).Visit);
         Assert.Equal("", Read(new() { Cookie = "cortad_visit=nope" }).Visit);
+        Assert.Equal("0f0e0d0c-aaaa", Read(new() { Cookie = "cortad_visit=0f0e0d0c-aaaa.w1.p1" }).Visit);
     }
+
+    [Theory]
+    [InlineData("ar, x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc", "01937c4e-7b3c-7d4e-9f00-123456789abc")]
+    [InlineData("x-cortad-01937c4e-7b3c-7d4e-9f00-123456789abc", "")]
+    [InlineData("x-cortad-01937C4E-7B3C7D4E-9F001234-56789ABC", "")]
+    [InlineData("x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc-0", "")]
+    public void ContentLanguageCarriesAVisitOnlyAsFourGroupsOf8(string language, string visit) =>
+        Assert.Equal(visit, Read(new() { ContentLanguage = language, SecFetchSite = "same-site" }).Visit);
+
+    [Theory]
+    [InlineData("same-origin", "01937c4e-7b3c-7d4e-9f00-123456789abc")]
+    [InlineData("cross-site", "1111bbbb")]
+    [InlineData("none", "1111bbbb")]
+    [InlineData(null, "1111bbbb")]
+    public void ContentLanguageCarriesAVisitOnlyFromTheAppsOwnSite(string? site, string visit) =>
+        Assert.Equal(visit, Read(new()
+        {
+            ContentLanguage = "x-cortad-01937c4e-7b3c7d4e-9f001234-56789abc",
+            SecFetchSite = site,
+            Cookie = "cortad_visit=1111bbbb.w.p",
+        }).Visit);
 }

@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
 from cortad import selftest  # noqa: E402
-from cortad.api import write_private  # noqa: E402
+from cortad.api import Stop, write_private  # noqa: E402
+from cortad.cli import site_of  # noqa: E402
 from cortad.describe import describe  # noqa: E402
 from cortad.project import with_python_line  # noqa: E402
 from cortad.version import JS_VERSION, VERSION  # noqa: E402
@@ -163,6 +164,19 @@ class Cli(unittest.TestCase):
         for before, after in cases:
             self.assertEqual(with_python_line(before), after, before)
         self.assertIsNone(with_python_line(f"import os\n{line}\n"))
+
+    def test_replay_takes_the_apps_address_as_nodes_cli_does(self):
+        cases = {
+            "corrsy.example.com/chat": "https://corrsy.example.com",
+            "http://App.Example.com:8080/x": "http://app.example.com:8080",
+            "https://user:pw@app.example.com/p?q": "https://app.example.com",
+            "bücher.example": "https://xn--bcher-kva.example",
+        }
+        for given, site in cases.items():
+            self.assertEqual(site_of(given), site, given)
+        for given in ("exa mple.com", "a|b.com", "localhost", "localhost:3000", "ftp://x.com", "[::1]"):
+            with self.assertRaises(Stop, msg=given):
+                site_of(given)
 
     def test_verify_runs_the_self_test_in_the_services_own_environment(self):
         root = Path(tempfile.mkdtemp(dir=self.scratch))
