@@ -99,13 +99,17 @@ export function keyed(key) {
 }
 
 // A bare `name` stays where it names a tool, a function, an error or a signal: in an object that also
-// holds one of TOOL_KEYS or a type in TOOL_TYPES, or that sits under one of NAMING. Every other is a
-// person's.
-const TOOL_KEYS = ["arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response"];
+// holds one of TOOL_KEYS with an object under it (or a string under `arguments`), or a type in
+// TOOL_TYPES, or that sits under one of NAMING. Every other is a person's: a plain value beside a name
+// is as likely an intake form's answer as a tool's.
+const TOOL_KEYS = ["arguments", "input", "parameters", "args", "input_schema", "inputSchema", "response"];
 const TOOL_TYPES = new Set(["function", "tool", "tool_use", "function_call", "tool-call"]);
 const NAMING = new Set(["error", "function", "signals"]);
 const bare = (key) => plain(key) === "name";
-const names = (holder, at) => NAMING.has(at) || TOOL_TYPES.has(holder.type) || TOOL_KEYS.some((k) => Object.hasOwn(holder, k));
+const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const toolValue = (key, v) => object(v) || (key === "arguments" && typeof v === "string");
+const names = (holder, at) =>
+  NAMING.has(at) || TOOL_TYPES.has(holder.type) || TOOL_KEYS.some((k) => Object.hasOwn(holder, k) && toolValue(k, holder[k]));
 
 function keyedIn(key, holder, at) {
   const label = keyed(key);
@@ -170,7 +174,8 @@ function valueEnd(text, at) {
 }
 
 // Where JSON text names a tool: the position of each bare "name" key whose object holds one of TOOL_KEYS
-// or a type in TOOL_TYPES. Braces are counted outside strings; a name this reading misses is a person's.
+// with an object after it (or a string after `arguments`), or a type in TOOL_TYPES. Braces are counted
+// outside strings; a name this reading misses is a person's.
 const MARK = /["{}]/g;
 const SPACE = /[^ \t\r\n]/g;
 
@@ -190,7 +195,7 @@ function toolNames(text) {
         const key = text.slice(i + 1, end - 1);
         const o = open.at(-1);
         if (bare(key)) o.names.push(i);
-        else if (TOOL_KEYS.includes(key)) o.tool = true;
+        else if (TOOL_KEYS.includes(key)) o.tool ||= toolStart(key, text[after(text, colon + 1)]);
         else if (key === "type") o.tool ||= TOOL_TYPES.has(stringAt(text, after(text, colon + 1)));
       }
       MARK.lastIndex = end;
@@ -205,6 +210,7 @@ function after(text, i) {
   return SPACE.exec(text)?.index ?? text.length;
 }
 
+const toolStart = (key, c) => c === "{" || (key === "arguments" && c === '"');
 const stringAt = (text, i) => (text[i] === '"' ? text.slice(i + 1, valueEnd(text, i) - 1) : undefined);
 
 // The mask for one turn's strings, as js/encode.mjs takes it: js/pii.mjs's, then with health on this

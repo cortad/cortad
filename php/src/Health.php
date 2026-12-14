@@ -67,7 +67,7 @@ final class Health
     ];
 
     /** A bare `name` stays where it names a tool, a function, an error or a signal, as js/health.mjs says. */
-    private const TOOL_KEYS = ['arguments', 'input', 'parameters', 'args', 'description', 'input_schema', 'inputSchema', 'response'];
+    private const TOOL_KEYS = ['arguments', 'input', 'parameters', 'args', 'input_schema', 'inputSchema', 'response'];
     private const TOOL_TYPES = ['function', 'tool', 'tool_use', 'function_call', 'tool-call'];
     private const NAMING = ['error', 'function', 'signals'];
 
@@ -109,12 +109,22 @@ final class Health
             return true;
         }
         foreach (self::TOOL_KEYS as $key) {
-            if (array_key_exists($key, $fields)) {
+            if (array_key_exists($key, $fields) && self::toolValue($key, $fields[$key])) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static function toolValue(string $key, mixed $value): bool
+    {
+        return Mask::isObject($value) || ($key === 'arguments' && is_string($value));
+    }
+
+    private static function toolStart(string $key, string $c): bool
+    {
+        return $c === '{' || ($key === 'arguments' && $c === '"');
     }
 
     private static function plain(string $key): string
@@ -203,7 +213,8 @@ final class Health
 
     /**
      * Where JSON text names a tool, as js/health.mjs's toolNames: the offset of each bare "name" key whose
-     * object holds one of TOOL_KEYS or a type in TOOL_TYPES. Braces are counted outside strings.
+     * object holds one of TOOL_KEYS with an object after it (or a string after "arguments"), or a type in
+     * TOOL_TYPES. Braces are counted outside strings.
      *
      * @return array<int, true>
      */
@@ -233,8 +244,8 @@ final class Health
                     $top = count($open) - 1;
                     if (self::plain($key) === 'name') {
                         $open[$top][0][] = $i;
-                    } elseif (in_array($key, self::TOOL_KEYS, true)) {
-                        $open[$top][1] = true;
+                    } elseif (in_array($key, self::TOOL_KEYS, true) && !$open[$top][1]) {
+                        $open[$top][1] = self::toolStart($key, $text[self::after($text, $colon + 1)] ?? '');
                     } elseif ($key === 'type' && !$open[$top][1]) {
                         $open[$top][1] = in_array(self::stringAt($text, self::after($text, $colon + 1)), self::TOOL_TYPES, true);
                     }
