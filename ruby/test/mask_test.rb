@@ -62,7 +62,7 @@ class MaskTest < Minitest::Test
 
   def test_a_hidden_phrase_read_from_a_latin1_column_is_still_masked
     latin1 = "Jos\xE9 Garc\xEDa".b
-    assert_equal "[redacted:hidden] [redacted:hidden] called", Cortad::Mask.cleaner(false, hidden([latin1])).scrub("José García called")
+    assert_equal "[redacted:hidden] called; [redacted:hidden] too.", Cortad::Mask.cleaner(false, hidden([latin1])).scrub("José García called; García too.")
   end
 
   def test_with_health_on_everything_under_a_key_that_names_a_person_goes_whole_and_a_tools_name_stays
