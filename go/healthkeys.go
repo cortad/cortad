@@ -49,10 +49,11 @@ func keyed(key string) string {
 }
 
 // A bare `name` stays where it names a tool, a function, an error or a signal: in an object that also
-// holds one of toolKeys or a type in toolTypes, or, in a body, one under a key in namingKeys. Every other
-// is a person's (js/health.mjs).
+// holds one of toolKeys with an object under it (or a string under "arguments"), or a type in toolTypes,
+// or, in a body, one under a key in namingKeys. Every other is a person's: a plain value beside a name is
+// as likely an intake form's answer as a tool's (js/health.mjs).
 var (
-	toolKeys   = []string{"arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response"}
+	toolKeys   = []string{"arguments", "input", "parameters", "args", "input_schema", "inputSchema", "response"}
 	toolTypes  = map[string]bool{"function": true, "tool": true, "tool_use": true, "function_call": true, "tool-call": true}
 	namingKeys = map[string]bool{"error": true, "function": true, "signals": true}
 )
@@ -66,13 +67,26 @@ func namesATool(holder object, at string) bool {
 	if typ, _ := holder.get("type").(string); toolTypes[typ] {
 		return true
 	}
-	for _, k := range toolKeys {
-		if holder.has(k) {
+	for _, m := range holder {
+		if contains(toolKeys, m.key) && toolValue(m.key, m.value) {
 			return true
 		}
 	}
 	return false
 }
+
+func toolValue(key string, v any) bool {
+	switch v.(type) {
+	case object, map[string]any:
+		return true
+	case string:
+		return key == "arguments"
+	}
+	return false
+}
+
+// toolStart is toolValue for JSON text, read from the first character of the value.
+func toolStart(key string, c byte) bool { return c == '{' || (key == "arguments" && c == '"') }
 
 // keyedIn is keyed for a key of holder, the object found under at.
 func keyedIn(key string, holder object, at string) string {
@@ -168,8 +182,8 @@ func valueEnd(text string, at int) int {
 }
 
 // toolNames is where JSON text names a tool: the position of each bare "name" key whose object holds
-// one of toolKeys or a type in toolTypes. Braces are counted outside strings, and a name this reading
-// misses is a person's.
+// one of toolKeys with an object after it (or a string after "arguments"), or a type in toolTypes.
+// Braces are counted outside strings, and a name this reading misses is a person's.
 func toolNames(text string) map[int]bool {
 	type frame struct {
 		names []int
@@ -201,7 +215,8 @@ func toolNames(text string) map[int]bool {
 				case key == "type":
 					f.tool = f.tool || toolTypes[stringAt(text, afterSpace(text, colon+1))]
 				case contains(toolKeys, key):
-					f.tool = true
+					value := afterSpace(text, colon+1)
+					f.tool = f.tool || value < len(text) && toolStart(key, text[value])
 				}
 			}
 			i = end - 1

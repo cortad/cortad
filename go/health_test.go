@@ -37,7 +37,7 @@ func TestHealthMaskingAndHiddenWordsGiveTheFixture(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if len(fixture.Texts) != 54 || len(fixture.Keys) != 53 || len(fixture.Bodies) != 5 || len(fixture.Hidden) != 7 || len(fixture.HiddenBodies) != 1 {
+	if len(fixture.Texts) != 56 || len(fixture.Keys) != 53 || len(fixture.Bodies) != 6 || len(fixture.Hidden) != 7 || len(fixture.HiddenBodies) != 1 {
 		t.Errorf("the fixture holds %d texts, %d keys, %d bodies, %d hidden and %d hidden bodies", len(fixture.Texts), len(fixture.Keys), len(fixture.Bodies), len(fixture.Hidden), len(fixture.HiddenBodies))
 	}
 	on := newCleaner(true, nil)
