@@ -93,7 +93,7 @@ public class HealthTests
     [Fact]
     public void ThreeThousandRandomTextsMaskAsTheNpmPackageMasksThem()
     {
-        string[] pieces = ["Dr. ", "Mrs ", "my name is ", "Name: ", "Patient: ", "Hi ", "my son ", "I'm ", "called ", "Jane", "Doe", "JANE", "jane doe", "José", "GARCÍA", "Josée", "O'Brien-Hall", "李伟", "03/14/1950", "2024-03-14T09:00:00Z", "March 3, 2024", "5 Jan. 2024", "3rd of May", "93 years old", "aged 91", "MRN: ", "12345678", "W123456789", "member ID ", "#A-77812", "12 Main St", "1600 Pennsylvania Avenue", "IL 62704", "SW1A 1AA", "zip: ", "90210-1234", "https://portal.example.com/p/42?x=1", "www.example.org/r", "\"first_name\": \"", "\"name\": \"", "\"", ", ", ". ", " ", "\t", "\n", " ", "é", "ana@example.com", "+1 (415) 555-0100", "x", "1", "-", ":"];
+        string[] pieces = ["Dr. ", "Mrs ", "my name is ", "Name: ", "Patient: ", "Hi ", "my son ", "I'm ", "called ", "Jane", "Doe", "JANE", "jane doe", "José", "GARCÍA", "Josée", "O'Brien-Hall", "李伟", "03/14/1950", "2024-03-14T09:00:00Z", "March 3, 2024", "5 Jan. 2024", "3rd of May", "93 years old", "aged 91", "MRN: ", "12345678", "W123456789", "member ID ", "#A-77812", "12 Main St", "1600 Pennsylvania Avenue", "IL 62704", "SW1A 1AA", "zip: ", "90210-1234", "https://portal.example.com/p/42?x=1", "www.example.org/r", "\"first_name\": \"", "\"name\": \"", "\"", ", ", ". ", " ", "\t", "\n", "\x00A0", "\x2019", "\x00E9", "ana@example.com", "+1 (415) 555-0100", "x", "1", "-", ":"];
         string[] words = ["Jane Doe", "José García", "李伟"];
         var random = new Random(11);
         var texts = Enumerable.Range(0, 3000).Select(_ => string.Concat(Enumerable.Range(0, 2 + random.Next(8)).Select(_ => pieces[random.Next(pieces.Length)]))).ToArray();

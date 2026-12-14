@@ -10,9 +10,9 @@ namespace Cortad;
 /// </summary>
 internal static class Health
 {
-    const string Upper = @"A-ZÀ-ÖØ-Þ";
-    const string Letter = @"A-Za-zÀ-ÖØ-öø-ɏ'’-";
-    const string Lower = @"a-zß-öø-ÿ";
+    const string Upper = "A-Z\x00C0-\x00D6\x00D8-\x00DE";
+    const string Letter = "A-Za-z\x00C0-\x00D6\x00D8-\x00F6\x00F8-\x024F'\x2019-";
+    const string Lower = "a-z\x00DF-\x00F6\x00F8-\x00FF";
     const string Word = "[" + Upper + @"](?:\.|[" + Letter + "]*)";
     const string Capitalized = Word + @"(?:[ \t]{1,8}" + Word + "){0,3}";
     const string Name = "(?:" + Capitalized + "|[" + Lower + "][" + Letter + @"]*(?:[ \t]{1,8}[" + Lower + "][" + Letter + "]*)?)";
@@ -34,7 +34,7 @@ internal static class Health
         ("address", @"()(\b[A-Z]{2}[ \t]{1,8}\d{5}(?:-\d{4})?\b|\b[A-Z]{1,2}\d[A-Z\d]?[ \t]\d[A-Z]{2}\b)"),
         ("name", @"(\b(?:Mr|Mrs|Ms|Miss|Mx|[Dd]r|Prof|Mme|Mlle|Sr|Sra|Herr|Frau)\.?[ \t]{1,8})(" + Capitalized + ")"),
         ("name", @"(\b(?:[Mm]y[ \t]{1,8}name[ \t]{1,8}is|[Mm]y[ \t]{1,8}name's|[Nn]ame[ \t]{1,8}is|[Cc]all[ \t]{1,8}me|(?:[Ff]ull|[Ff]irst|[Ll]ast|[Mm]iddle|[Gg]iven|[Ff]amily|[Mm]aiden|[Pp]atient)?[ \t]{0,8}[Nn]ame[ \t]{0,8}[:=]|[Pp]atient[ \t]{0,8}[:=]|[Ss]urname[ \t]{0,8}[:=]?)[ \t]{0,8})(" + Name + ")"),
-        ("name", @"(\b(?:I[ \t]{1,8}am|I'm|I’m|[Tt]his[ \t]{1,8}is|[Nn]amed|[Cc]alled|[Pp]atient|[Ss]on|[Dd]aughter|[Ww]ife|[Hh]usband|[Mm]other|[Ff]ather|[Bb]rother|[Ss]ister|[Mm]om|[Mm]um|[Dd]ad|[Pp]artner|[Cc]aregiver|[Cc]arer|[Gg]rand(?:mother|father|ma|pa)|[Ff]riend|[Nn]urse|[Dd]octor|[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear|[Tt]hanks|[Tt]hank[ \t]{1,8}you)[ \t]{0,8},?[ \t]{1,8})(" + Capitalized + ")"),
+        ("name", @"(\b(?:I[ \t]{1,8}am|I'm|I" + "\x2019" + @"m|[Tt]his[ \t]{1,8}is|[Nn]amed|[Cc]alled|[Pp]atient|[Ss]on|[Dd]aughter|[Ww]ife|[Hh]usband|[Mm]other|[Ff]ather|[Bb]rother|[Ss]ister|[Mm]om|[Mm]um|[Dd]ad|[Pp]artner|[Cc]aregiver|[Cc]arer|[Gg]rand(?:mother|father|ma|pa)|[Ff]riend|[Nn]urse|[Dd]octor|[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear|[Tt]hanks|[Tt]hank[ \t]{1,8}you)[ \t]{0,8},?[ \t]{1,8})(" + Capitalized + ")"),
     ];
 
     static readonly TimeSpan MostScan = TimeSpan.FromSeconds(2);
@@ -62,10 +62,10 @@ internal static class Health
 
     // Only a Latin letter or a digit beside a match makes it part of a longer word: scripts written
     // without spaces between words, Chinese say, are masked wherever the words stand.
-    const string Latin = @"A-Za-z0-9À-ÖØ-öø-ɏ";
+    const string Latin = "A-Za-z0-9\x00C0-\x00D6\x00D8-\x00F6\x00F8-\x024F";
 
     // What JavaScript's trim and \s take as space.
-    static readonly char[] Spaces = [.. "\t\n\v\f\r       　﻿", .. Enumerable.Range(0x2000, 11).Select(c => (char)c)];
+    static readonly char[] Spaces = [.. "\t\n\v\f\r \x00A0\x1680\x2028\x2029\x202F\x205F\x3000\xFEFF", .. Enumerable.Range(0x2000, 11).Select(c => (char)c)];
 
     /// <summary>The label a value under this key is masked whole as, or null.</summary>
     public static string? Keyed(string? key)
