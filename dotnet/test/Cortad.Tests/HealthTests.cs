@@ -58,13 +58,46 @@ public class HealthTests
     }
 
     [Fact]
-    public void AtMostAHundredPhrasesAreHiddenEachCutToTwoHundredCharacters()
+    public void HiddenWordsGiveTheFixtureBodiesKeysIncluded()
     {
-        var words = Hidden([.. Enumerable.Range(0, 150).Select(i => "name" + i), null, "   "]);
-        var cut = Hidden([new string('a', 199) + "\U0001F600" + "tail"]);
+        foreach (var c in Fixture.GetProperty("hiddenBodies").EnumerateArray())
+        {
+            var words = Hidden(c.GetProperty("words").EnumerateArray().Select(w => w.GetString()));
+            var body = c.GetProperty("body").GetRawText();
+            var masked = Mask.Body(Encoding.UTF8.GetBytes(body), "application/json", Clean.For(false, words));
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(c.GetProperty("masked").GetRawText()), JsonNode.Parse(masked)), $"{body}\n gave {masked}");
+        }
+    }
 
+    [Fact]
+    public void AtMostAHundredPhrasesAreHiddenEachCutToTwoHundredCharactersAndHideSaysWhenOneDidNotFit()
+    {
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        var cut = new HashSet<string>(StringComparer.Ordinal);
+
+        Assert.True(Health.Hide(words, [.. Enumerable.Range(0, 100).Select(i => "name" + i), null, "   "]));
+        Assert.True(Health.Hide(words, ["name7"]));
+        Assert.False(Health.Hide(words, ["name100"]));
+        Assert.False(Health.Hide(cut, [new string('a', 199) + "\U0001F600" + "tail"]));
         Assert.Equal(100, words.Count);
         Assert.Equal(new string('a', 199) + "\U0001F600", Assert.Single(cut));
+    }
+
+    [Fact]
+    public void WithHealthOnABareNameGoesUnlessItNamesAToolAFunctionAnErrorOrASignal()
+    {
+        var clean = Clean.For(true, null);
+        var masked = Mask.Body("""{"messages":[{"role":"user","name":"ana_ruiz"},{"type":"function","function":{"name":"lookup","arguments":"{\"name\": \"Ana Ruiz\"}"}}],"tools":[{"name":"book_visit","input_schema":{}},{"Name":"Clinic Desk"}],"error":{"name":"HTTPError"},"signals":[{"name":"thumbs_up"}]}"""u8, "application/json", clean);
+
+        Assert.Equal("""{"messages":[{"role":"user","name":"[redacted:name]"},{"type":"function","function":{"name":"lookup","arguments":"{\"name\": \"[redacted:name]\"}"}}],"tools":[{"name":"book_visit","input_schema":{}},{"Name":"[redacted:name]"}],"error":{"name":"HTTPError"},"signals":[{"name":"thumbs_up"}]}""", masked);
+    }
+
+    [Fact]
+    public void KeysMaskedAlikeInOneObjectAreToldApartAndAKeptNameStays()
+    {
+        var masked = Mask.Body("""{"2024-03-14":1,"03/14/2024":2,"14.03.2024":3,"id":"x","Ana":{"ana":1}}"""u8, "application/json", Clean.For(true, new[] { "Ana" }));
+
+        Assert.Equal("""{"[redacted:date]":1,"[redacted:date] 2":2,"[redacted:date] 3":3,"id":"x","[redacted:hidden]":{"[redacted:hidden]":1}}""", masked);
     }
 
     [Fact]
@@ -73,7 +106,7 @@ public class HealthTests
         var clean = Clean.For(true, Hidden(["Jane Doe"]));
         var masked = Mask.Body("""{"messages":[{"role":"user","name":"Jane","content":"Hi, my name is Jane Doe."},{"type":"tool_use","name":"lookup_patient","input":{"patient":{"name":"Jane","address":{"type":"home","street":"12 Main St","lines":["Flat 2",4],"verified":true},"id":"p-1"},"mrn":12345678,"reason":"refill for Jane"}}]}"""u8, "application/json", clean);
 
-        Assert.Equal("""{"messages":[{"role":"user","name":"[redacted:hidden]","content":"Hi, my name is [redacted:name]."},{"type":"tool_use","name":"lookup_patient","input":{"patient":{"name":"[redacted:name]","address":{"type":"[redacted:address]","street":"[redacted:address]","lines":["[redacted:address]","[redacted:address]"],"verified":true},"id":"[redacted:name]"},"mrn":"[redacted:mrn]","reason":"refill for [redacted:hidden]"}}]}""", masked);
+        Assert.Equal("""{"messages":[{"role":"user","name":"[redacted:name]","content":"Hi, my name is [redacted:name]."},{"type":"tool_use","name":"lookup_patient","input":{"patient":{"name":"[redacted:name]","address":{"type":"[redacted:address]","street":"[redacted:address]","lines":["[redacted:address]","[redacted:address]"],"verified":true},"id":"[redacted:name]"},"mrn":"[redacted:mrn]","reason":"refill for [redacted:hidden]"}}]}""", masked);
         Assert.Equal("""{"content":"my name is Jane Doe","patient_name":"Jane"}""", Mask.Body("""{"content":"my name is Jane Doe","patient_name":"Jane"}"""u8, "application/json"));
     }
 
@@ -103,6 +136,8 @@ public class HealthTests
             string.Concat(Enumerable.Repeat("a:", size / 2)),
             string.Concat(Enumerable.Repeat("\"zip\":\"\",", size / 9)),
             "{\"zip\": " + string.Concat(Enumerable.Repeat("[\"", size / 2)),
+            string.Concat(Enumerable.Repeat("{\"name\":\"a\",", size / 12)),
+            "{\"name\": 1, " + string.Concat(Enumerable.Repeat("\"type\":", size / 7)),
         ];
         foreach (var text in hostile)
         {

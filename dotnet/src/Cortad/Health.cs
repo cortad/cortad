@@ -81,7 +81,7 @@ internal static class Health
     // without case, "_", "-" or spaces.
     static readonly (string Label, Regex Pattern)[] Keys =
     [
-        ("name", new Regex(@"^(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)\z")),
+        ("name", new Regex(@"^(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)?name|patient)\z")),
         ("date", new Regex(@"^(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)\z")),
         ("address", new Regex(@"^(?:(?:home|mailing|street)?address(?:line[0-9]?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)\z")),
         ("phone", new Regex(@"^(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)\z")),
@@ -110,11 +110,22 @@ internal static class Health
     // What JavaScript's trim and \s take as space.
     static readonly char[] Spaces = [.. "\t\n\v\f\r \x00A0\x1680\x2028\x2029\x202F\x205F\x3000\xFEFF", .. Enumerable.Range(0x2000, 11).Select(c => (char)c)];
 
+    // A bare `name` stays where it names a tool, a function, an error or a signal: in an object that also
+    // holds one of ToolKeys or a type in ToolTypes, or that sits under one of Naming. Every other is a
+    // person's.
+    public static readonly HashSet<string> ToolKeys = new(StringComparer.Ordinal) { "arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response" };
+    public static readonly HashSet<string> ToolTypes = new(StringComparer.Ordinal) { "function", "tool", "tool_use", "function_call", "tool-call" };
+    public static readonly HashSet<string> Naming = new(StringComparer.Ordinal) { "error", "function", "signals" };
+
+    static string Plain(string key) => key.Replace(" ", "").Replace("_", "").Replace("-", "").ToLowerInvariant();
+
+    public static bool Bare(string key) => Plain(key) == "name";
+
     /// <summary>The label a value under this key is masked whole as, or null.</summary>
     public static string? Keyed(string? key)
     {
         if (key is null || key.Length > 40) return null;
-        var plain = key.Replace(" ", "").Replace("_", "").Replace("-", "").ToLowerInvariant();
+        var plain = Plain(key);
         foreach (var (label, pattern) in Keys)
         {
             if (pattern.IsMatch(plain)) return label;
@@ -138,15 +149,23 @@ internal static class Health
         }
     }
 
-    /// <summary>Adds what Deming.Hide was given to a turn's words: at most 100, each trimmed to 200 characters.</summary>
-    public static void Hide(HashSet<string> words, IEnumerable<string?> phrases)
+    /// <summary>
+    /// Adds what Deming.Hide was given to a request's words: at most 100, each trimmed to 200 characters.
+    /// False when one did not fit: past the 100th, or cut.
+    /// </summary>
+    public static bool Hide(HashSet<string> words, IEnumerable<string?> phrases)
     {
+        var fit = true;
         foreach (var phrase in phrases)
         {
-            if (phrase is null || words.Count >= MostHidden) continue;
-            var trimmed = Cut(phrase.Trim(Spaces), Longest);
-            if (trimmed.Length > 0) words.Add(trimmed);
+            var full = phrase?.Trim(Spaces);
+            if (string.IsNullOrEmpty(full)) continue;
+            var trimmed = Cut(full, Longest);
+            if (trimmed.Length < full.Length) fit = false;
+            if (words.Count < MostHidden || words.Contains(trimmed)) words.Add(trimmed);
+            else fit = false;
         }
+        return fit;
     }
 
     /// <summary>

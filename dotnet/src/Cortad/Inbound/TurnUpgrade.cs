@@ -13,7 +13,7 @@ internal sealed class TurnUpgrade(IHttpUpgradeFeature inner, Turn turn) : IHttpU
 
     public Task<Stream> UpgradeAsync()
     {
-        turn.Close();
+        turn.Upgrade();
         return inner.UpgradeAsync();
     }
 }
@@ -27,7 +27,7 @@ internal sealed class TurnConnect(IHttpExtendedConnectFeature inner, Turn turn) 
 
     public ValueTask<Stream> AcceptAsync()
     {
-        turn.Close();
+        turn.Upgrade();
         return inner.AcceptAsync();
     }
 }

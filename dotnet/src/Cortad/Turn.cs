@@ -29,21 +29,22 @@ internal sealed class Turn
     public string DeliveredType = "";
     public byte[]? Encoded;
 
-    /// <summary>The words Deming.Hide named on this turn. They stay in the process and never leave it.</summary>
-    public HashSet<string>? Hidden;
-
     /// <summary>What the request carried, kept to read who and which conversation when the turn is encoded.</summary>
     public RequestFacts? Facts;
 
     int _pending;
     Timer? _late;
-    bool _closed, _queued;
+    bool _closed, _queued, _upgraded;
     long _lastEnded;
     long _active = Environment.TickCount64;
     volatile bool _answering;
+    HiddenWords? _hidden;
 
-    /// <summary>A model call made outside any request is a turn of its own.</summary>
-    public static Turn Standalone() => new() { _closed = true };
+    /// <summary>
+    /// A model call made outside any request is a turn of its own, and so is one its request's turn can no
+    /// longer take, which keeps that request's hidden words.
+    /// </summary>
+    public static Turn Standalone(Turn? request = null) => new() { _closed = true, _hidden = request?.Hidden() };
 
     /// <summary>True once a model call began, which is when what the app writes starts to be kept.</summary>
     public bool Answering => _answering;
@@ -86,13 +87,39 @@ internal sealed class Turn
         }
     }
 
-    /// <summary>Words masked wherever they stand in this turn. Once the turn is queued none is added.</summary>
-    public void Hide(IEnumerable<string?> phrases)
+    /// <summary>
+    /// Words masked anywhere in this request's turns. Null once the request is over: its turn is queued and
+    /// no socket is open on it. Otherwise whether every phrase fit.
+    /// </summary>
+    public bool? Hide(IEnumerable<string?> phrases)
     {
+        HiddenWords words;
+        bool over;
         lock (Gate)
         {
-            if (!_queued) Health.Hide(Hidden ??= new HashSet<string>(StringComparer.Ordinal), phrases);
+            words = _hidden ??= new();
+            over = _queued && !_upgraded;
         }
+        var fit = words.Add(phrases);
+        return over ? null : fit;
+    }
+
+    /// <summary>The words hidden for this turn's request as they stand now.</summary>
+    public string[]? HiddenNow()
+    {
+        lock (Gate) return _hidden?.Copy();
+    }
+
+    HiddenWords Hidden()
+    {
+        lock (Gate) return _hidden ??= new();
+    }
+
+    /// <summary>The request became a socket: its turn ends here, and each call on the socket is a turn of its own.</summary>
+    public void Upgrade()
+    {
+        lock (Gate) _upgraded = true;
+        Close();
     }
 
     /// <summary>Keeps what the app wrote to the person once the turn's first model call began.</summary>

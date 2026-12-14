@@ -54,7 +54,7 @@ internal static class Settings
     {
         var value = Environment.GetEnvironmentVariable("CORTAD_MASK")?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(value)) return false;
-        if (value != "health") Warnings.Once("mask", "CORTAD_MASK is not \"health\"; health masking is on.");
+        if (value != "health") Warnings.Once("mask", "CORTAD_MASK is set but is not \"health\", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.");
         return true;
     }
 

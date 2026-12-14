@@ -64,7 +64,13 @@ internal static class Mask
     public static Dictionary<string, object?> Traits(IReadOnlyDictionary<string, object?> traits, Clean? clean = null)
     {
         var mask = clean ?? Clean.Plain;
-        return traits.ToDictionary(t => t.Key, t => mask.Label(t.Key) is { } label ? Whole(t.Value, label) : t.Value is string s ? mask.Scrub(s) : t.Value);
+        var keys = mask.MasksKeys ? new Holder(-1, null) : null;
+        var masked = new Dictionary<string, object?>(traits.Count);
+        foreach (var (name, value) in traits)
+        {
+            masked[keys?.Key(name, mask) ?? name] = mask.Label(name) is { } label ? Whole(value, label) : value is string s ? mask.Scrub(s) : value;
+        }
+        return masked;
     }
 
     static object? Whole(object? value, string label) => value is null or bool or "" ? value : $"[redacted:{label}]";
@@ -103,36 +109,53 @@ internal static class Mask
         {
             using var writer = new Utf8JsonWriter(output, Writing);
             var reader = new Utf8JsonReader(bytes, Reading);
-            string? key = null;
+            string? key = null, label = null;
             // Inside an object or array under a key Health.Keyed names: the label every value in it goes as,
             // until a keyed key further down gives its own. The labels outside wait on the stack.
             string? whole = null;
             var wholeDepth = 0;
             Stack<(string? Label, int Depth)>? outer = null;
+            // Where keys are masked, which health implies: the objects and lists open around the reader.
+            var open = clean.MasksKeys ? new Stack<Holder>() : null;
+            HashSet<long>? tools = null;
             while (reader.Read())
             {
                 switch (reader.TokenType)
                 {
                     case JsonTokenType.PropertyName:
-                        key = reader.GetString();
-                        writer.WritePropertyName(key!);
+                        key = reader.GetString()!;
+                        if (open is null)
+                        {
+                            writer.WritePropertyName(key);
+                            continue;
+                        }
+                        var holder = open.Peek();
+                        label = clean.Label(key);
+                        if (label == "name" && Health.Bare(key) && (holder.At is { } at && Health.Naming.Contains(at) || (tools ??= ToolObjects(bytes)).Contains(holder.Start))) label = null;
+                        writer.WritePropertyName(holder.Key(key, clean));
                         continue;
                     case JsonTokenType.String:
-                        WriteString(writer, ref reader, bytes, key, clean, whole);
+                        WriteString(writer, ref reader, bytes, key, clean, label ?? whole);
                         break;
-                    case JsonTokenType.Number when (clean.Label(key) ?? whole) is { } label:
-                        writer.WriteStringValue($"[redacted:{label}]");
+                    case JsonTokenType.Number when (label ?? whole) is { } numbered:
+                        writer.WriteStringValue($"[redacted:{numbered}]");
                         break;
                     case JsonTokenType.StartObject or JsonTokenType.StartArray:
-                        if (clean.Label(key) is { } under)
+                        if (label is { } under)
                         {
                             if (whole is not null) (outer ??= new()).Push((whole, wholeDepth));
                             (whole, wholeDepth) = (under, reader.CurrentDepth);
                         }
-                        if (reader.TokenType == JsonTokenType.StartObject) writer.WriteStartObject();
+                        var isObject = reader.TokenType == JsonTokenType.StartObject;
+                        if (open is not null)
+                        {
+                            open.Push(new Holder(isObject ? reader.TokenStartIndex : -1, key ?? (open.Count > 0 ? open.Peek().At : null)));
+                        }
+                        if (isObject) writer.WriteStartObject();
                         else writer.WriteStartArray();
                         break;
                     case JsonTokenType.EndObject or JsonTokenType.EndArray:
+                        open?.Pop();
                         if (reader.TokenType == JsonTokenType.EndObject) writer.WriteEndObject();
                         else writer.WriteEndArray();
                         if (whole is not null && reader.CurrentDepth == wholeDepth)
@@ -144,7 +167,7 @@ internal static class Mask
                         writer.WriteRawValue(reader.ValueSpan, skipInputValidation: true);
                         break;
                 }
-                key = null;
+                key = label = null;
             }
             writer.Flush();
         }
@@ -156,10 +179,69 @@ internal static class Mask
         return true;
     }
 
-    static void WriteString(Utf8JsonWriter writer, ref Utf8JsonReader reader, byte[] source, string? key, Clean clean, string? whole)
+    // Where a body names a tool: the start of each object that holds one of Health.ToolKeys, or a type
+    // in Health.ToolTypes. Read once, and only for a body with a bare name in it.
+    static HashSet<long> ToolObjects(byte[] bytes)
+    {
+        var found = new HashSet<long>();
+        var open = new Stack<long>();
+        var reader = new Utf8JsonReader(bytes, Reading);
+        var type = false;
+        while (reader.Read())
+        {
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.StartObject:
+                    open.Push(reader.TokenStartIndex);
+                    break;
+                case JsonTokenType.StartArray:
+                    open.Push(-1);
+                    break;
+                case JsonTokenType.EndObject or JsonTokenType.EndArray:
+                    open.Pop();
+                    break;
+                case JsonTokenType.PropertyName:
+                    var key = reader.GetString()!;
+                    if (Health.ToolKeys.Contains(key)) found.Add(open.Peek());
+                    type = key == "type";
+                    continue;
+                case JsonTokenType.String when type && Health.ToolTypes.Contains(reader.GetString()!):
+                    found.Add(open.Peek());
+                    break;
+            }
+            type = false;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// An object or a list being written: where an object starts, the key it sits under (a list hands its
+    /// own on to what it holds), and the keys it has written.
+    /// </summary>
+    sealed class Holder(long start, string? at)
+    {
+        HashSet<string>? _used;
+
+        public long Start => start;
+
+        public string? At => at;
+
+        // A key masked as words are, but a kept name. Two keys of one object masked alike are told apart by a count.
+        public string Key(string key, Clean clean)
+        {
+            var masked = Keep.Contains(key) ? key : clean.Key(key);
+            var name = masked;
+            _used ??= new(StringComparer.Ordinal);
+            for (var n = 2; masked != key && _used.Contains(name); n++) name = $"{masked} {n}";
+            _used.Add(name);
+            return name;
+        }
+    }
+
+    static void WriteString(Utf8JsonWriter writer, ref Utf8JsonReader reader, byte[] source, string? key, Clean clean, string? label)
     {
         var value = reader.GetString()!;
-        var scrubbed = Masked(value, key, clean, whole);
+        var scrubbed = Masked(value, key, clean, label);
         if (scrubbed != value)
         {
             writer.WriteStringValue(scrubbed);
@@ -171,10 +253,10 @@ internal static class Mask
     }
 
     // Under a key Health.Keyed names, every string goes as the label, kept names too, and a keyed key
-    // further down gives its own, as js/encode.mjs masks it.
-    static string Masked(string value, string? key, Clean clean, string? whole)
+    // further down gives its own, as js/encode.mjs masks it. A bare name that names a tool has none.
+    static string Masked(string value, string? key, Clean clean, string? label)
     {
-        if ((clean.Label(key) ?? whole) is { } label) return Redacted(value, label);
+        if (label is not null) return Redacted(value, label);
         return Inline(value, key) ?? (key is not null && Keep.Contains(key) ? clean.Kept(value) : clean.Scrub(value));
     }
 

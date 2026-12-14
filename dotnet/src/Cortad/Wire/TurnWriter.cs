@@ -44,7 +44,6 @@ internal static class TurnWriter
         Step[] steps;
         ReadOnlyMemory<byte> delivered;
         string user, deliveredType, id;
-        string[]? hidden;
         ReadIds(turn);
         lock (turn.Gate)
         {
@@ -55,9 +54,8 @@ internal static class TurnWriter
             steps = [.. turn.Steps];
             deliveredType = turn.DeliveredType;
             delivered = turn.Delivered.Take();
-            hidden = turn.Hidden?.ToArray();
         }
-        var clean = Clean.For(health, hidden);
+        var clean = Clean.For(health, turn.HiddenNow());
         var models = new List<(Call Call, ReadOnlyMemory<byte> Sent, ReadOnlyMemory<byte> Got)>();
         foreach (var call in calls)
         {
