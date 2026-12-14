@@ -133,14 +133,43 @@ func TestAMisspelledOptInTurnsHealthOnAndSaysSo(t *testing.T) {
 	}
 }
 
+// Go's regular expressions never backtrack, but each pattern still costs a few microseconds a KiB, and
+// the race detector multiplies that many times over. So the time is held to its growth: four times the
+// text takes about four times as long, where a pass that went back over what it had read would take
+// sixteen. Without the race detector, 32 KiB is also held under half a second.
 func TestHealthMaskingStaysLinearOnHostileText(t *testing.T) {
-	spaces := strings.Repeat(" ", 64<<10)
-	clean := cleaner{health: true, hidden: newHider([]string{"aa", "Jane Doe"})}
-	for _, text := range []string{"Hi" + spaces + "1", "zip" + spaces + "x", "Member" + spaces + "x", "aged" + spaces + "x", "my name is" + spaces + "1", "www." + strings.Repeat(".", 64<<10), strings.Repeat("a", 64<<10), strings.Repeat("Jane Doex ", 6<<10)} {
-		began := time.Now()
-		clean.words(text)
-		if took := time.Since(began); took > 2*time.Second {
-			t.Errorf("%q... took %v", text[:12], took)
+	hidden := newHider([]string{"aa", "Jane Doe"})
+	mask := func(text string) { hidden.mask(health(text)) }
+	cases := map[string]func(int) string{
+		"spaces after a greeting": func(n int) string { return "Hi" + strings.Repeat(" ", n) + "1" },
+		"spaces after zip":        func(n int) string { return "zip" + strings.Repeat(" ", n) + "x" },
+		"spaces after member":     func(n int) string { return "Member" + strings.Repeat(" ", n) + "x" },
+		"spaces after aged":       func(n int) string { return "aged" + strings.Repeat(" ", n) + "x" },
+		"spaces after my name is": func(n int) string { return "my name is" + strings.Repeat(" ", n) + "1" },
+		"dots after www.":         func(n int) string { return "www." + strings.Repeat(".", n) },
+		"a hidden word unbroken":  func(n int) string { return strings.Repeat("a", n) },
+		"a hidden name run on":    func(n int) string { return strings.Repeat("Jane Doex ", n/10) },
+	}
+	for name, text := range cases {
+		small, large := fastest(mask, text(8<<10)), fastest(mask, text(32<<10))
+		t.Logf("%s: 8 KiB %v, 32 KiB %v", name, small, large)
+		if growth := float64(large) / float64(small); growth > 8 {
+			t.Errorf("%s: 8 KiB took %v and 32 KiB %v, %.1f times as long", name, small, large, growth)
+		}
+		if !raceDetector && large > 500*time.Millisecond {
+			t.Errorf("%s: 32 KiB took %v", name, large)
 		}
 	}
+}
+
+func fastest(f func(string), text string) time.Duration {
+	best := time.Duration(1<<63 - 1)
+	for i := 0; i < 2; i++ {
+		began := time.Now()
+		f(text)
+		if took := time.Since(began); took < best {
+			best = took
+		}
+	}
+	return best
 }
