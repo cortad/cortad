@@ -41,6 +41,8 @@ after authentication names them, with plain traits Deming groups people by:
 cortad.Identify(r.Context(), user.ID, map[string]any{"plan": user.Plan})
 ```
 
+Traits are sent unmasked as the app gave them, so pass only what your users have agreed to.
+
 `cortad.Conversation(ctx, id)` names the conversation where the request does not. Behind a gateway of
 your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. That is
 safe only when all three of these hold; otherwise a client can name any person it likes:
