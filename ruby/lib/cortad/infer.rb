@@ -14,6 +14,8 @@ module Cortad
                            convoId convo_id].freeze
     IN_PATH = %r{/(?:chats?|conversations?|threads?|sessions?|convos?)/([A-Za-z0-9_-]{8,128})(?:/|\z)}
     VISIT = /\A[0-9a-f-]{8,64}\z/
+    VISIT_LANGUAGE = /(?:\A|,)[ \t]*x-cortad-([0-9a-f]{8})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{8})[ \t]*(?:,|\z)/
+    SAME_SITE = %w[same-origin same-site].freeze
 
     Who = Struct.new(:user, :user_source, :conversation, :conversation_source, :visit)
 
@@ -79,11 +81,19 @@ module Cortad
       found ? [found[1], "request"] : [nil, nil]
     end
 
+    # The page tag's visit: its header on the page's own server; on the app's other hosts a
+    # Content-Language entry x-cortad- and its 32 hex digits in four groups of 8, a valid BCP 47 tag CORS
+    # lets through unasked; or its cookie, up to the first dot, where the app sends credentials. Any site's
+    # page can send that Content-Language unasked too, so it counts only on a request the browser marks as
+    # from the app's own site, which page script cannot fake.
     def visit(env)
       header = text(env, "HTTP_X_CORTAD_VISIT")
       return header if VISIT.match?(header)
 
-      cookie = /(?:\A|;\s*)cortad_visit=([^;]*)/.match(text(env, "HTTP_COOKIE"))&.[](1)
+      m = SAME_SITE.include?(text(env, "HTTP_SEC_FETCH_SITE")) && VISIT_LANGUAGE.match(text(env, "HTTP_CONTENT_LANGUAGE"))
+      return "#{m[1]}-#{m[2]}-#{m[3]}-#{m[4]}-#{m[5]}#{m[6]}" if m
+
+      cookie = /(?:\A|;\s*)cortad_visit=([^;.]*)/.match(text(env, "HTTP_COOKIE"))&.[](1)
       cookie if cookie && VISIT.match?(cookie)
     end
 
