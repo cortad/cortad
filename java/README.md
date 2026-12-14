@@ -43,9 +43,15 @@ Cortad.identify(user.id(), Map.of("plan", user.plan()));
 thread to hold the request, so `CortadWebFilter.identify(id, traits)` and `CortadWebFilter.conversation(id)`
 return a `Mono` to put in the chain.
 
-`CORTAD_MASK=health` masks the identifiers a health conversation carries as well (SECURITY.md lists them).
-`Cortad.hide(patient.fullName())` masks words your app knows, such as the patient's own name, wherever they
-appear in the current turn; they never leave the app. In WebFlux, `CortadWebFilter.hide(...)` returns a `Mono`.
+`CORTAD_MASK=health` masks the identifiers a health conversation carries as well, each labelled by its
+HIPAA Safe Harbor category; [SECURITY.md](../SECURITY.md) lists them and what they do not find.
+
+`Cortad.hide(patient.fullName())` masks words your app knows, such as the patient's own name, as
+`[redacted:hidden]`. It masks these words anywhere in the current request's turn, at most 100 phrases of
+200 characters each. Outside a request it does nothing and warns once; mask the text yourself before the
+call. It covers the model calls that join the request, wherever in the request you call it, and the words
+themselves are never sent. A word a streamed answer splits across two events is not found. In WebFlux,
+`CortadWebFilter.hide(...)` returns a `Mono`.
 
 Behind a gateway of your own that sets the signed-in person in a header, name that header in
 `CORTAD_USER_HEADER`. That is safe only when all three of these hold; otherwise a client can name any
@@ -71,6 +77,10 @@ openai-java's asynchronous client starts every call on `ForkJoinPool.commonPool(
 follow, and Spring AI 2 streams through it. Those calls arrive as a turn of their own: the call, its
 answer and what the model said, without the person. A Spring AI 2 `call()` and an openai-java blocking
 call join their request.
+
+Words passed to `Cortad.hide` do not reach these calls. Neither do they reach a request's calls past its
+64th, or a call made once a held request has been quiet for 10 seconds, as each of those is a turn of its
+own too. `CORTAD_MASK=health` still applies to all of them.
 
 ## What it does to your app
 
@@ -128,7 +138,8 @@ with no line, on both Boot lines.
 Also tested, without a framework: `HttpClient` (bytes unchanged, compressed and not, a compressed
 stream cut short, a stream cut short and one read to its end, the app's own exceptions, many requests
 at once on platform threads, and on virtual threads from JDK 21), OkHttp, masking (2115 strings each against what `js/pii.mjs` makes of it with no
-difference, hostile input, any shape of trait), the paths every runtime agrees
+difference, every text, key, body and hidden case in `test/fixtures/health.json` giving what JS gives,
+hostile input, any shape of trait), the paths every runtime agrees
 on, a key set late, a wrong key, a wrong address, a refused key, a delivery retried after 1, 2, 4 and 8
 units, a batch sized in bytes, a fault while reading a turn, a WebClient call cancelled before its
 response, a client that went away through a writer, 600 requests on 48 threads each keeping its own
