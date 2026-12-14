@@ -18,12 +18,15 @@ final class OpenAiPhpTest extends TestCase
     #[TestDox('Whole and streamed chat calls through a Guzzle client with Cortad::guzzle(), after Cortad::start()')]
     public function testChatWholeAndStreamed(): void
     {
+        if (!class_exists(\OpenAI::class)) {
+            $this->markTestSkipped('openai-php/client is not installed: no release of it for PHP 8.1 is free of security advisories.');
+        }
         Fpm::require();
         $fpm = new Fpm(['CORTAD_API_KEY' => Sink::KEY, 'CORTAD_USER_HEADER' => 'X-User-Id', 'CORTAD_URL' => Sink::origin(), 'PROVIDER_ORIGIN' => Sink::origin()]);
         $fpm->start();
         try {
             $before = count(Sink::read());
-            $response = $fpm->request(__DIR__ . '/../Apps/model.php', 'POST', ['X-User-Id' => 'person-1', 'Content-Type' => 'application/json'], '{"conversationId":"conv-php-1"}');
+            $response = $fpm->request(__DIR__ . '/../Apps/openai.php', 'POST', ['X-User-Id' => 'person-1', 'Content-Type' => 'application/json'], '{"conversationId":"conv-php-1"}');
             for ($deadline = microtime(true) + 5; count(Sink::read()) <= $before && microtime(true) < $deadline; usleep(20_000)) {
             }
         } finally {
