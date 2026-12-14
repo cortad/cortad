@@ -32,7 +32,10 @@ module Cortad
       value = ENV.fetch("CORTAD_MASK", "").strip.downcase
       return false if value.empty?
 
-      Cortad.warn_once(:mask, 'CORTAD_MASK is not "health"; health masking is on.') unless value == "health"
+      unless value == "health"
+        Cortad.warn_once(:mask, 'CORTAD_MASK is set but is not "health", so health masking is on anyway. ' \
+                                "Set it to health to silence this, or unset it to turn masking off.")
+      end
       true
     end
 

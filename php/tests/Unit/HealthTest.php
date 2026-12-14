@@ -35,8 +35,23 @@ final class HealthTest extends TestCase
             $this->assertSame($case['masked'], json_decode(Mask::body((string) json_encode($case['body']), 'application/json', $health), true));
         }
         foreach ($fixture['hidden'] as $case) {
-            $this->assertSame($case['masked'], Clean::for(false, Health::hide([], $case['words']))->scrub($case['text']), $case['text']);
+            $this->assertSame($case['masked'], Clean::for(false, self::hidden($case['words']))->scrub($case['text']), $case['text']);
         }
+        foreach ($fixture['hiddenBodies'] as $case) {
+            $this->assertSame($case['masked'], json_decode(Mask::body((string) json_encode($case['body']), 'application/json', Clean::for(false, self::hidden($case['words']))), true));
+        }
+    }
+
+    /**
+     * @param array<mixed> $phrases
+     * @return array<string, true>
+     */
+    private static function hidden(array $phrases): array
+    {
+        $words = [];
+        Health::hide($words, $phrases);
+
+        return $words;
     }
 
     public function testWithHealthOnEverythingUnderAKeyThatNamesAPersonGoesWholeAndOtherKeptNamesStay(): void
@@ -44,9 +59,9 @@ final class HealthTest extends TestCase
         $body = '{"messages":[{"role":"user","name":"Jane","content":"Hi, my name is Jane Doe."},'
             . '{"type":"tool_use","name":"lookup_patient","input":{"patient":{"name":"Jane Doe","id":"p-7"},"mrn":12345678,'
             . '"address":{"type":"home","street":"12 Main St","lines":["Flat 2",4]},"reason":"refill for Jane"}}]}';
-        $out = json_decode(Mask::body($body, 'application/json', Clean::for(true, Health::hide([], ['Jane Doe']))), true);
+        $out = json_decode(Mask::body($body, 'application/json', Clean::for(true, self::hidden(['Jane Doe']))), true);
 
-        $this->assertSame(['role' => 'user', 'name' => '[redacted:hidden]', 'content' => 'Hi, my name is [redacted:name].'], $out['messages'][0]);
+        $this->assertSame(['role' => 'user', 'name' => '[redacted:name]', 'content' => 'Hi, my name is [redacted:name].'], $out['messages'][0]);
         $this->assertSame('lookup_patient', $out['messages'][1]['name']);
         $this->assertSame([
             'patient' => ['name' => '[redacted:name]', 'id' => '[redacted:name]'], 'mrn' => '[redacted:mrn]',
@@ -88,6 +103,37 @@ final class HealthTest extends TestCase
         $this->assertSame('health', $turn['mask']);
         $this->assertSame(['first_name' => '[redacted:name]', 'plan' => 'care'], $turn['properties']);
         $this->assertDoesNotMatchRegularExpression('/Ruiz|Okafor|\bAna\b/', (string) json_encode($turn));
+    }
+
+    public function testHideWarnsOnceOutsideARequestAndOncePastItsLimitsAndMasksThePhrasesItHolds(): void
+    {
+        $log = (string) tempnam(sys_get_temp_dir(), 'cortad-log');
+        ini_set('error_log', $log);
+        try {
+            Cortad::hide('Ana Ruiz');
+            Cortad::hide('Ana Ruiz');
+            $names = array_map(static fn (int $i): string => 'Patient' . chr(65 + $i % 26) . chr(65 + intdiv($i, 26)), range(0, 104));
+            $client = $this->client();
+            $turn = Served::request(function () use ($client, $names): void {
+                Cortad::hide($names);
+                Cortad::hide(str_repeat('x', 201));
+                $this->chat($client, implode(' ', $names));
+            })['turns'][0];
+            Cortad::hide('Ana Ruiz');
+            $said = (string) file_get_contents($log);
+        } finally {
+            ini_restore('error_log');
+            unlink($log);
+        }
+
+        $this->assertSame(1, substr_count($said, 'cortad: hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.'), $said);
+        $this->assertSame(1, substr_count($said, 'cortad: hide holds at most 100 phrases of 200 characters; the rest are not masked.'), $said);
+        $this->assertSame(100, substr_count($turn['calls'][0]['sent'], '[redacted:hidden]'));
+    }
+
+    public function testAPhraseThatIsNotUtf8IsReadAsLatin1AndMasked(): void
+    {
+        $this->assertSame('[redacted:hidden] called; [redacted:hidden] too.', Clean::for(false, self::hidden(["Jos\xE9 Garc\xEDa"]))->scrub('José García called; García too.'));
     }
 
     public function testAMisspelledOptInTurnsHealthOnAndAnEmptyOneLeavesItOff(): void

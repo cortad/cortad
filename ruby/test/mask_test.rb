@@ -40,17 +40,37 @@ class MaskTest < Minitest::Test
     HEALTH["keys"].each { assert_equal _1["label"].to_s, Cortad::Health.keyed(_1["key"]).to_s, _1["key"] }
     HEALTH["bodies"].each { assert_equal _1["masked"], JSON.parse(Cortad::Mask.json(JSON.generate(_1["body"]), health)) }
     HEALTH["hidden"].each do |c|
-      words = Cortad::Health.hide(Set.new, c["words"])
-      assert_equal c["masked"], Cortad::Mask.cleaner(false, words).scrub(c["text"]), c["text"]
+      assert_equal c["masked"], Cortad::Mask.cleaner(false, hidden(c["words"])).scrub(c["text"]), c["text"]
+    end
+    HEALTH["hiddenBodies"].each do |c|
+      assert_equal c["masked"], JSON.parse(Cortad::Mask.json(JSON.generate(c["body"]), Cortad::Mask.cleaner(false, hidden(c["words"]))))
     end
   end
 
-  def test_with_health_on_everything_under_a_key_that_names_a_person_goes_whole_and_other_kept_names_stay
+  def hidden(words)
+    Set.new.tap { Cortad::Health.hide(_1, words) }
+  end
+
+  def test_hide_holds_100_phrases_of_200_characters_and_says_when_one_did_not_fit
+    words = Set.new
+    assert Cortad::Health.hide(words, Array.new(100) { "Name#{_1}" })
+    assert Cortad::Health.hide(words, ["Name0"])
+    refute Cortad::Health.hide(words, ["Name100"])
+    assert_equal 100, words.size
+    refute Cortad::Health.hide(Set.new, ["x" * 201])
+  end
+
+  def test_a_hidden_phrase_read_from_a_latin1_column_is_still_masked
+    latin1 = "Jos\xE9 Garc\xEDa".b
+    assert_equal "[redacted:hidden] [redacted:hidden] called", Cortad::Mask.cleaner(false, hidden([latin1])).scrub("José García called")
+  end
+
+  def test_with_health_on_everything_under_a_key_that_names_a_person_goes_whole_and_a_tools_name_stays
     clean = Cortad::Mask.cleaner(true, Set["Jane Doe"])
     body = JSON.parse(Cortad::Mask.json('{"messages":[{"role":"user","name":"Jane","content":"Hi, my name is Jane Doe."},' \
                                         '{"type":"tool_use","name":"lookup_patient","input":{"patient":{"name":"Jane Doe","id":"p-7"},"mrn":12345678,' \
                                         '"address":{"type":"home","street":"12 Main St","lines":["Flat 2",4]},"reason":"refill for Jane"}}]}', clean))
-    assert_equal({ "role" => "user", "name" => "[redacted:hidden]", "content" => "Hi, my name is [redacted:name]." }, body["messages"][0])
+    assert_equal({ "role" => "user", "name" => "[redacted:name]", "content" => "Hi, my name is [redacted:name]." }, body["messages"][0])
     assert_equal({ "patient" => { "name" => "[redacted:name]", "id" => "[redacted:name]" }, "mrn" => "[redacted:mrn]",
                    "address" => { "type" => "[redacted:address]", "street" => "[redacted:address]", "lines" => ["[redacted:address]", "[redacted:address]"] },
                    "reason" => "refill for [redacted:hidden]" }, body["messages"][1]["input"])
