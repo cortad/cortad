@@ -41,7 +41,13 @@ def _as_python(pattern):
     return "".join(out)
 
 
-_ANY = re.compile("|".join(f"({_as_python(p)})" for _, p in PII), re.ASCII)
+def _alternation(kinds):
+    return re.compile("|".join(f"({_as_python(p)})" for _, p in kinds), re.ASCII)
+
+
+_ANY = _alternation(PII)
+_AFTER_CARD = PII[[label for label, _ in PII].index("card") + 1:]
+_AT_START = _alternation(_AFTER_CARD)
 _SEPARATOR = re.compile("[ -]")
 _DATE_HOUR = re.compile("[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}")
 
@@ -67,14 +73,36 @@ def scrub(text):
 
 
 def _spans(text):
+    """Each span to mask, in order, with overlapping spans joined under the first one's label."""
+    open_ = None
+    for label, start, end in _candidates(text):
+        if open_ and start < open_[2]:
+            open_[2] = max(open_[2], end)
+            continue
+        if open_:
+            yield tuple(open_)
+        open_ = [label, start, end]
+    if open_:
+        yield tuple(open_)
+
+
+def _candidates(text):
     at = 0
     while m := _ANY.search(text, at):
         label = PII[m.lastindex - 1][0]
         at = m.end()
         # A card number is one only if its digits pass the Luhn check. A card candidate that fails the
-        # Luhn check is left as it is, and the scan goes on from the first separator inside it, so a number
-        # that starts inside it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+        # Luhn check is not masked as a card. The kinds after card are tried at its start, and the scan
+        # goes on from the first separator inside it, so a number at its start or inside it is still found,
+        # as in 415-555-0100 1234, order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66. Spans that
+        # overlap are masked as one, under the label of the first, so a date written right before a number
+        # can be masked with it: on 05-12-2026 07 92 00 45 66 gives on [redacted:phone].
         if label == "card" and not _luhn(re.sub("[^0-9]", "", m.group())):
+            first = _AT_START.match(text, m.start())
+            if first:
+                kind = _AFTER_CARD[first.lastindex - 1][0]
+                if kind != "phone" or _phone(text, first.start(), first.end()):
+                    yield kind, first.start(), first.end()
             separator = _SEPARATOR.search(text, m.start(), m.end())
             at = separator.start() if separator else m.end()
         elif label != "phone" or _phone(text, m.start(), m.end()):

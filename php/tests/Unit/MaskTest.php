@@ -41,9 +41,12 @@ final class MaskTest extends TestCase
         yield 'a local number after an order number' => ['order 12345 0792004566', 'order 12345 [redacted:phone]'];
         yield 'an ssn after an order number' => ['order 12345 123-45-6789', 'order 12345 [redacted:ssn]'];
         yield 'a UK number that starts inside a card candidate' => ['ref 123456789 020 7946 0958', 'ref 123456789 [redacted:phone]'];
-        yield 'a spaced local number after a date' => ['on 05-12-2026 07 92 00 45 66', 'on 05-12-2026 [redacted:phone]'];
+        yield 'a spaced local number after a date, masked with it' => ['on 05-12-2026 07 92 00 45 66', 'on [redacted:phone]'];
         yield 'a spaced local number after an account number' => ['account 1234567890 07 92 00 45 66', 'account 1234567890 [redacted:phone]'];
-        yield 'a number after a date that passes as a card from its second group' => ['05-11-2026 020 7946 0958', '05-[redacted:card]'];
+        yield 'a UK number after a date, masked with it' => ['05-11-2026 020 7946 0958', '[redacted:phone]'];
+        yield 'a US number before a count' => ['415-555-0100 1234', '[redacted:phone] 1234'];
+        yield 'a local number before an order number' => ['0792004566 12345', '[redacted:phone] 12345'];
+        yield 'a UK number before a count' => ['020 7946 0958 12', '[redacted:phone] 12'];
         yield 'a local number after a date and a no-break space' => ["05-11-2026\u{A0}0792004566", "05-11-2026\u{A0}[redacted:phone]"];
         yield 'a spaced local phone number after an abbreviation' => ['Tel.020 7946 0958', 'Tel.[redacted:phone]'];
         yield 'an iban' => ['pay GB82WEST12345698765432 now', 'pay [redacted:iban] now'];

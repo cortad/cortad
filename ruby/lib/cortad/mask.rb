@@ -44,7 +44,12 @@ module Cortad
       pattern.gsub('\s+', "[\\s#{SPACES}]+").gsub('[^\s', "[^\\s#{SPACES}")
     end
 
-    ANY = Regexp.new("(?a)#{PII.map { |label, pattern| "(#{alternative(label, pattern)})" }.join("|")}")
+    def self.alternation(kinds) = kinds.map { |label, pattern| "(#{alternative(label, pattern)})" }.join("|")
+
+    ANY = Regexp.new("(?a)#{alternation(PII)}")
+    AFTER_CARD = PII.drop(LABELS.index("card") + 1).freeze
+    # \G holds a match to the offset byteindex starts from.
+    AT_START = Regexp.new("(?a)\\G(?:#{alternation(AFTER_CARD)})")
 
     # Names whose values are ids, digests and kinds a mask must never touch (js/encode.mjs). `user` is not
     # one: in a provider's body it is the app's own name for a person, often an email.
@@ -79,22 +84,52 @@ module Cortad
       out << text.byteslice(last, text.bytesize - last)
     end
 
-    # Each span of text to mask: its label and byte offsets. A card candidate that fails the Luhn check is
-    # left as it is, and the scan goes on from the first separator inside it, so a number that starts inside
-    # it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+    # Each span of text to mask, in order: its label and byte offsets, with spans that overlap joined under
+    # the first one's label.
     def spans(text)
+      open = nil
+      candidates(text) do |label, start, stop|
+        if open && start < open[2]
+          open[2] = stop if stop > open[2]
+          next
+        end
+        yield(*open) if open
+        open = [label, start, stop]
+      end
+      yield(*open) if open
+    end
+
+    # Each span found in text, in order of where it starts. A card candidate that fails the Luhn check is
+    # not masked as a card. The kinds after card are tried at its start, and the scan goes on from the first
+    # separator inside it, so a number at its start or inside it is still found, as in 415-555-0100 1234,
+    # order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66. Spans that overlap are masked as one, under
+    # the label of the first, so a date written right before a number can be masked with it:
+    # on 05-12-2026 07 92 00 45 66 gives on [redacted:phone].
+    def candidates(text)
       at = 0
       while text.byteindex(ANY, at)
         found = Regexp.last_match
-        label = LABELS[(1..LABELS.length).find { |i| found[i] } - 1]
+        label = label_of(PII, found)
         start, stop = found.byteoffset(0)
         at = stop
         if label == "card" && !luhn?(found[0])
+          if text.byteindex(AT_START, start)
+            first = Regexp.last_match
+            kind = label_of(AFTER_CARD, first)
+            yield kind, *first.byteoffset(0) if masked?(kind, text, *first.byteoffset(0))
+          end
           at = start + (found[0].index(/[ -]/) || found[0].length)
-        elsif label != "phone" || !(inside_number?(text, start) || date_and_time?(text, start, stop))
+        elsif masked?(label, text, start, stop)
           yield label, start, stop
         end
       end
+    end
+
+    def label_of(kinds, found) = kinds[(1..kinds.length).find { |i| found[i] } - 1][0]
+
+    # Whether a match is masked: any but a phone match that is part of a number or a date.
+    def masked?(label, text, start, stop)
+      label != "phone" || !(inside_number?(text, start) || date_and_time?(text, start, stop))
     end
 
     def date_and_time?(text, start, stop)

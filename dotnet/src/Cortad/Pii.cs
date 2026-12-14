@@ -35,8 +35,14 @@ internal static class Pii
         ("token", @"[A-Za-z0-9_-]{32,}"),
     ];
 
-    static readonly Regex Any = new(
-        string.Join('|', Patterns.Select(p => $"({p.Pattern})")),
+    static readonly Regex Any = Alternation(Patterns, "");
+
+    // The kinds after card, and one of them matched where a search starts.
+    static readonly (string Label, string Pattern)[] AfterCard = Patterns[(Array.FindIndex(Patterns, p => p.Label == "card") + 1)..];
+    static readonly Regex AtStart = Alternation(AfterCard, @"\G");
+
+    static Regex Alternation((string Label, string Pattern)[] kinds, string anchor) => new(
+        $"{anchor}(?:{string.Join('|', kinds.Select(p => $"({p.Pattern})"))})",
         RegexOptions.ECMAScript | RegexOptions.Compiled,
         TimeSpan.FromSeconds(2));
 
@@ -82,29 +88,53 @@ internal static class Pii
         }
     }
 
-    // Each span of text to mask, in order. A card candidate that fails the Luhn check is left as it is, and
-    // the scan goes on from the first separator inside it, so a number that starts inside it is still found,
-    // as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+    // Each span of text to mask, in order. A card candidate that fails the Luhn check is not masked as a
+    // card. The kinds after card are tried at its start, and the scan goes on from the first separator
+    // inside it, so a number at its start or inside it is still found, as in 415-555-0100 1234,
+    // order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66. Spans that overlap are masked as one, under
+    // the label of the first, so a date written right before a number can be masked with it:
+    // on 05-12-2026 07 92 00 45 66 gives on [redacted:phone].
     static List<(string Label, int Start, int End)> Spans(string text)
     {
         var spans = new List<(string Label, int Start, int End)>();
         var match = Any.Match(text);
         while (match.Success)
         {
-            var group = 1;
-            while (!match.Groups[group].Success) group++;
-            var label = Patterns[group - 1].Label;
-            var end = match.Index + match.Length;
+            var label = LabelOf(Patterns, match);
             if (label == "card" && !Luhn(match.Value))
             {
+                var first = AtStart.Match(text, match.Index);
+                if (first.Success) Add(spans, text, LabelOf(AfterCard, first), first);
                 var separator = match.Value.IndexOfAny([' ', '-']);
                 match = Any.Match(text, match.Index + (separator < 0 ? match.Length : separator));
                 continue;
             }
-            if (label != "phone" || !(InsideNumber(text, match.Index) || DateAndTime(text, match.Index, match.Value))) spans.Add((label, match.Index, end));
+            Add(spans, text, label, match);
             match = match.NextMatch();
         }
         return spans;
+    }
+
+    static string LabelOf((string Label, string Pattern)[] kinds, Match match)
+    {
+        var group = 1;
+        while (!match.Groups[group].Success) group++;
+        return kinds[group - 1].Label;
+    }
+
+    // Adds a match to spans, joined to the last span if they overlap, unless it is a phone match that is part
+    // of a number or a date.
+    static void Add(List<(string Label, int Start, int End)> spans, string text, string label, Match match)
+    {
+        if (label == "phone" && (InsideNumber(text, match.Index) || DateAndTime(text, match.Index, match.Value))) return;
+        var end = match.Index + match.Length;
+        if (spans.Count > 0 && match.Index < spans[^1].End)
+        {
+            var (last, start, lastEnd) = spans[^1];
+            spans[^1] = (last, start, Math.Max(lastEnd, end));
+            return;
+        }
+        spans.Add((label, match.Index, end));
     }
 
     // A phone match that starts with 0 right after a digit and a ".", as the fraction of 0.0123456789

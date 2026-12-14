@@ -55,6 +55,8 @@ final class Mask
 
     private static ?string $pattern = null;
 
+    private static ?string $atStart = null;
+
     /** @var array<string, true>|null */
     private static ?array $keep = null;
 
@@ -80,10 +82,13 @@ final class Mask
     }
 
     /**
-     * Each span of $seen to mask: its label and byte offsets, or null when the patterns could not read it.
-     * A card candidate that fails the Luhn check is left as it is, and the scan goes on from the first
-     * separator inside it, so a number that starts inside it is still found, as in order 12345 123-45-6789
-     * and on 05-12-2026 07 92 00 45 66.
+     * Each span of $seen to mask, in order: its label and byte offsets, or null when the patterns could not
+     * read it. A card candidate that fails the Luhn check is not masked as a card. The kinds after card are
+     * tried at its start, and the scan goes on from the first separator inside it, so a number at its start
+     * or inside it is still found, as in 415-555-0100 1234, order 12345 123-45-6789 and
+     * on 05-12-2026 07 92 00 45 66. Spans that overlap are masked as one, under the label of the first, so a
+     * date written right before a number can be masked with it: on 05-12-2026 07 92 00 45 66 gives
+     * on [redacted:phone].
      *
      * @return list<array{string, int, int}>|null
      */
@@ -93,21 +98,57 @@ final class Mask
         $at = 0;
         while (($matched = preg_match(self::pattern(), $seen, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $at)) === 1) {
             [$value, $start] = $match[0];
-            $end = $start + strlen($value);
-            $at = $end;
-            $group = 1;
-            while ($match[$group][0] === null) {
-                $group++;
-            }
-            $label = self::PII[$group - 1][0];
+            $at = $start + strlen($value);
+            $label = self::labelOf(self::PII, $match);
             if ($label === 'card' && !self::luhn($value)) {
+                $first = preg_match(self::atStart(), $seen, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $start);
+                if ($first === false) {
+                    return null;
+                }
+                if ($first === 1) {
+                    self::add($spans, $seen, self::labelOf(self::afterCard(), $match), $start, $start + strlen($match[0][0]));
+                }
                 $at = $start + strcspn($value, ' -');
-            } elseif ($label !== 'phone' || !(self::insideNumber($seen, $start) || self::dateAndTime($seen, $start, $end))) {
-                $spans[] = [$label, $start, $end];
+            } else {
+                self::add($spans, $seen, $label, $start, $at);
             }
         }
 
         return $matched === false ? null : $spans;
+    }
+
+    /**
+     * @param list<array{string, string}> $kinds
+     * @param array<int, array{?string, int}> $match
+     */
+    private static function labelOf(array $kinds, array $match): string
+    {
+        $group = 1;
+        while ($match[$group][0] === null) {
+            $group++;
+        }
+
+        return $kinds[$group - 1][0];
+    }
+
+    /**
+     * Adds a span, joined to the last one if they overlap, unless it is a phone match that is part of a
+     * number or a date.
+     *
+     * @param list<array{string, int, int}> $spans
+     */
+    private static function add(array &$spans, string $seen, string $label, int $start, int $end): void
+    {
+        if ($label === 'phone' && (self::insideNumber($seen, $start) || self::dateAndTime($seen, $start, $end))) {
+            return;
+        }
+        $last = count($spans) - 1;
+        if ($last >= 0 && $start < $spans[$last][2]) {
+            $spans[$last][2] = max($spans[$last][2], $end);
+
+            return;
+        }
+        $spans[] = [$label, $start, $end];
     }
 
     /** Masks a body as it crossed the network: JSON value by value, a stream line by line, else words. */
@@ -244,6 +285,18 @@ final class Mask
     private static function pattern(): string
     {
         return self::$pattern ??= '#(' . implode(')|(', array_column(self::PII, 1)) . ')#';
+    }
+
+    /** @return list<array{string, string}> */
+    private static function afterCard(): array
+    {
+        return array_slice(self::PII, array_search('card', array_column(self::PII, 0), true) + 1);
+    }
+
+    /** One of the kinds after card, matched at the offset preg_match starts from. */
+    private static function atStart(): string
+    {
+        return self::$atStart ??= '#\G(?:(' . implode(')|(', array_column(self::afterCard(), 1)) . '))#';
     }
 
     /** @return array<string, true> */

@@ -39,7 +39,9 @@ final class Pii {
 
     record Span(String label, int start, int end) {}
 
-    private static final Pattern ANY = Pattern.compile(String.join("|", KINDS.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
+    private static final Pattern ANY = alternation(KINDS);
+    private static final List<Kind> AFTER_CARD = KINDS.subList(KINDS.stream().map(Kind::label).toList().indexOf("card") + 1, KINDS.size());
+    private static final Pattern AT_START = alternation(AFTER_CARD);
     private static final Pattern DATE_HOUR = Pattern.compile("[0-9]{2}-[0-9]{2}-[0-9]{4} [0-9]{1,2}");
 
     private Pii() {}
@@ -49,33 +51,62 @@ final class Pii {
         return Pattern.compile(KINDS.stream().filter(k -> k.label().equals(label)).findFirst().orElseThrow().pattern().replace("\\b", WORD_EDGE));
     }
 
+    private static Pattern alternation(List<Kind> kinds) {
+        return Pattern.compile(String.join("|", kinds.stream().map(k -> "(" + k.pattern().replace("\\b", WORD_EDGE) + ")").toList()));
+    }
+
     /**
-     * Each span of text to mask, in order. A card candidate that fails the Luhn check is left as it is,
-     * and the scan goes on from the first separator inside it, so a number that starts inside it is still
-     * found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+     * Each span of text to mask, in order. A card candidate that fails the Luhn check is not masked as a
+     * card. The kinds after card are tried at its start, and the scan goes on from the first separator
+     * inside it, so a number at its start or inside it is still found, as in 415-555-0100 1234,
+     * order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66. Spans that overlap are masked as one, under
+     * the label of the first, so a date written right before a number can be masked with it:
+     * on 05-12-2026 07 92 00 45 66 gives on [redacted:phone].
      */
     static List<Span> spans(String text) {
         List<Span> found = new ArrayList<>();
         Matcher m = ANY.matcher(text);
         int at = 0;
         while (m.find(at)) {
-            String label = label(m);
+            String label = label(KINDS, m);
             at = m.end();
             if ("card".equals(label) && !luhn(m.group())) {
+                // Transparent bounds let the word edges see the text before the candidate.
+                Matcher first = AT_START.matcher(text).region(m.start(), text.length()).useTransparentBounds(true);
+                if (first.lookingAt()) {
+                    add(found, text, label(AFTER_CARD, first), first.start(), first.end());
+                }
                 at = m.start() + separator(m.group());
-            } else if (!"phone".equals(label) || !(insideNumber(text, m.start()) || dateAndTime(text, m.start(), m.end()))) {
-                found.add(new Span(label, m.start(), m.end()));
+            } else {
+                add(found, text, label, m.start(), m.end());
             }
         }
         return found;
     }
 
-    private static String label(Matcher m) {
+    private static String label(List<Kind> kinds, Matcher m) {
         int i = 0;
         while (m.start(i + 1) < 0) {
             i++;
         }
-        return KINDS.get(i).label();
+        return kinds.get(i).label();
+    }
+
+    /**
+     * Adds a span to found, joined to the last one if they overlap, unless it is a phone match that is
+     * part of a number or a date.
+     */
+    private static void add(List<Span> found, String text, String label, int start, int end) {
+        if ("phone".equals(label) && (insideNumber(text, start) || dateAndTime(text, start, end))) {
+            return;
+        }
+        int last = found.size() - 1;
+        if (last >= 0 && start < found.get(last).end()) {
+            Span joined = found.get(last);
+            found.set(last, new Span(joined.label(), joined.start(), Math.max(joined.end(), end)));
+            return;
+        }
+        found.add(new Span(label, start, end));
     }
 
     /** The offset of the first separator in a card candidate, or its length if it has none. */

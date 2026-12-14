@@ -43,13 +43,27 @@ var email = func() *regexp.Regexp {
 	panic("no email pattern")
 }()
 
-var anyPII = func() *regexp.Regexp {
-	parts := make([]string, len(pii))
-	for i, p := range pii {
+func alternation(kinds []piiKind) string {
+	parts := make([]string, len(kinds))
+	for i, p := range kinds {
 		parts[i] = "(" + p.pattern + ")"
 	}
-	return regexp.MustCompile(strings.Join(parts, "|"))
+	return strings.Join(parts, "|")
+}
+
+var anyPII = regexp.MustCompile(alternation(pii))
+
+// afterCard is the kinds after card, and atStart matches one of them at the start of a string.
+var afterCard = func() []piiKind {
+	for i, p := range pii {
+		if p.label == "card" {
+			return pii[i+1:]
+		}
+	}
+	panic("no card pattern")
 }()
+
+var atStart = regexp.MustCompile("^(?:" + alternation(afterCard) + ")")
 
 const (
 	keyBegin = "-----BEGIN "
@@ -84,12 +98,16 @@ type span struct {
 }
 
 // spans returns each span of text to mask, in order. A card candidate that fails the Luhn check is
-// left as it is, and the scan goes on from the first separator inside it, so a number that starts
-// inside it is still found, as in order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66.
+// not masked as a card. The kinds after card are tried at its start, and the scan goes on from the
+// first separator inside it, so a number at its start or inside it is still found, as in
+// 415-555-0100 1234, order 12345 123-45-6789 and on 05-12-2026 07 92 00 45 66. Spans that overlap are
+// masked as one, under the label of the first, so a date written right before a number can be masked
+// with it: on 05-12-2026 07 92 00 45 66 gives on [redacted:phone].
 //
 // Go cannot search from an offset and still see the text before it, so the scan goes on in a slice
-// that starts at the separator, which is no word character: each \b reads as in the whole text. Matches
-// are taken in batches that double, so going on costs only the text up to the next match.
+// that starts at the separator, which is no word character: each \b reads as in the whole text. The
+// same holds where a card candidate starts, since card opens with \b. Matches are taken in batches that
+// double, so going on costs only the text up to the next match.
 func spans(text string) []span {
 	var found []span
 	from, done, batch := 0, 0, 1
@@ -98,14 +116,15 @@ scan:
 		matches := anyPII.FindAllStringSubmatchIndex(text[from:], batch)
 		for _, m := range matches[done:] {
 			start, end := from+m[0], from+m[1]
-			label := labelOf(m)
+			label := labelOf(pii, m)
 			if label == "card" && !luhn(text[start:end]) {
+				if s := atStart.FindStringSubmatchIndex(text[start:]); s != nil {
+					found = masked(found, text, labelOf(afterCard, s), start, start+s[1])
+				}
 				from, done, batch = start+separator(text[start:end]), 0, 1
 				continue scan
 			}
-			if !(label == "phone" && (insideNumber(text, start) || dateAndTime(text, start, end))) {
-				found = append(found, span{label, start, end})
-			}
+			found = masked(found, text, label, start, end)
 		}
 		if len(matches) < batch {
 			return found
@@ -114,10 +133,25 @@ scan:
 	}
 }
 
-func labelOf(m []int) string {
-	for i := range pii {
+// masked adds the span text[start:end] to found, joined to the last span if they overlap, unless it is
+// a phone match that is part of a number or a date.
+func masked(found []span, text, label string, start, end int) []span {
+	if label == "phone" && (insideNumber(text, start) || dateAndTime(text, start, end)) {
+		return found
+	}
+	if n := len(found); n > 0 && start < found[n-1].end {
+		if end > found[n-1].end {
+			found[n-1].end = end
+		}
+		return found
+	}
+	return append(found, span{label, start, end})
+}
+
+func labelOf(kinds []piiKind, m []int) string {
+	for i := range kinds {
 		if m[2+2*i] >= 0 {
-			return pii[i].label
+			return kinds[i].label
 		}
 	}
 	panic("a match with no kind")
