@@ -56,7 +56,7 @@ module Cortad
       out[:user] = digest(key, "user", turn.user)
       out[:user_source] = turn.user_source
       traits = Traits.for(turn.user)
-      out[:properties] = traits.transform_values { Mask.masked(_1, "") } if traits
+      out[:traits] = traits if traits
     end
 
     def conversation(turn, out, key)

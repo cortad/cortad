@@ -108,7 +108,7 @@ final class Mask
     }
 
     /**
-     * Masks a decoded JSON value, or a traits array. The values of the names in KEEP are masked for email
+     * Masks a decoded JSON value. The values of the names in KEEP are masked for email
      * addresses alone, and an image or a sound sent inline leaves as its size.
      */
     public static function value(mixed $value, string $key = ''): mixed

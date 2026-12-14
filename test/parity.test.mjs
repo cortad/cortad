@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { describe } from "../js/describe.mjs";
@@ -8,6 +8,7 @@ import { encode } from "../js/encode.mjs";
 import { messageOf } from "../js/history.mjs";
 import { plain as plainText } from "../js/infer.mjs";
 import { mask } from "../js/masking.mjs";
+import { keep, traitsOf } from "../js/people.mjs";
 import { PII, scrub } from "../js/pii.mjs";
 import { shape } from "../js/shapes.mjs";
 import { apiOf } from "../js/capture/match.mjs";
@@ -195,6 +196,35 @@ from cortad.pii import scrub
 sys.stdout.write(encode(json.loads(sys.argv[2]), scrub))`, PYTHON, JSON.stringify(value)], { encoding: "utf8" });
   assert.equal(python, node);
   assert.deepEqual(JSON.parse(node), { ...value, id: "chat:[redacted:email]", messages: [{ ...value.messages[0], name: "[redacted:email]" }, value.messages[1]] });
+});
+
+// test/fixtures/traits.json is what every runtime sends of identify's traits: as given, beside
+// properties masked, less any name a property takes.
+const TRAITS = JSON.parse(readFileSync(new URL("fixtures/traits.json", import.meta.url), "utf8"));
+
+test("identify's traits leave as given and a property of a trait's name masked, in Node and in Python alike", () => {
+  const node = TRAITS.map((c, i) => {
+    for (const traits of c.identify) keep(`parity-${i}`, traits);
+    return encode({ properties: c.properties, traits: traitsOf(`parity-${i}`, c.properties) }, scrub);
+  });
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.encode import encode
+from cortad.people import keep, traits_of
+from cortad.pii import scrub
+out = []
+for i, c in enumerate(json.loads(sys.argv[2])):
+    for traits in c["identify"]:
+        keep(f"parity-{i}", traits)
+    out.append(encode({"properties": c.get("properties"), "traits": traits_of(f"parity-{i}", c.get("properties"))}, scrub))
+sys.stdout.write(json.dumps(out))`, PYTHON, JSON.stringify(TRAITS)], { encoding: "utf8" }));
+  TRAITS.forEach((c, i) => {
+    const sent = JSON.parse(node[i]);
+    assert.deepEqual(sent.traits, c.traits, c.case);
+    assert.deepEqual(sent.properties, c.sent, c.case);
+    const py = JSON.parse(python[i]);
+    assert.deepEqual([py.traits ?? undefined, py.properties ?? undefined], [sent.traits, sent.properties], `Python: ${c.case}`);
+  });
 });
 
 // Every provider protocol the capture reads (test/protocols.test.mjs), as its stand-in answers it.

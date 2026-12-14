@@ -27,6 +27,14 @@ def _kept(key, value, depth):
     return _words(value) and (key in _KEEP or (key == "user" and depth == 0))
 
 
+def _clean_of(clean, key, value, depth):
+    """`traits` on the turn itself are what the app chose to tell Cortad of the person through identify,
+    and go unmasked."""
+    if key == "traits" and depth == 0:
+        return None
+    return emails if _kept(key, value, depth) else clean
+
+
 def encode(value, clean=None):
     return json.dumps(plain(value, clean=clean), ensure_ascii=False, separators=(",", ":"))
 
@@ -54,7 +62,7 @@ def plain(value, depth=0, stack=None, clean=None):
     stack.add(id(value))
     try:
         if isinstance(value, dict):
-            out = {str(k): plain(v, depth + 1, stack, clean and (emails if _kept(str(k), v, depth) else clean)) for k, v in value.items() if not callable(v)}
+            out = {str(k): plain(v, depth + 1, stack, clean and _clean_of(clean, str(k), v, depth)) for k, v in value.items() if not callable(v)}
         elif isinstance(value, (list, tuple, set, frozenset)):
             out = [plain(v, depth + 1, stack, clean) for v in value]
         elif hasattr(value, "model_dump"):

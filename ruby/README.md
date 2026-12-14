@@ -36,8 +36,8 @@ authentication names them, with plain traits Deming groups people by:
 Cortad.identify(current_user.id, plan: current_user.plan)
 ```
 
-The traits may also be given as a hash. Each is a plain value of up to 1,024 characters, masked with every
-other string whatever it is called; a number JSON cannot hold (`NaN`, `Infinity`) is left out, and the 10,000
+The traits may also be given as a hash. Each is a plain value of up to 1,024 characters, sent unmasked as
+the app gave it, so pass only what your users have agreed to; a number JSON cannot hold (`NaN`, `Infinity`) is left out, and the 10,000
 people identified last are kept. `Cortad.conversation(chat.id)` names the conversation where the request does
 not. Both belong to the turn that is open; outside one, `identify` still lays its traits on that person's
 later turns.

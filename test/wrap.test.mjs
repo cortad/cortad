@@ -54,16 +54,19 @@ test("turns begun one after another in one context hold no reference to the ones
   assert.equal(last.parent, undefined);
 });
 
-test("identify's traits go with the person's later turns, under the properties begin sets", async () => {
-  deming.identify("u_7", { plan: "pro", seats: 3 });
+test("identify's traits go with the person's later turns as given, and a property of the same name goes masked", async () => {
+  deming.identify("u_7", { plan: "pro", seats: 3, email: "ana@example.com", phone: "+1 415 555 0100" });
   deming.identify("u_7", { seats: 4 });
-  const turn = deming.begin({ user: "u_7", input: "Hi", properties: { plan: "team" } });
+  const turn = deming.begin({ user: "u_7", input: "Hi", properties: { plan: "team", email: "bo@example.com", note: "call 415-555-0199" } });
   turn.end("Hello.");
   const other = deming.begin({ user: "u_8", input: "Hi" });
   other.end("Hello.");
   await deming.flush();
   const sent = server.batches.flatMap((b) => b.body.turns ?? []);
-  assert.deepEqual(sent.find((t) => t.id === turn.id).properties, { plan: "team", seats: 4 });
+  const mine = sent.find((t) => t.id === turn.id);
+  assert.deepEqual(mine.traits, { seats: 4, phone: "+1 415 555 0100" });
+  assert.deepEqual(mine.properties, { plan: "team", email: "[redacted:email]", note: "call [redacted:phone]" });
+  assert.equal(sent.find((t) => t.id === other.id).traits, undefined);
   assert.equal(sent.find((t) => t.id === other.id).properties, undefined);
 });
 
@@ -77,7 +80,7 @@ test("identify keeps the traits of the 10,000 people named last, however many it
   });
   await deming.flush();
   const sent = server.batches.flatMap((b) => b.body.turns ?? []);
-  const [last, tenThousandAgo, first] = turns.map((turn) => sent.find((t) => t.id === turn.id).properties);
+  const [last, tenThousandAgo, first] = turns.map((turn) => sent.find((t) => t.id === turn.id).traits);
   assert.deepEqual([last, tenThousandAgo, first], [{ n: 24999 }, { n: 15000 }, undefined]);
 });
 

@@ -118,6 +118,14 @@ def identified():
     return {"ok": True}
 
 
+@api.post("/traits")
+def traits():
+    deming.identify("member-43", {"name": "Ana Diaz", "email": "ana@example.com", "grade": "7", "phone": "+1 415 555 0100"})
+    deming.context(properties={"phone": "+1 415 555 0199", "ticket": "reach me at bo@example.com"})
+    httpx.post(CHAT, json=chat("gpt-test", "I am Ana, ana@example.com"))
+    return {"ok": True}
+
+
 @api.post("/retry")
 def retry():
     try:

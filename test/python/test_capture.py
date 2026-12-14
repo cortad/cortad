@@ -100,6 +100,13 @@ class Capture(unittest.TestCase):
         (task,) = turns_after(lambda: answer.update(asyncio.run(deming.run(work, conversation="job-2"))))
         self.assertEqual((task["conversation"], len(task["calls"]), answer["model"]), (chat_id("job-2"), 1, "gpt-test"))
 
+    def test_identify_traits_go_on_the_requests_turn_as_given_and_properties_and_words_stay_masked(self):
+        (turn,) = turns_after(lambda: post(f"{self.base}/traits", {}))
+        self.assertEqual(turn["user"], digest("member-43"))
+        self.assertEqual(turn["traits"], {"name": "Ana Diaz", "email": "ana@example.com", "grade": "7"})
+        self.assertEqual(turn["properties"], {"phone": "[redacted:phone]", "ticket": "reach me at [redacted:email]"}, "a property of a trait's name goes masked")
+        self.assertEqual(turn["input"], "I am Ana, [redacted:email]")
+
     def test_an_sdks_retries_are_one_call_and_a_failed_answer_marks_the_turn(self):
         (turn,) = turns_after(lambda: post(f"{self.base}/retry", {}))
         self.assertEqual(len(turn["calls"]), 1)

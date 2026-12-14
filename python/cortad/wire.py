@@ -16,6 +16,7 @@ import urllib.request
 from collections import deque
 
 from .encode import encode
+from .people import traits_of
 from .pii import scrub
 from .shapes import shape
 
@@ -212,6 +213,7 @@ def _encoded(turn, digest):
     s = shape(turn)
     if spoke and not s["calls"]:
         return None
+    s["traits"] = traits_of(getattr(turn, "user", None), s.get("properties"))
     s["user"] = digest("user", getattr(turn, "user", None))
     s["conversation"] = digest("conversation", s.get("conversation"))
     gists = s.pop("gists", None)

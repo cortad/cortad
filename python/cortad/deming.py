@@ -4,40 +4,19 @@ With no CORTAD_API_KEY, or with CORTAD_DISABLED=1, every call does nothing."""
 
 import hashlib
 import hmac
-import threading
 import time
 import uuid
 
-from . import state
+from . import people, state
 from .hooks import hook
 from .scope import Scope, adopt, alone, current, enter, settled, within
 from .state import context, now, on
 from .wire import KEY_PREFIX
 
 
-# What identify said of each person, laid on their later turns under the properties begin sets, as
-# js/deming.mjs keeps them. ponytail: held in this process for at least the 10,000 people identified
-# last, in two generations, the old one dropped whole when the young one fills; dropping the oldest key
-# one at a time made every call scan the slots a dict's deletions leave.
-_young, _old = {}, {}
-_traits_lock = threading.Lock()
-_MOST_PEOPLE = 10_000
-
-
-def _traits_of(user):
-    if user is None or user == "":
-        return None
-    key = str(user)
-    traits = _young.get(key)
-    return traits if traits is not None else _old.get(key)
-
-
 class Turn:
     def __init__(self, wire, user=None, conversation=None, input=None, properties=None, replay=None, visit=None):
         self.id = str(uuid.uuid4())
-        traits = _traits_of(user)
-        if traits:
-            properties = {**traits, **(properties or {})}
         self.user, self.conversation, self.input, self.properties, self.replay, self.visit = user, conversation, input, properties, replay, visit
         self.release = wire.release
         self.start = now()
@@ -170,17 +149,12 @@ class _Deming:
 
     def identify(self, user, traits=None):
         """Names the person of the request being answered, as context does, and lays their traits on
-        this turn and their later ones."""
+        this turn and their later ones. Traits leave unmasked: the app chose them to say who the person is."""
         if on() is None or user is None or user == "":
             return
         self.context(user=user)
-        if not traits:
-            return
-        global _young, _old
-        with _traits_lock:
-            _young[str(user)] = {**(_traits_of(user) or {}), **traits}
-            if len(_young) >= _MOST_PEOPLE:
-                _old, _young = _young, {}
+        if traits:
+            people.keep(user, traits)
 
     def otlp(self):
         """Where the app's own OpenTelemetry exports to Cortad, as OTLPSpanExporter's arguments: the

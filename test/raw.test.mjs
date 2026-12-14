@@ -73,6 +73,25 @@ test("the person stays a digest, the conversation and what they received carry t
   assert.equal(t.input, "write to [redacted:email]");
 });
 
+test("identify's traits carry through as given, beside properties masked again and less any name a property takes", async () => {
+  const t = await fromRaw(turn([call("/v1/chat/completions", "api.openai.com", { model: "m", traits: { email: "bob@example.com" }, messages: [{ role: "user", content: "I am ana@example.com" }] }, { choices: [{ message: { role: "assistant", content: "Hi." } }] })], {
+    user: "a".repeat(64), user_source: "app",
+    traits: { name: "Ana Diaz", email: "ana@example.com", grade: 7, school: { city: "Oakland", phone: "+1 415 555 0100" }, ticket: "T-1" },
+    properties: { ticket: "write to bo@example.com" },
+  }));
+  assert.deepEqual(t.traits, { name: "Ana Diaz", email: "ana@example.com", grade: 7, school: { city: "Oakland", phone: "+1 415 555 0100" } });
+  assert.deepEqual(t.properties, { ticket: "write to [redacted:email]" });
+  assert.equal(t.input, "I am [redacted:email]");
+  assert.deepEqual(t.calls[0].settings.traits, { email: "[redacted:email]" }, "only the turn's own traits go unmasked");
+});
+
+test("traits that are not an object are dropped", async () => {
+  for (const traits of ["ana@example.com", ["ana@example.com"], 7, null]) {
+    const t = await fromRaw(turn([call("/v1/chat/completions", "api.openai.com", { model: "m", messages: ask }, { choices: [{ message: { role: "assistant", content: "Hi." } }] })], { traits }));
+    assert.equal(t.traits, undefined);
+  }
+});
+
 test("what the app sent a model is masked under any name: user is the turn's own digest alone, and a kept name keeps no object", async () => {
   const user = "a".repeat(64);
   const lookup = { id: "call_1", type: "function", function: { name: "lookup_account", arguments: JSON.stringify({ user: { email: "bob@example.com", phone: "+1 415 555 0100" } }) } };

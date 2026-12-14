@@ -34,7 +34,7 @@ final class RawTurn
         if ($turn->user !== '') {
             $raw += ['user' => self::digest($key, 'user', $turn->user), 'user_source' => $turn->userSource];
             if (($traits = People::traitsOf($turn->user)) !== null && $traits !== []) {
-                $raw['properties'] = (object) Mask::value($traits);
+                $raw['traits'] = (object) $traits;
             }
         }
         $raw += array_filter([

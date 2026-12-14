@@ -68,6 +68,7 @@ The person is the one the application names with `identify`, or the user its own
 - Sockets the app serves (ws, Socket.IO): each text message, up to 256 KiB, for the conversation id it names; the person from the upgrade request as above, or the user Socket.IO's middleware left on the socket.
 - What the person received: the bytes the app writes after the turn's first model call, for text, JSON and event streams, or the messages it sends on the socket, up to 128 KiB, read back to text on the flush.
 - Before anything leaves the app, every string of words a turn carries is masked for keys, tokens, emails, phone numbers, card numbers (Luhn-checked), IBANs, social security numbers and IP addresses, and an email address under an id or a name is masked too. An image or a sound sent inline leaves as its size. Cortad's server masks again on receipt.
+- The traits the app passes to `deming.identify` are the one exception: they leave as the app gave them, and Cortad's server stores them so, because the app chose them to say who the person is. Pass only what the people using the app have agreed to. A property the app sets with `deming.context` or `deming.begin` is masked, also when a trait has the same name; that trait is then not sent.
 - A conversation the app gives no id is joined by digests of the openings of its answers, never their text.
 
 ## OpenTelemetry
