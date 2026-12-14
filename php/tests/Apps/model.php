@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /*
- * A plain PHP app that asks a model, whole and streamed, with the Guzzle client its SDK takes, then
- * answers the person. The one Cortad line is Cortad::start() and the middleware on the stack.
+ * A plain PHP app that asks a model, whole and streamed, through Guzzle alone, then answers the person.
+ * The one Cortad line is Cortad::start() and the middleware on the stack.
  */
 
 use Cortad\Cortad;
@@ -17,16 +17,12 @@ Cortad::start();
 
 $stack = HandlerStack::create();
 $stack->push(Cortad::guzzle());
-$client = OpenAI::factory()
-    ->withApiKey('sk-test')
-    ->withBaseUri(getenv('PROVIDER_ORIGIN') . '/openai/v1')
-    ->withHttpClient(new Client(['handler' => $stack]))
-    ->make();
+$client = new Client(['handler' => $stack]);
 
-$params = ['model' => 'gpt-test', 'messages' => [['role' => 'user', 'content' => 'Is my claim open?']]];
-$client->chat()->create($params);
-foreach ($client->chat()->createStreamed($params) as $chunk) {
-}
+$url = getenv('PROVIDER_ORIGIN') . '/openai/v1/chat/completions';
+$messages = [['role' => 'user', 'content' => 'Is my claim open?']];
+$client->post($url, ['json' => ['model' => 'gpt-test', 'messages' => $messages]]);
+(string) $client->post($url, ['json' => ['model' => 'gpt-test', 'stream' => true, 'messages' => $messages], 'stream' => true])->getBody();
 
 header('Content-Type: text/plain; charset=utf-8');
 echo 'Your claim is open.';
