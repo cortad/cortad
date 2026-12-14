@@ -10,7 +10,7 @@
     },
     {
       "text": "Patient: John A. Smith, MRN: 12345678, seen March 3, 2024 at 12 Main St, Springfield, IL 62704.",
-      "masked": "Patient: [redacted:name], MRN: [redacted:id], seen [redacted:date] at [redacted:address], Springfield, [redacted:address]."
+      "masked": "Patient: [redacted:name], MRN: [redacted:mrn], seen [redacted:date] at [redacted:address], Springfield, [redacted:address]."
     },
     {
       "text": "Dr. Okafor saw her on 5 Jan. 2024. She is 93 years old, aged 91.",
@@ -18,7 +18,7 @@
     },
     {
       "text": "Hi Sarah, thanks for waiting. Your member ID W123456789 is active.",
-      "masked": "Hi [redacted:name], thanks for waiting. Your member ID [redacted:id] is active."
+      "masked": "Hi [redacted:name], thanks for waiting. Your member ID [redacted:health-plan] is active."
     },
     {
       "text": "My son Tom has a fever of 39.5 and took 2 tablets.",
@@ -62,7 +62,7 @@
     },
     {
       "text": "Policy number: ABC123456 and claim #A-77812 were sent to 1600 Pennsylvania Avenue NW.",
-      "masked": "Policy number: [redacted:id] and claim #[redacted:id] were sent to [redacted:address] NW."
+      "masked": "Policy number: [redacted:health-plan] and claim #[redacted:health-plan] were sent to [redacted:address] NW."
     },
     {
       "text": "She is 45 years old and turned 89 last spring; aged 88.",
@@ -82,7 +82,7 @@
     },
     {
       "text": "This is Dr Mehta's office. Hello Kofi Mensah, your account no. 99812-44 is ready.",
-      "masked": "This is [redacted:name] [redacted:name] office. Hello [redacted:name], your account no. [redacted:id] is ready."
+      "masked": "This is [redacted:name] [redacted:name] office. Hello [redacted:name], your account no. [redacted:account] is ready."
     },
     {
       "text": "Mail jo@example.com or call +1 (415) 555-0100 about 123-45-6789.",
@@ -98,7 +98,7 @@
     },
     {
       "text": "patient 4 had no reaction; Patient 120 lbs.",
-      "masked": "patient 4 had no reaction; Patient [redacted:id] lbs."
+      "masked": "patient 4 had no reaction; Patient [redacted:mrn] lbs."
     },
     {
       "text": "Born on Feb 29th, aged 94, I'm Robert.",
@@ -111,6 +111,86 @@
     {
       "text": "Grandma Rose and my wife Li came. Nurse Ade checked in.",
       "masked": "Grandma [redacted:name] and my wife [redacted:name] came. Nurse [redacted:name] checked in."
+    },
+    {
+      "text": "City: Springfield; she lives in Shelbyville, Cook County.",
+      "masked": "City: [redacted:address]; she lives in [redacted:address], [redacted:address]."
+    },
+    {
+      "text": "admitted 3/4, discharged March 9, 2024, died on 2024-05-01",
+      "masked": "admitted [redacted:date], discharged [redacted:date], died on [redacted:date]"
+    },
+    {
+      "text": "Phone: 020 7946 0958, mobile 07700 900123, tel. +44 20 7946 0000",
+      "masked": "Phone: [redacted:phone], mobile [redacted:phone], tel. [redacted:phone]"
+    },
+    {
+      "text": "Fax: (415) 555-0101 and fax no. 020 7946 0959",
+      "masked": "Fax: [redacted:fax] and fax no. [redacted:fax]"
+    },
+    {
+      "text": "SSN: 123 45 6789, social security number 123-45-6789",
+      "masked": "SSN: [redacted:ssn], social security number [redacted:ssn]"
+    },
+    {
+      "text": "medical record no. A-99812, NHS number 943 476 5919",
+      "masked": "medical record no. [redacted:mrn], NHS number [redacted:mrn]"
+    },
+    {
+      "text": "Medicare number 1EG4-TE5-MK73, MBI 1EG4TE5MK73, group number 88123, subscriber ID XJ-4410",
+      "masked": "Medicare number [redacted:health-plan], MBI [redacted:health-plan], group number [redacted:health-plan], subscriber ID [redacted:health-plan]"
+    },
+    {
+      "text": "Acct# 445566, invoice 2024-889",
+      "masked": "Acct# [redacted:account], invoice [redacted:account]"
+    },
+    {
+      "text": "license number D1234567, certificate #C-4412, passport 123456789, NPI 1234567893",
+      "masked": "license number [redacted:license], certificate #[redacted:license], passport [redacted:license], NPI [redacted:license]"
+    },
+    {
+      "text": "VIN 1HGCM82633A004352, license plate 7ABC123, plate ABC 1234, bare 1HGCM82633A004352",
+      "masked": "VIN [redacted:vehicle], license plate [redacted:vehicle], plate [redacted:vehicle], bare [redacted:vehicle]"
+    },
+    {
+      "text": "serial no. SN-88123, IMEI 356938035643809, MAC 00:1A:2B:3C:4D:5E, device ID dev-4421",
+      "masked": "serial no. [redacted:device], IMEI [redacted:device], MAC [redacted:device], device ID [redacted:device]"
+    },
+    {
+      "text": "from 192.168.1.20, 2001:db8:85a3::8a2e:370:7334 and fe80:0:0:0:200:f8ff:fe21:67cf; std::vector and add::new stay",
+      "masked": "from [redacted:ip], [redacted:ip] and [redacted:ip]; std::vector and add::new stay"
+    },
+    {
+      "text": "fingerprint template: AbCdEf0123456789 and data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEA",
+      "masked": "fingerprint template: [redacted:biometric] and [redacted:biometric]"
+    },
+    {
+      "text": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "masked": "[redacted:photo]"
+    },
+    {
+      "text": "ID: X-4412, case number 88-1234, reference no. QZ7781, code 99812345",
+      "masked": "ID: [redacted:id], case number [redacted:id], reference no. [redacted:id], code [redacted:id]"
+    },
+    {
+      "text": "at 10:30:45; cell count 4500; Tell me; the IDs 12; ref 100; Medicare 2025",
+      "masked": "at 10:30:45; cell count 4500; Tell me; the IDs 12; ref 100; Medicare 2025"
+    },
+    {
+      "text": "{\"patient\": {\"name\": \"Jane Doe\", \"dob\": \"1950-03-14\"}, \"zip\": 62704, \"phone\": \"555 0100\", \"email\": \"\", \"ok\": true, \"note\": \"x\"}",
+      "masked": "{\"patient\": \"[redacted:name]\", \"zip\": \"[redacted:address]\", \"phone\": \"[redacted:phone]\", \"email\": \"\", \"ok\": true, \"note\": \"x\"}"
+    },
+    {
+      "text": "{\"name\": \"Jane \\\"JD\\\" Doe\", \"first_name\": \"Jane \\\"JD\\\" Doe\", \"address\": {\"lines\": [\"1 A St\", {\"x\": \"}\"}]}, \"after\": \"x\"}",
+      "masked": "{\"name\": \"Jane \\\"JD\\\" Doe\", \"first_name\": \"[redacted:name]\", \"address\": \"[redacted:address]\", \"after\": \"x\"}"
+    },
+    {
+      "text": "{\"patient\": {\"name\": \"Jane Do",
+      "masked": "{\"patient\": \"[redacted:name]\""
+    },
+    {
+      "text": "{\"zip\":",
+      "masked": "{\"zip\":"
     },
     {
       "text": "",
@@ -156,7 +236,7 @@
     },
     {
       "key": "username",
-      "label": null
+      "label": "id"
     },
     {
       "key": "filename",
@@ -179,11 +259,19 @@
       "label": "date"
     },
     {
+      "key": "discharge_date",
+      "label": "date"
+    },
+    {
       "key": "address",
       "label": "address"
     },
     {
       "key": "addressLine2",
+      "label": "address"
+    },
+    {
+      "key": "home_address",
       "label": "address"
     },
     {
@@ -195,6 +283,10 @@
       "label": "address"
     },
     {
+      "key": "county",
+      "label": "address"
+    },
+    {
       "key": "zipCode",
       "label": "address"
     },
@@ -203,27 +295,111 @@
       "label": "address"
     },
     {
+      "key": "lat",
+      "label": "address"
+    },
+    {
+      "key": "phone",
+      "label": "phone"
+    },
+    {
+      "key": "Phone Number",
+      "label": "phone"
+    },
+    {
+      "key": "fax",
+      "label": "fax"
+    },
+    {
+      "key": "email",
+      "label": "email"
+    },
+    {
+      "key": "ssn",
+      "label": "ssn"
+    },
+    {
       "key": "mrn",
-      "label": "id"
+      "label": "mrn"
+    },
+    {
+      "key": "patient_id",
+      "label": "mrn"
     },
     {
       "key": "MemberId",
-      "label": "id"
+      "label": "health-plan"
     },
     {
       "key": "policy_number",
-      "label": "id"
+      "label": "health-plan"
     },
     {
       "key": "nhs_number",
+      "label": "mrn"
+    },
+    {
+      "key": "claim_id",
+      "label": "health-plan"
+    },
+    {
+      "key": "account_number",
+      "label": "account"
+    },
+    {
+      "key": "account_id",
+      "label": null
+    },
+    {
+      "key": "drivers_license",
+      "label": "license"
+    },
+    {
+      "key": "license",
+      "label": null
+    },
+    {
+      "key": "vin",
+      "label": "vehicle"
+    },
+    {
+      "key": "license_plate",
+      "label": "vehicle"
+    },
+    {
+      "key": "serial_number",
+      "label": "device"
+    },
+    {
+      "key": "device_id",
+      "label": "device"
+    },
+    {
+      "key": "ip_address",
+      "label": "ip"
+    },
+    {
+      "key": "fingerprint",
+      "label": "biometric"
+    },
+    {
+      "key": "photo",
+      "label": "photo"
+    },
+    {
+      "key": "image",
+      "label": null
+    },
+    {
+      "key": "url",
+      "label": null
+    },
+    {
+      "key": "national_id",
       "label": "id"
     },
     {
       "key": "diagnosis",
-      "label": null
-    },
-    {
-      "key": "email",
       "label": null
     },
     {
@@ -233,6 +409,112 @@
     {
       "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "label": null
+    }
+  ],
+  "bodies": [
+    {
+      "body": {
+        "patient": {
+          "name": "Jane Doe",
+          "id": "p-1",
+          "dob": "1950-03-14",
+          "address": {
+            "type": "home",
+            "zip": 62704,
+            "verified": true,
+            "notes": []
+          }
+        },
+        "name": "lookup_patient",
+        "reason": "refill"
+      },
+      "masked": {
+        "patient": {
+          "name": "[redacted:name]",
+          "id": "[redacted:name]",
+          "dob": "[redacted:date]",
+          "address": {
+            "type": "[redacted:address]",
+            "zip": "[redacted:address]",
+            "verified": true,
+            "notes": []
+          }
+        },
+        "name": "lookup_patient",
+        "reason": "refill"
+      }
+    },
+    {
+      "body": {
+        "contact": {
+          "phone": "555 0100",
+          "fax": 4155550101,
+          "email": "jo@example.com",
+          "preferred": null
+        },
+        "tool": {
+          "name": "x",
+          "id": "t-1"
+        },
+        "people": [
+          {
+            "first_name": "Ana",
+            "relation": "self"
+          }
+        ]
+      },
+      "masked": {
+        "contact": {
+          "phone": "[redacted:phone]",
+          "fax": "[redacted:fax]",
+          "email": "[redacted:email]",
+          "preferred": null
+        },
+        "tool": {
+          "name": "x",
+          "id": "t-1"
+        },
+        "people": [
+          {
+            "first_name": "[redacted:name]",
+            "relation": "self"
+          }
+        ]
+      }
+    },
+    {
+      "body": {
+        "insurance": {
+          "member_id": "W123456789",
+          "plan": {
+            "name": "Gold",
+            "group_number": 88123
+          }
+        },
+        "patient_name": {
+          "given": [
+            "Ana",
+            "María"
+          ],
+          "family": "Ruiz"
+        }
+      },
+      "masked": {
+        "insurance": {
+          "member_id": "[redacted:health-plan]",
+          "plan": {
+            "name": "Gold",
+            "group_number": "[redacted:health-plan]"
+          }
+        },
+        "patient_name": {
+          "given": [
+            "[redacted:name]",
+            "[redacted:name]"
+          ],
+          "family": "[redacted:name]"
+        }
+      }
     }
   ],
   "hidden": [
