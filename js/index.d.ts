@@ -41,7 +41,7 @@ export declare const deming: {
   signal(turnId: string, name: string, options?: { comment?: string }): void;
   /** Names the person of the request being answered, and lays their traits on their turns. No user leaves the turn anonymous. */
   identify(user: string | null | undefined, traits?: Record<string, unknown>): void;
-  /** Masks these words (a patient's name, say) wherever they stand in the turn being answered, as [redacted:hidden]: each phrase and each word of it, in any case. They never leave the app. */
+  /** Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters each. Outside a request it does nothing and warns once; mask the text yourself before the call. */
   hide(...phrases: Array<string | string[]>): void;
   /** The OTLPTraceExporter options for Cortad, with a token worth traces alone; null while Deming is off. */
   otlp(): { url: string; headers: { Authorization: string } } | null;

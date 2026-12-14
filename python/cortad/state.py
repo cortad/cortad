@@ -8,6 +8,7 @@ import re
 import threading
 import time
 
+from .health import health_mask
 from .origin import cortad_api
 from .version import VERSION
 from .wire import KEY_PREFIX, Wire
@@ -44,17 +45,6 @@ def _user_header(name):
     return name or None
 
 
-def _health_mask(value):
-    """CORTAD_MASK=health masks a health conversation's identifiers too (health.py). Any other value turns
-    it on as well, with a warning: a misspelled opt-in must not send what it meant to mask."""
-    value = (value or "").strip().lower()
-    if not value:
-        return False
-    if value != "health":
-        _log.warning('cortad: CORTAD_MASK is not "health"; health masking is on.')
-    return True
-
-
 def on():
     """The wire, or None while Deming is off. A missing key is looked for again a second later: an app
     that loads its .env after import cortad.auto still turns Deming on. A wrong key or address stays
@@ -80,6 +70,6 @@ def on():
             _log.warning("cortad: CORTAD_URL is not Cortad, so Deming is off.")
         else:
             release = next((env[k] for k in _RELEASE if env.get(k)), None)
-            _wire = Wire(f"{api}/v1/turns", key, f"cortad-python/{VERSION}", release, _user_header(env.get("CORTAD_USER_HEADER")), _health_mask(env.get("CORTAD_MASK")))
+            _wire = Wire(f"{api}/v1/turns", key, f"cortad-python/{VERSION}", release, _user_header(env.get("CORTAD_USER_HEADER")), health_mask(env.get("CORTAD_MASK")))
         _decided = True
     return _wire

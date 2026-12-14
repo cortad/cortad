@@ -50,7 +50,7 @@ module Cortad
     end
 
     # Words masked wherever they stand in this turn (Cortad.hide). Once the turn is queued they are read
-    # for its encoding, and none is added after.
+    # for its encoding, and none is added after: nil then, else whether every phrase fit.
     def hide(phrases)
       sync { Health.hide(@hidden ||= Set.new, phrases) unless @queued }
     end

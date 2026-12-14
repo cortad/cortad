@@ -10,8 +10,8 @@ import uuid
 
 from . import state
 from .health import hide
-from .hooks import hook
-from .scope import Scope, adopt, alone, current, enter, settled, within
+from .hooks import hook, warn_once
+from .scope import Scope, adopt, alone, current, enter, hidden_lock, settled, within
 from .state import context, now, on
 from .wire import KEY_PREFIX
 
@@ -22,7 +22,6 @@ from .wire import KEY_PREFIX
 # one at a time made every call scan the slots a dict's deletions leave.
 _young, _old = {}, {}
 _traits_lock = threading.Lock()
-_hidden_lock = threading.Lock()
 _MOST_PEOPLE = 10_000
 
 
@@ -185,15 +184,23 @@ class _Deming:
                 _old, _young = _young, {}
 
     def hide(self, *phrases):
-        """Words masked wherever they stand in the turn being answered, a patient's name say, as
-        [redacted:hidden]. They stay in this process and never leave it."""
-        turn = current() if on() is not None else None
-        if turn is None:
+        """Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters
+        each. Outside a request it does nothing and warns once; mask the text yourself before the call."""
+        if on() is None:
             return
-        with _hidden_lock:
+        turn = current()
+        if turn is None:
+            if getattr(context.get(), "ended", False):
+                warn_once("hide-late", "hide was called after the request's turn ended, so these words are not masked. Call it before the request ends.")
+            else:
+                warn_once("hide-outside", "hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.")
+            return
+        with hidden_lock:
             if getattr(turn, "hidden", None) is None:
                 turn.hidden = set()
-            hide(turn.hidden, [p for item in phrases for p in (item if isinstance(item, (list, tuple)) else [item])])
+            fit = hide(turn.hidden, [p for item in phrases for p in (item if isinstance(item, (list, tuple)) else [item])])
+        if not fit:
+            warn_once("hide-limits", "hide holds at most 100 phrases of 200 characters; the rest are not masked.")
 
     def otlp(self):
         """Where the app's own OpenTelemetry exports to Cortad, as OTLPSpanExporter's arguments: the

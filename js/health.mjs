@@ -71,7 +71,7 @@ export const HEALTH = [
 // A value under one of these keys is the identifier itself, whatever it reads as: in JSON the app or a
 // tool hands a model, and in JSON written out as text. Keys compare without case, "_", "-" or spaces.
 const KEYS = [
-  ["name", /^(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)$/],
+  ["name", /^(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)?name|patient)$/],
   ["date", /^(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)$/],
   ["address", /^(?:(?:home|mailing|street)?address(?:line\d?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)$/],
   ["phone", /^(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)$/],
@@ -90,10 +90,26 @@ const KEYS = [
   ["id", /^(?:username|nationalid|governmentid|taxid)$/],
 ];
 
+const plain = (key) => key.replace(/[ _-]/g, "").toLowerCase();
+
 export function keyed(key) {
   if (typeof key !== "string" || key.length > 40) return undefined;
-  const plain = key.replace(/[ _-]/g, "").toLowerCase();
-  return KEYS.find(([, re]) => re.test(plain))?.[0];
+  const p = plain(key);
+  return KEYS.find(([, re]) => re.test(p))?.[0];
+}
+
+// A bare `name` stays where it names a tool, a function, an error or a signal: in an object that also
+// holds one of TOOL_KEYS or a type in TOOL_TYPES, or that sits under one of NAMING. Every other is a
+// person's.
+const TOOL_KEYS = ["arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response"];
+const TOOL_TYPES = new Set(["function", "tool", "tool_use", "function_call", "tool-call"]);
+const NAMING = new Set(["error", "function", "signals"]);
+const bare = (key) => plain(key) === "name";
+const names = (holder, at) => NAMING.has(at) || TOOL_TYPES.has(holder.type) || TOOL_KEYS.some((k) => Object.hasOwn(holder, k));
+
+function keyedIn(key, holder, at) {
+  const label = keyed(key);
+  return label === "name" && bare(key) && names(holder, at) ? undefined : label;
 }
 
 const COMPILED = HEALTH.map(([label, p]) => [new RegExp(p, "g"), `$1[redacted:${label}]`]);
@@ -115,9 +131,11 @@ const ENDS = new Set([",", "}", "]", " ", "\t", "\r", "\n"]);
 function keyedText(text) {
   let out = "";
   let from = 0;
+  let tools;
   KEY.lastIndex = 0;
   for (let m; (m = KEY.exec(text)); ) {
-    const label = keyed(m[1]);
+    let label = keyed(m[1]);
+    if (label === "name" && bare(m[1]) && (tools ??= toolNames(text)).has(m.index)) label = undefined;
     const at = KEY.lastIndex;
     const end = label ? valueEnd(text, at) : at;
     if (LEFT.has(text.slice(at, end))) continue;
@@ -151,9 +169,48 @@ function valueEnd(text, at) {
   return i;
 }
 
+// Where JSON text names a tool: the position of each bare "name" key whose object holds one of TOOL_KEYS
+// or a type in TOOL_TYPES. Braces are counted outside strings; a name this reading misses is a person's.
+const MARK = /["{}]/g;
+const SPACE = /[^ \t\r\n]/g;
+
+function toolNames(text) {
+  const found = new Set();
+  const open = [{ names: [], tool: false }];
+  const close = (o) => o.tool && o.names.forEach((at) => found.add(at));
+  MARK.lastIndex = 0;
+  for (let m; (m = MARK.exec(text)); ) {
+    const i = m.index;
+    if (text[i] === "{") open.push({ names: [], tool: false });
+    else if (text[i] === "}") { if (open.length > 1) close(open.pop()); }
+    else {
+      const end = valueEnd(text, i);
+      const colon = after(text, end);
+      if (text[colon] === ":") {
+        const key = text.slice(i + 1, end - 1);
+        const o = open.at(-1);
+        if (bare(key)) o.names.push(i);
+        else if (TOOL_KEYS.includes(key)) o.tool = true;
+        else if (key === "type") o.tool ||= TOOL_TYPES.has(stringAt(text, after(text, colon + 1)));
+      }
+      MARK.lastIndex = end;
+    }
+  }
+  open.forEach(close);
+  return found;
+}
+
+function after(text, i) {
+  SPACE.lastIndex = i;
+  return SPACE.exec(text)?.index ?? text.length;
+}
+
+const stringAt = (text, i) => (text[i] === '"' ? text.slice(i + 1, valueEnd(text, i) - 1) : undefined);
+
 // The mask for one turn's strings, as js/encode.mjs takes it: js/pii.mjs's, then with health on this
 // list's, then the words the app hid on the turn. A kept name's value is masked for emails and hidden
-// words alone, and with health on, a key above masks everything under it, kept names too.
+// words alone, and with health on, a key above masks everything under it, kept names too. Object keys
+// go through the turn's mask as well, each once.
 export function cleaner(on, words) {
   const hide = hidden(words);
   if (!on && !hide) return scrub;
@@ -161,21 +218,46 @@ export function cleaner(on, words) {
     const out = on ? health(scrub(text)) : scrub(text);
     return hide ? hide(out) : out;
   };
+  clean.key = once(clean);
   if (hide) clean.kept = (text) => hide(emails(text));
-  if (on) clean.under = whole;
+  if (on) clean.under = (key, holder, at) => whole(clean.key, key, holder, at);
   return clean;
 }
 
 // With health on, the mask for everything under a key keyed names, numbers and kept names too. A keyed
 // key further down gives its own label.
-function whole(key, outer) {
-  const label = keyed(key) ?? outer;
+function whole(keys, key, holder, at, outer) {
+  const label = keyedIn(key, holder, at) ?? outer;
   if (!label) return undefined;
   const mask = (text) => (text === "" ? text : `[redacted:${label}]`);
   mask.whole = true;
   mask.kept = mask;
-  mask.under = (inner) => whole(inner, label);
+  mask.key = keys;
+  mask.under = (inner, h, a) => whole(keys, inner, h, a, label);
   return mask;
+}
+
+const MOST_KEYS = 10_000;
+
+function once(mask) {
+  const seen = new Map();
+  return (key) => {
+    let out = seen.get(key);
+    if (out === undefined) {
+      out = mask(key);
+      if (seen.size < MOST_KEYS) seen.set(key, out);
+    }
+    return out;
+  };
+}
+
+// CORTAD_MASK=health turns this list on. Any other value turns it on as well, with a warning: a
+// misspelled opt-in must not send what it meant to mask.
+export function healthMask(value = "") {
+  const v = value.trim().toLowerCase();
+  if (!v) return false;
+  if (v !== "health") console.warn('cortad: CORTAD_MASK is set but is not "health", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.');
+  return true;
 }
 
 // The words an app hides on a turn (deming.hide): each whole phrase and each word of it, two letters or
@@ -202,11 +284,17 @@ export function hidden(words) {
   return (text) => (typeof text === "string" ? text.replace(re, "[redacted:hidden]") : text);
 }
 
+// Adds the app's phrases to a turn's words. False when one did not fit: past the 100th, or cut at 200
+// characters.
 export function hide(turnWords, phrases) {
+  let fit = true;
   for (const p of phrases) {
-    if (typeof p !== "string" || turnWords.size >= MOST_HIDDEN) continue;
-    const trimmed = [...p.trim()].slice(0, LONGEST).join("");
-    if (trimmed) turnWords.add(trimmed);
+    const chars = typeof p === "string" ? [...p.trim()] : [];
+    if (!chars.length) continue;
+    const phrase = chars.slice(0, LONGEST).join("");
+    if (chars.length > LONGEST) fit = false;
+    if (turnWords.size < MOST_HIDDEN || turnWords.has(phrase)) turnWords.add(phrase);
+    else fit = false;
   }
-  return turnWords;
+  return fit;
 }

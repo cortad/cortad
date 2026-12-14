@@ -2,9 +2,12 @@
 JavaScript reads it. test/parity.test.mjs keeps the two in step, and test/fixtures/health.json holds the
 texts every runtime must mask alike."""
 
+import logging
 import re
 
 from .pii import emails, scrub
+
+_log = logging.getLogger("cortad")
 
 _UPPER = "A-Z\\u00C0-\\u00D6\\u00D8-\\u00DE"
 _LETTER = "A-Za-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F'\\u2019-"
@@ -67,7 +70,7 @@ HEALTH = [
 ]
 
 _KEYS = [
-    ("name", r"(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)"),
+    ("name", r"(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)?name|patient)"),
     ("date", r"(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)"),
     ("address", r"(?:(?:home|mailing|street)?address(?:line\d?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)"),
     ("phone", r"(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)"),
@@ -88,12 +91,36 @@ _KEYS = [
 _KEYS = [(label, re.compile(p, re.ASCII)) for label, p in _KEYS]
 
 
+def _plain(key):
+    return re.sub("[ _-]", "", key).lower()
+
+
 def keyed(key):
     """The label a value under this key is masked whole as, or None: js/health.mjs's keyed."""
     if not isinstance(key, str) or len(key) > 40:
         return None
-    plain = re.sub("[ _-]", "", key).lower()
+    plain = _plain(key)
     return next((label for label, pattern in _KEYS if pattern.fullmatch(plain)), None)
+
+
+# A bare `name` stays where it names a tool, a function, an error or a signal, as js/health.mjs says.
+_TOOL_KEYS = ("arguments", "input", "parameters", "args", "description", "input_schema", "inputSchema", "response")
+_TOOL_TYPES = frozenset(("function", "tool", "tool_use", "function_call", "tool-call"))
+_NAMING = frozenset(("error", "function", "signals"))
+
+
+def _bare(key):
+    return _plain(key) == "name"
+
+
+def _names(holder, at):
+    kind = holder.get("type")
+    return at in _NAMING or (isinstance(kind, str) and kind in _TOOL_TYPES) or any(k in holder for k in _TOOL_KEYS)
+
+
+def _keyed_in(key, holder, at):
+    label = keyed(key)
+    return None if label == "name" and _bare(key) and _names(holder, at) else label
 
 
 _COMPILED = [(re.compile(p, re.ASCII), f"\\g<1>[redacted:{label}]") for label, p in HEALTH]
@@ -117,9 +144,14 @@ def _keyed_text(text):
     """JSON written out as text: the value under a key keyed names goes whole, as js/health.mjs's keyedText."""
     out = []
     start = 0
+    tools = None
     m = _KEY.search(text)
     while m:
         label = keyed(m.group(1))
+        if label == "name" and _bare(m.group(1)):
+            tools = _tool_names(text) if tools is None else tools
+            if m.start() in tools:
+                label = None
         at = m.end()
         end = _value_end(text, at) if label else at
         if text[at:end] in _LEFT:
@@ -163,6 +195,68 @@ def _value_end(text, at):
     return i
 
 
+_MARK = re.compile('["{}]')
+_SPACE = re.compile("[^ \t\r\n]")
+
+
+def _tool_names(text):
+    """Where JSON text names a tool, as js/health.mjs's toolNames: the position of each bare "name" key
+    whose object holds one of _TOOL_KEYS or a type in _TOOL_TYPES."""
+    found = set()
+    opened = [([], False)]
+
+    def close(names, tool):
+        if tool:
+            found.update(names)
+
+    m = _MARK.search(text)
+    while m:
+        i = m.start()
+        c = text[i]
+        end = i + 1
+        if c == "{":
+            opened.append(([], False))
+        elif c == "}":
+            if len(opened) > 1:
+                close(*opened.pop())
+        else:
+            end = _value_end(text, i)
+            colon = _after(text, end)
+            if text[colon:colon + 1] == ":":
+                key = text[i + 1:end - 1]
+                names, tool = opened[-1]
+                if _bare(key):
+                    names.append(i)
+                elif key in _TOOL_KEYS:
+                    opened[-1] = (names, True)
+                elif key == "type" and not tool:
+                    opened[-1] = (names, _string_at(text, _after(text, colon + 1)) in _TOOL_TYPES)
+        m = _MARK.search(text, end)
+    for names, tool in opened:
+        close(names, tool)
+    return found
+
+
+def _after(text, i):
+    m = _SPACE.search(text, i)
+    return m.start() if m else len(text)
+
+
+def _string_at(text, i):
+    return text[i + 1:_value_end(text, i) - 1] if text[i:i + 1] == '"' else None
+
+
+def health_mask(value):
+    """CORTAD_MASK=health turns this list on. Any other value turns it on as well, with a warning: a
+    misspelled opt-in must not send what it meant to mask."""
+    value = (value or "").strip().lower()
+    if not value:
+        return False
+    if value != "health":
+        _log.warning('cortad: CORTAD_MASK is set but is not "health", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.')
+    return True
+
+
 _MOST_HIDDEN = 100
 _LONGEST = 200
 # Only a Latin letter or a digit beside a match makes it part of a longer word: scripts written without
@@ -171,14 +265,21 @@ _LATIN = "A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F"
 
 
 def hide(words, phrases):
-    """Adds what deming.hide was given to a turn's set of hidden words, as js/health.mjs's hide."""
+    """Adds what deming.hide was given to a turn's set of hidden words, as js/health.mjs's hide. False when
+    one did not fit: past the 100th, or cut at 200 characters."""
+    fit = True
     for p in phrases:
-        if not isinstance(p, str) or len(words) >= _MOST_HIDDEN:
+        p = p.strip() if isinstance(p, str) else ""
+        if not p:
             continue
-        trimmed = p.strip()[:_LONGEST]
-        if trimmed:
-            words.add(trimmed)
-    return words
+        phrase = p[:_LONGEST]
+        if len(p) > _LONGEST:
+            fit = False
+        if len(words) < _MOST_HIDDEN or phrase in words:
+            words.add(phrase)
+        else:
+            fit = False
+    return fit
 
 
 def hidden(words):
@@ -199,10 +300,10 @@ def hidden(words):
     return lambda text: pattern.sub("[redacted:hidden]", text) if isinstance(text, str) else text
 
 
-def _whole(key, outer=None):
+def _whole(keys, key, holder, at, outer=None):
     """With health on, the mask for everything under a key keyed names, numbers and kept names too, or None.
     A keyed key further down gives its own label."""
-    label = keyed(key) or outer
+    label = _keyed_in(key, holder, at) or outer
     if label is None:
         return None
 
@@ -210,8 +311,25 @@ def _whole(key, outer=None):
         return f"[redacted:{label}]" if text != "" else text
     whole.whole = True
     whole.kept = whole
-    whole.under = lambda inner: _whole(inner, label)
+    whole.key = keys
+    whole.under = lambda inner, h, a: _whole(keys, inner, h, a, label)
     return whole
+
+
+_MOST_KEYS = 10_000
+
+
+def _once(mask):
+    seen = {}
+
+    def masked(key):
+        out = seen.get(key)
+        if out is None:
+            out = mask(key)
+            if len(seen) < _MOST_KEYS:
+                seen[key] = out
+        return out
+    return masked
 
 
 def cleaner(on, words=None):
@@ -224,8 +342,9 @@ def cleaner(on, words=None):
         out = health(scrub(text)) if on else scrub(text)
         return hide_words(out) if hide_words else out
 
+    clean.key = _once(clean)
     if hide_words:
         clean.kept = lambda text: hide_words(emails(text))
     if on:
-        clean.under = _whole
+        clean.under = lambda key, holder, at: _whole(clean.key, key, holder, at)
     return clean
