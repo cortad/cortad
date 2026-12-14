@@ -235,27 +235,99 @@ func luhn(s string) bool {
 // one: in a provider's body it is the app's own name for a person, often an email.
 var keep = map[string]bool{"id": true, "conversation": true, "model": true, "provider": true, "host": true, "role": true, "type": true, "finish": true, "method": true, "kind": true, "name": true, "tool_call_id": true, "tool_use_id": true, "call_id": true, "toolUseId": true, "object": true, "finish_reason": true, "stop_reason": true, "finishReason": true, "event": true, "index": true, "item_id": true, "response_id": true, "previous_response_id": true, "responseId": true, "modelVersion": true, "status": true, "system_fingerprint": true}
 
+// cleaner is the mask for one turn's strings (js/health.mjs's cleaner): pii's, then with health on
+// the health list's, then the words the app hid on the request. With either of those, object keys go
+// through it too, each key once: keys holds what each became, up to mostKeys.
+type cleaner struct {
+	health bool
+	hidden *hider
+	keys   map[string]string
+}
+
+const mostKeys = 10_000
+
+func newCleaner(health bool, hidden *hider) cleaner {
+	c := cleaner{health: health, hidden: hidden}
+	if health || hidden != nil {
+		c.keys = map[string]string{}
+	}
+	return c
+}
+
+// keysUsed holds the keys one object has left as, so that two masked alike are told apart.
+func (c cleaner) keysUsed() map[string]bool {
+	if c.keys == nil {
+		return nil
+	}
+	return map[string]bool{}
+}
+
+// key is what an object's key leaves as. A kept name stays; a key masked as one before it in the same
+// object takes a count: the second "[redacted:date]" is "[redacted:date] 2".
+func (c cleaner) key(key string, used map[string]bool) string {
+	if used == nil {
+		return key
+	}
+	masked, seen := c.keys[key]
+	if keep[key] {
+		masked = key
+	} else if !seen {
+		masked = c.words(key)
+		if len(c.keys) < mostKeys {
+			c.keys[key] = masked
+		}
+	}
+	out := masked
+	for n := 2; masked != key && used[out]; n++ {
+		out = masked + " " + strconv.Itoa(n)
+	}
+	used[out] = true
+	return out
+}
+
+func (c cleaner) words(text string) string {
+	text = scrub(text)
+	if c.health {
+		text = health(text)
+	}
+	return c.hidden.mask(text)
+}
+
+// kept is a kept name's value: emails and hidden words are all it loses.
+func (c cleaner) kept(text string) string {
+	return c.hidden.mask(email.ReplaceAllLiteralString(text, "[redacted:email]"))
+}
+
+// under is the label everything under key of holder, the object found under at, is masked as, with
+// health on.
+func (c cleaner) under(key string, holder object, at string) string {
+	if !c.health {
+		return ""
+	}
+	return keyedIn(key, holder, at)
+}
+
 // maskBody masks the strings of a body as it crossed the network: JSON value by value, each event
 // of a stream or line of NDJSON the same way, and anything else as words.
-func maskBody(b []byte, typ string) string {
+func maskBody(b []byte, typ string, c cleaner) string {
 	if len(b) == 0 {
 		return ""
 	}
 	t := bytes.TrimSpace(b)
 	if len(t) > 0 && (t[0] == '{' || t[0] == '[') && json.Valid(t) {
-		return maskJSON(t)
+		return maskJSON(t, c)
 	}
 	if strings.Contains(typ, "event-stream") || bytes.HasPrefix(t, []byte("data:")) || bytes.HasPrefix(t, []byte("event:")) || strings.Contains(typ, "ndjson") || (len(t) > 0 && t[0] == '{') {
 		lines := strings.Split(string(b), "\n")
 		for i, line := range lines {
-			lines[i] = maskLine(line)
+			lines[i] = maskLine(line, c)
 		}
 		return strings.Join(lines, "\n")
 	}
-	return scrub(string(b))
+	return c.words(string(b))
 }
 
-func maskLine(line string) string {
+func maskLine(line string, c cleaner) string {
 	payload, prefix := line, ""
 	if strings.HasPrefix(line, "data:") {
 		prefix, payload = "data:", line[5:]
@@ -267,25 +339,19 @@ func maskLine(line string) string {
 	}
 	trimmed := strings.TrimRight(payload, "\r")
 	if json.Valid([]byte(trimmed)) {
-		return prefix + maskJSON([]byte(trimmed)) + payload[len(trimmed):]
+		return prefix + maskJSON([]byte(trimmed), c) + payload[len(trimmed):]
 	}
-	return prefix + scrub(payload)
+	return prefix + c.words(payload)
 }
 
-func maskJSON(b []byte) string {
+func maskJSON(b []byte, c cleaner) string {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
-	var v any
-	if d.Decode(&v) != nil {
-		return scrub(string(b))
+	v, err := decodeJSON(d, 0)
+	if err != nil {
+		return c.words(string(b))
 	}
-	var out bytes.Buffer
-	e := json.NewEncoder(&out)
-	e.SetEscapeHTML(false)
-	if e.Encode(masked(v, "")) != nil {
-		return scrub(string(b))
-	}
-	return strings.TrimSuffix(out.String(), "\n")
+	return string(encodeJSON(masked(v, "", "", c)))
 }
 
 var (
@@ -302,26 +368,38 @@ func inline(s, key string) (string, bool) {
 	return "[inline " + strconv.Itoa(int(math.Round(float64(len(s))*3/4/1024))) + " KB]", true
 }
 
-func masked(v any, key string) any {
+// masked is a decoded value as it leaves: key is the key a string sits under, and at the key a value
+// sits under, which a list's items share.
+func masked(v any, key, at string, c cleaner) any {
 	switch x := v.(type) {
 	case string:
 		if size, ok := inline(x, key); ok {
 			return size
 		}
 		if keep[key] {
-			return email.ReplaceAllLiteralString(x, "[redacted:email]")
+			return c.kept(x)
 		}
-		return scrub(x)
+		return c.words(x)
 	case map[string]any:
-		for k, item := range x {
-			x[k] = masked(item, k)
+		return masked(sortedObject(x), key, at, c)
+	case object:
+		out, used := make(object, len(x)), c.keysUsed()
+		for i, m := range x {
+			value := m.value
+			if label := c.under(m.key, x, at); label != "" {
+				value = whole(value, label, m.key, c)
+			} else {
+				value = masked(value, m.key, m.key, c)
+			}
+			out[i] = member{c.key(m.key, used), value}
 		}
-		return x
+		return out
 	case []any:
+		out := make([]any, len(x))
 		for i, item := range x {
-			x[i] = masked(item, "")
+			out[i] = masked(item, "", at, c)
 		}
-		return x
+		return out
 	}
 	return v
 }

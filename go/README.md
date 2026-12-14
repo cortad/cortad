@@ -41,6 +41,15 @@ after authentication names them, with plain traits Deming groups people by:
 cortad.Identify(r.Context(), user.ID, map[string]any{"plan": user.Plan})
 ```
 
+`CORTAD_MASK=health` masks the identifiers a health conversation carries as well, each labelled by its
+HIPAA Safe Harbor category ([SECURITY.md](../SECURITY.md) lists them, and what they do not find).
+
+`cortad.Hide(r.Context(), patient.FullName)` masks words your app knows, such as the patient's own name,
+in every model call made with that request's context, as `[redacted:hidden]`. It holds up to 100 phrases
+of up to 200 characters each. A call made with `context.Background()` is not covered, and neither is a
+word a streamed answer splits across two events. The words themselves are never sent. Outside a request
+it does nothing and warns once; mask the text yourself before the call.
+
 `cortad.Conversation(ctx, id)` names the conversation where the request does not. Behind a gateway of
 your own that sets the signed-in person in a header, name that header in `CORTAD_USER_HEADER`. That is
 safe only when all three of these hold; otherwise a client can name any person it likes:
@@ -73,4 +82,5 @@ same work done without Cortad:
 | `cortad.Identify` with an id and one trait, inside a turn, a new person each call | 177 ns |
 
 Tested on Go 1.19 and the current release under the race detector, with openai-go, go-openai, the
-Anthropic SDK, genai and langchaingo, whole and streamed, over HTTP/1.1 and HTTP/2.
+Anthropic SDK, genai and langchaingo, whole and streamed, over HTTP/1.1 and HTTP/2. Every text, key,
+body and hidden case in `test/fixtures/health.json` gives what the JavaScript package gives.
