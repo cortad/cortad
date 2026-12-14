@@ -7,11 +7,13 @@ const DEEPEST = 24;
 // a turn carries is words. A name keeps a string or a list of strings, never what an object under it
 // holds, and `user` is the person's digest on the turn itself alone: inside what the app sent a model it
 // is words like any other.
-const KEEP = new Set(["id", "conversation", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId"]);
+const KEEP = new Set(["id", "conversation", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId", "mask"]);
 
 // JSON for anything an app hands a model: long strings cut with a count, bytes as their size,
 // cycles and very deep values marked, so one odd value can never fail a batch. clean, when given,
-// rewrites each string of words on the way (the mask Deming applies before anything leaves).
+// rewrites each string of words on the way (the mask Deming applies before anything leaves); its
+// `kept` masks a kept name's value instead of emails, and its `under(key)`, when it gives one, masks
+// everything under that key.
 const words = (v) => typeof v === "string" || (Array.isArray(v) && v.every((x) => typeof x === "string"));
 const kept = (key, value, depth) => words(value) && (KEEP.has(key) || (key === "user" && depth === 0));
 
@@ -25,16 +27,16 @@ function json(value, stack, depth, clean) {
       const cut = value.length > MOST_STRING ? `${value.slice(0, MOST_STRING)}[cut ${value.length - MOST_STRING} characters]` : value;
       return JSON.stringify(clean ? clean(cut) : cut);
     }
-    case "number": return Number.isFinite(value) ? String(value) : "null";
+    case "number": return clean?.whole ? JSON.stringify(clean(String(value))) : Number.isFinite(value) ? String(value) : "null";
     case "boolean": return value ? "true" : "false";
-    case "bigint": return JSON.stringify(String(value));
+    case "bigint": return JSON.stringify(clean?.whole ? clean(String(value)) : String(value));
     case "object": break;
     default: return undefined;
   }
   if (value === null) return "null";
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return `{"bytes":${value.byteLength}}`;
   if (typeof Blob !== "undefined" && value instanceof Blob) return `{"bytes":${value.size}}`;
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "null" : JSON.stringify(value.toISOString());
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "null" : JSON.stringify(clean ? clean(value.toISOString()) : value.toISOString());
   if (depth > DEEPEST) return '"[deep]"';
   if (stack.has(value)) return '"[circular]"';
   stack.add(value);
@@ -47,7 +49,7 @@ function json(value, stack, depth, clean) {
     else {
       const parts = [];
       for (const k of Object.keys(value)) {
-        const v = json(value[k], stack, depth + 1, clean && (kept(k, value[k], depth) ? emails : clean));
+        const v = json(value[k], stack, depth + 1, clean && (kept(k, value[k], depth) ? clean.kept ?? emails : clean.under?.(k) ?? clean));
         if (v !== undefined) parts.push(`${JSON.stringify(k)}:${v}`);
       }
       out = `{${parts.join(",")}}`;

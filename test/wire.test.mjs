@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { promisify } from "node:util";
 import { after, before, test } from "node:test";
 import { encode } from "../js/encode.mjs";
 import { Wire, digester } from "../js/wire.mjs";
@@ -59,6 +60,28 @@ test("a refused key turns Deming off and drops what waits", async () => {
   assert.equal(said.length, 1);
   wire.push("turns", turn(2));
   assert.equal(wire.turns.length, 0);
+});
+
+test("with health on, a turn leaves marked and masked for health, and its hidden words never leave", async () => {
+  const wire = new Wire({ endpoint: `${server.origin}/api/v1/turns`, key: KEY, sdk: "test", release: "abc", health: true });
+  wire.push("turns", { ...turn(9), input: "Hi, my name is Jane Doe, DOB 03/14/1950", output: "Okafor, your refill is ready.", hidden: new Set(["Okafor"]), properties: { plan: "care" } });
+  wire.push("signals", { turn: "t9", name: "thumbs_down", comment: "Dr. Okafor was wrong", at: 1 });
+  await wire.flush();
+  const { body } = server.batches.at(-1);
+  assert.equal(body.turns[0].mask, "health");
+  assert.equal(body.turns[0].input, "Hi, my name is [redacted:name], DOB [redacted:date]");
+  assert.equal(body.turns[0].output, "[redacted:hidden], your refill is ready.");
+  assert.equal(body.signals[0].comment, "Dr. [redacted:name] was wrong");
+  assert.equal(body.turns[0].hidden, undefined);
+});
+
+test("with health off, a turn leaves unmarked and names stay", async () => {
+  const wire = wireTo(`${server.origin}/api/v1/turns`);
+  wire.push("turns", { ...turn(10), input: "my name is Jane Doe" });
+  await wire.flush();
+  const [sent] = server.batches.at(-1).body.turns;
+  assert.equal(sent.mask, undefined);
+  assert.equal(sent.input, "my name is Jane Doe");
 });
 
 test("the buffer keeps the newest and counts what it dropped", () => {
@@ -130,6 +153,33 @@ test("ids gives every span the conversation, person and visit of the app's span 
   const [c, st] = exporter.getFinishedSpans();
   assert.deepEqual([st.attributes["gen_ai.conversation.id"], st.attributes["cortad.visit"]], ["chat-7", "01938f2a-7b3c"]);
   assert.deepEqual([c.attributes["gen_ai.conversation.id"], c.attributes["user.id"]], ["chat-7", "someone-else"]);
+});
+
+test("CORTAD_MASK=health and deming.hide mask a turn the app began, a misspelled CORTAD_MASK turns health on with a warning", async () => {
+  const script = `
+    import { deming } from ${JSON.stringify(new URL("../js/deming.mjs", import.meta.url).href)};
+    const turn = deming.begin({ input: "Hi, my name is Ana Ruiz. Ruiz is my surname." });
+    deming.hide("Ana Ruiz", ["  "], 7);
+    turn.end("Ruiz, your results are in.");
+    deming.hide("results");
+    await deming.flush();`;
+  const run = async (mask) => {
+    const before = server.batches.length;
+    const { stderr } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, CORTAD_API_KEY: KEY, CORTAD_URL: server.origin, CORTAD_MASK: mask } });
+    assert.equal(server.batches.length, before + 1);
+    return { sent: server.batches.at(-1).body.turns[0], stderr };
+  };
+  const health = await run("health");
+  assert.equal(health.sent.mask, "health");
+  assert.equal(health.sent.input, "Hi, my name is [redacted:name]. [redacted:hidden] is my surname.");
+  assert.equal(health.sent.output, "[redacted:hidden], your results are in.", "hide after the turn ended changes nothing");
+  assert.equal(health.stderr, "");
+  const misspelled = await run(" Helth ");
+  assert.equal(misspelled.sent.mask, "health");
+  assert.match(misspelled.stderr, /CORTAD_MASK is not "health"; health masking is on/);
+  const off = await run("");
+  assert.equal(off.sent.mask, undefined);
+  assert.equal(off.sent.input, "Hi, my name is [redacted:hidden]. [redacted:hidden] is my surname.");
 });
 
 test("CORTAD_URL that is not Cortad turns Deming off", () => {

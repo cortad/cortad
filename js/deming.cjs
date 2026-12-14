@@ -9,7 +9,7 @@ try {
   const pass = (x) => x;
   module.exports = {
     deming: {
-      begin: idle, wrap: pass, context() {}, run: (fn) => fn(), handler: pass, signal() {}, identify() {}, otlp: () => null,
+      begin: idle, wrap: pass, context() {}, run: (fn) => fn(), handler: pass, signal() {}, identify() {}, hide() {}, otlp: () => null,
       ids: { onStart() {}, onEnd() {}, forceFlush: () => Promise.resolve(), shutdown: () => Promise.resolve() },
       flush: () => Promise.resolve(),
     },

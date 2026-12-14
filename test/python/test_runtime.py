@@ -215,6 +215,35 @@ class Runtime(unittest.TestCase):
         self.assertEqual((st.attributes["gen_ai.conversation.id"], st.attributes["cortad.visit"]), ("chat-7", "01938f2a-7b3c"))
         self.assertEqual((c.attributes["gen_ai.conversation.id"], c.attributes["user.id"]), ("chat-7", "someone-else"))
 
+    def test_health_mask_and_hide(self):
+        script = (
+            "import sys; sys.path.insert(0, sys.argv[1]); from cortad import deming\n"
+            "t = deming.begin(input='Hi, my name is Ana Ruiz. Ruiz is my surname.')\n"
+            "deming.hide('Ana Ruiz', ['  '], 7)\n"
+            "t.end('Ruiz, your results are in.')\n"
+            "deming.hide('results')\n"
+            "deming.flush()\n"
+            "print(t.id)"
+        )
+
+        def run(mask):
+            out = subprocess.run([sys.executable, "-c", script, str(ROOT / "python")], env={**os.environ, "CORTAD_MASK": mask}, capture_output=True, text=True, check=True)
+            batches = json.load(urllib.request.urlopen(f"{self.origin}/__batches"))
+            sent = {t["id"]: t for b in batches for t in (b["body"].get("turns") or [])}
+            return sent[out.stdout.strip()], out.stderr
+
+        health, said = run("health")
+        self.assertEqual(health["mask"], "health")
+        self.assertEqual(health["input"], "Hi, my name is [redacted:name]. [redacted:hidden] is my surname.")
+        self.assertEqual(health["output"], "[redacted:hidden], your results are in.", "hide after the turn ended changes nothing")
+        self.assertEqual(said, "")
+        misspelled, said = run(" Helth ")
+        self.assertEqual(misspelled["mask"], "health")
+        self.assertIn('CORTAD_MASK is not "health"; health masking is on', said)
+        off, _ = run("")
+        self.assertNotIn("mask", off)
+        self.assertEqual(off["input"], "Hi, my name is [redacted:hidden]. [redacted:hidden] is my surname.")
+
     def test_no_key_leaves_the_client_untouched(self):
         script = "import sys; sys.path.insert(0, sys.argv[1]); import openai; from cortad import deming; c = openai.OpenAI(api_key='x'); r = c.chat.completions; post = r._post; deming.wrap(c); t = deming.begin(user='u'); t.end('a'); deming.signal(t.id, 'x'); deming.flush(); print(r._post == post and deming.otlp() is None)"
         env = {k: v for k, v in os.environ.items() if k != "CORTAD_API_KEY"}

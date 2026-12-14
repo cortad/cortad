@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { describe } from "../js/describe.mjs";
 import { encode } from "../js/encode.mjs";
+import { HEALTH, cleaner, keyed } from "../js/health.mjs";
+import { fromRaw } from "../js/raw.mjs";
 import { messageOf } from "../js/history.mjs";
 import { plain as plainText } from "../js/infer.mjs";
 import { mask } from "../js/masking.mjs";
@@ -271,6 +273,90 @@ test("realtime answers and a request body's ids shape alike in Node and in Pytho
   assert.deepEqual([rt.calls[0].output[0].content, rt.calls[0].usage.output, rt.calls[0].model], ["Your claim is open.", 4, "gpt-realtime"]);
   assert.deepEqual([live.calls[0].output[0].content, live.calls[0].usage.output, live.tool_calls.length], ["Your claim is open.", 4, 1]);
   assert.deepEqual([body.conversation, body.conversation_source, body.user, body.user_source], ["chat-k9", "request", undefined, undefined], "a body's userId names no one");
+});
+
+// CORTAD_MASK=health and deming.hide: test/fixtures/health.json is what every runtime must give.
+const HEALTH_CASES = JSON.parse(readFileSync(new URL("fixtures/health.json", import.meta.url), "utf8"));
+const wordsOf = (words) => new Set(words.map((w) => w.trim()).filter(Boolean));
+const IN_PYTHON_HEALTH = `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.health import HEALTH, cleaner, keyed
+f = json.load(sys.stdin)
+health = cleaner(True)
+words = lambda ws: set(w.strip() for w in ws if w.strip())
+sys.stdout.write(json.dumps({
+    "list": HEALTH,
+    "texts": [health(t) for t in f["texts"]],
+    "keys": [keyed(k) for k in f["keys"]],
+    "hidden": [cleaner(False, words(h["words"]))(h["text"]) for h in f["hidden"]],
+}))`;
+
+test("health masking and hidden words give test/fixtures/health.json in Node and in Python", () => {
+  const health = cleaner(true);
+  const node = {
+    texts: HEALTH_CASES.texts.map((c) => health(c.text)),
+    keys: HEALTH_CASES.keys.map((c) => keyed(c.key) ?? null),
+    hidden: HEALTH_CASES.hidden.map((c) => cleaner(false, wordsOf(c.words))(c.text)),
+  };
+  assert.deepEqual(node, { texts: HEALTH_CASES.texts.map((c) => c.masked), keys: HEALTH_CASES.keys.map((c) => c.label), hidden: HEALTH_CASES.hidden.map((c) => c.masked) });
+  const input = { texts: HEALTH_CASES.texts.map((c) => c.text), keys: HEALTH_CASES.keys.map((c) => c.key), hidden: HEALTH_CASES.hidden };
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", IN_PYTHON_HEALTH, PYTHON], { input: JSON.stringify(input), encoding: "utf8" }));
+  assert.deepEqual(python.list, HEALTH);
+  assert.deepEqual({ texts: python.texts, keys: python.keys, hidden: python.hidden }, node);
+});
+
+const HEALTH_PIECES = [...PIECES, "Dr. ", "my name is ", "Name: ", "Hi ", "Jane", "jane doe", "O'Neil", "Émile", "MRN ", "12345678", "03/14/1950", "2024-03-14", "March 3, 2024", "5 Jan", "93 years old", "aged 91", "12 Main St", "IL 62704", "SW1A 1AA", "zip: ", "https://x.example/a", "www.example.org", '"first_name": "', '"', "\t", ",", "I'm ", "son "];
+test("3,000 random texts mask alike with health on, in Node and in Python", () => {
+  let seed = 11;
+  const next = (m) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % m; };
+  const texts = Array.from({ length: 3000 }, () => Array.from({ length: 2 + next(10) }, () => HEALTH_PIECES[next(HEALTH_PIECES.length)]).join(""));
+  const python = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys
+sys.path.insert(0, sys.argv[1])
+from cortad.health import cleaner
+health = cleaner(True)
+sys.stdout.write(json.dumps([health(t) for t in json.load(sys.stdin)]))`, PYTHON], { input: JSON.stringify(texts), encoding: "utf8" }));
+  assert.deepEqual(python, texts.map(cleaner(true)));
+});
+
+test("with health on, a value under a key that names a person is masked whole, kept names stay, and hidden words go everywhere, in Node and in Python", () => {
+  const value = {
+    mask: "health",
+    messages: [
+      { role: "user", name: "Jane", content: "Hi, my name is Jane Doe. Is my refill ready?" },
+      { role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "lookup_patient", input: { patient_name: "jane doe", dob: "1950-03-14", mrn: 12345678, address: { type: "home", street: "12 Main St", city: "Springfield", lines: ["Flat 2", 4] }, reason: "refill for Jane" } }] },
+    ],
+  };
+  const words = ["Jane Doe"];
+  const node = encode(value, cleaner(true, new Set(words)));
+  const python = execFileSync("python3", ["-I", "-c", `import sys, json
+sys.path.insert(0, sys.argv[1])
+from cortad.encode import encode
+from cortad.health import cleaner
+sys.stdout.write(encode(json.loads(sys.argv[2]), cleaner(True, set(json.loads(sys.argv[3])))))`, PYTHON, JSON.stringify(value), JSON.stringify(words)], { encoding: "utf8" });
+  assert.equal(python, node);
+  const out = JSON.parse(node);
+  assert.equal(out.mask, "health");
+  assert.equal(out.messages[0].name, "[redacted:hidden]", "a kept name's value loses hidden words too");
+  assert.equal(out.messages[0].content, "Hi, my name is [redacted:name]. Is my refill ready?");
+  assert.deepEqual(out.messages[1].content[0], { type: "tool_use", id: "toolu_1", name: "lookup_patient", input: { patient_name: "[redacted:name]", dob: "[redacted:date]", mrn: "[redacted:id]", address: { type: "home", street: "[redacted:address]", city: "[redacted:address]", lines: ["[redacted:address]", "[redacted:address]"] }, reason: "refill for [redacted:hidden]" } });
+  assert.doesNotMatch(node, /jane|doe|1950|12345678|Main|Springfield|Flat/i);
+});
+
+test("without CORTAD_MASK or hidden words the mask is scrub, and health off leaves names", () => {
+  assert.equal(cleaner(false), scrub);
+  assert.equal(cleaner(false, new Set()), scrub);
+  assert.equal(encode({ content: "my name is Jane Doe", patient_name: "Jane" }, cleaner(false)), '{"content":"my name is Jane Doe","patient_name":"Jane"}');
+});
+
+test("the server's reader masks a raw turn for health when the turn says so, and only then", async () => {
+  const ask = JSON.stringify({ model: "gpt-test", messages: [{ role: "user", content: "Hi, my name is Jane Doe, born 03/14/1950." }] });
+  const answer = JSON.stringify({ model: "gpt-test", choices: [{ message: { role: "assistant", content: "Thanks Jane, your refill is ready." }, finish_reason: "stop" }] });
+  const raw = (mask) => ({ id: "r1", start: AT, end: AT + 500, mask, calls: [{ host: "api.openai.com", path: "/v1/chat/completions", status: 200, type: "application/json", sent: ask, got: answer, start: AT, end: AT + 500 }] });
+  const plain = JSON.stringify(await fromRaw(raw(undefined)));
+  const masked = await fromRaw(raw("health"));
+  assert.match(plain, /Jane Doe/);
+  assert.equal(masked.mask, "health");
+  assert.doesNotMatch(JSON.stringify(masked), /Jane|1950/);
 });
 
 test("the Python package's version and the npm release it pairs with are the ones js/version.mjs names", () => {

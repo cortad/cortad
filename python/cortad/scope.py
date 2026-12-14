@@ -64,6 +64,7 @@ def alone(call):
 class Scope:
     parent = None
     first = None
+    hidden = None
     # () -> the user object the app's own auth left on the request, where its framework keeps one.
     verified = None
 
@@ -135,7 +136,7 @@ class Scope:
             properties=said.get("properties"), replay=said.get("replay"),
             visit=said["visit"] if said.get("visit") is not None else seen.get("visit"),
             status=seen.get("status"), aborted=seen.get("aborted") or None, error=seen.get("error"),
-            delivered=seen.get("delivered"), calls=self.calls, spans=self.spans, body=seen.get("body"),
+            delivered=seen.get("delivered"), calls=self.calls, spans=self.spans, body=seen.get("body"), hidden=self.hidden,
         ))
 
 

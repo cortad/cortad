@@ -37,7 +37,16 @@ export function on() {
     console.warn("cortad: CORTAD_URL is not Cortad, so Deming is off.");
     return (wire = null);
   }
-  return (wire = new Wire({ endpoint: `${api}/v1/turns`, key: env.CORTAD_API_KEY, sdk: `cortad-js/${VERSION}`, release: RELEASE.map((k) => env[k]).find(Boolean), userHeader: userHeader(env.CORTAD_USER_HEADER) }));
+  return (wire = new Wire({ endpoint: `${api}/v1/turns`, key: env.CORTAD_API_KEY, sdk: `cortad-js/${VERSION}`, release: RELEASE.map((k) => env[k]).find(Boolean), userHeader: userHeader(env.CORTAD_USER_HEADER), health: healthMask(env.CORTAD_MASK) }));
+}
+
+// CORTAD_MASK=health masks a health conversation's identifiers too (js/health.mjs). Any other value
+// turns it on as well, with a warning: a misspelled opt-in must not send what it meant to mask.
+function healthMask(value = "") {
+  const v = value.trim().toLowerCase();
+  if (!v) return false;
+  if (v !== "health") console.warn('cortad: CORTAD_MASK is not "health"; health masking is on.');
+  return true;
 }
 
 // The header the app's own gateway sets to the person it signed in, where the app names one in

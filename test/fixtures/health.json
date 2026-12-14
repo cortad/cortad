@@ -1,0 +1,278 @@
+{
+  "texts": [
+    {
+      "text": "Hi, my name is Jane Doe and I was born on 03/14/1950.",
+      "masked": "Hi, my name is [redacted:name] and I was born on [redacted:date]."
+    },
+    {
+      "text": "my name is jane doe, DOB: 1950-03-14",
+      "masked": "my name is [redacted:name], DOB: [redacted:date]"
+    },
+    {
+      "text": "Patient: John A. Smith, MRN: 12345678, seen March 3, 2024 at 12 Main St, Springfield, IL 62704.",
+      "masked": "Patient: [redacted:name], MRN: [redacted:id], seen [redacted:date] at [redacted:address], Springfield, [redacted:address]."
+    },
+    {
+      "text": "Dr. Okafor saw her on 5 Jan. 2024. She is 93 years old, aged 91.",
+      "masked": "Dr. [redacted:name] saw her on [redacted:date]. She is [redacted:age], aged [redacted:age]."
+    },
+    {
+      "text": "Hi Sarah, thanks for waiting. Your member ID W123456789 is active.",
+      "masked": "Hi [redacted:name], thanks for waiting. Your member ID [redacted:id] is active."
+    },
+    {
+      "text": "My son Tom has a fever of 39.5 and took 2 tablets.",
+      "masked": "My son [redacted:name] has a fever of 39.5 and took 2 tablets."
+    },
+    {
+      "text": "{\"patient_name\": \"jane doe\", \"dob\": \"14 March 1950\", \"zip\": \"62704\", \"name\": \"lookup_patient\"}",
+      "masked": "{\"patient_name\": \"[redacted:name]\", \"dob\": \"[redacted:date]\", \"zip\": \"[redacted:address]\", \"name\": \"lookup_patient\"}"
+    },
+    {
+      "text": "{\"firstName\":\"Ana\",\"LAST_NAME\":\"Ruiz\",\"address-line-1\":\"4 Elm Close\",\"filename\":\"notes.txt\"}",
+      "masked": "{\"firstName\":\"[redacted:name]\",\"LAST_NAME\":\"[redacted:name]\",\"address-line-1\":\"[redacted:address]\",\"filename\":\"notes.txt\"}"
+    },
+    {
+      "text": "Visit https://portal.example.com/patients/42?x=1. Postcode: SW1A 1AA",
+      "masked": "Visit [redacted:url]. Postcode: [redacted:address]"
+    },
+    {
+      "text": "See www.example.org/records, then call.",
+      "masked": "See [redacted:url], then call."
+    },
+    {
+      "text": "I am feeling tired and I have a headache since Monday.",
+      "masked": "I am feeling tired and I have a headache since Monday."
+    },
+    {
+      "text": "Is my claim open? It was filed 2026-12-01T09:00:00Z.",
+      "masked": "Is my claim open? It was filed [redacted:date]."
+    },
+    {
+      "text": "I take 500 mg of metformin twice a day; my A1c is 7.2.",
+      "masked": "I take 500 mg of metformin twice a day; my A1c is 7.2."
+    },
+    {
+      "text": "José García, called José, works with José-Luis.",
+      "masked": "José García, called [redacted:name], works with José-Luis."
+    },
+    {
+      "text": "Thanks, Émile. Mrs. O'Brien-Hall is 102 yrs old.",
+      "masked": "Thanks, [redacted:name]. Mrs. [redacted:name] is [redacted:age]."
+    },
+    {
+      "text": "Policy number: ABC123456 and claim #A-77812 were sent to 1600 Pennsylvania Avenue NW.",
+      "masked": "Policy number: [redacted:id] and claim #[redacted:id] were sent to [redacted:address] NW."
+    },
+    {
+      "text": "She is 45 years old and turned 89 last spring; aged 88.",
+      "masked": "She is 45 years old and turned 89 last spring; aged 88."
+    },
+    {
+      "text": "Follow up on the 3rd of May, 2025 or 3 May. You may 2 times a day.",
+      "masked": "Follow up on the [redacted:date] or [redacted:date]. You may 2 times a day."
+    },
+    {
+      "text": "Name: alex",
+      "masked": "Name: [redacted:name]"
+    },
+    {
+      "text": "full name = Priya Natarajan; surname: Natarajan",
+      "masked": "full name = [redacted:name]; surname: [redacted:name]"
+    },
+    {
+      "text": "This is Dr Mehta's office. Hello Kofi Mensah, your account no. 99812-44 is ready.",
+      "masked": "This is [redacted:name] [redacted:name] office. Hello [redacted:name], your account no. [redacted:id] is ready."
+    },
+    {
+      "text": "Mail jo@example.com or call +1 (415) 555-0100 about 123-45-6789.",
+      "masked": "Mail [redacted:email] or call [redacted:phone] about [redacted:ssn]."
+    },
+    {
+      "text": "Version 1.2.3 shipped; 10 mg twice daily; room 4B.",
+      "masked": "Version 1.2.3 shipped; 10 mg twice daily; room 4B."
+    },
+    {
+      "text": "ZIP code 90210-1234, zip: 10001",
+      "masked": "ZIP code [redacted:address], zip: [redacted:address]"
+    },
+    {
+      "text": "patient 4 had no reaction; Patient 120 lbs.",
+      "masked": "patient 4 had no reaction; Patient [redacted:id] lbs."
+    },
+    {
+      "text": "Born on Feb 29th, aged 94, I'm Robert.",
+      "masked": "Born on [redacted:date], aged [redacted:age], I'm [redacted:name]."
+    },
+    {
+      "text": "the patient said her name is maria and she lives in town",
+      "masked": "the patient said her name is [redacted:name] she lives in town"
+    },
+    {
+      "text": "Grandma Rose and my wife Li came. Nurse Ade checked in.",
+      "masked": "Grandma [redacted:name] and my wife [redacted:name] came. Nurse [redacted:name] checked in."
+    },
+    {
+      "text": "",
+      "masked": ""
+    },
+    {
+      "text": "short",
+      "masked": "short"
+    }
+  ],
+  "keys": [
+    {
+      "key": "first_name",
+      "label": "name"
+    },
+    {
+      "key": "firstName",
+      "label": "name"
+    },
+    {
+      "key": "LAST-NAME",
+      "label": "name"
+    },
+    {
+      "key": "Patient Name",
+      "label": "name"
+    },
+    {
+      "key": "patient",
+      "label": "name"
+    },
+    {
+      "key": "surname",
+      "label": "name"
+    },
+    {
+      "key": "forename",
+      "label": "name"
+    },
+    {
+      "key": "name",
+      "label": null
+    },
+    {
+      "key": "username",
+      "label": null
+    },
+    {
+      "key": "filename",
+      "label": null
+    },
+    {
+      "key": "tool_name",
+      "label": null
+    },
+    {
+      "key": "dob",
+      "label": "date"
+    },
+    {
+      "key": "Date_of_Birth",
+      "label": "date"
+    },
+    {
+      "key": "birthDate",
+      "label": "date"
+    },
+    {
+      "key": "address",
+      "label": "address"
+    },
+    {
+      "key": "addressLine2",
+      "label": "address"
+    },
+    {
+      "key": "street",
+      "label": "address"
+    },
+    {
+      "key": "city",
+      "label": "address"
+    },
+    {
+      "key": "zipCode",
+      "label": "address"
+    },
+    {
+      "key": "postal_code",
+      "label": "address"
+    },
+    {
+      "key": "mrn",
+      "label": "id"
+    },
+    {
+      "key": "MemberId",
+      "label": "id"
+    },
+    {
+      "key": "policy_number",
+      "label": "id"
+    },
+    {
+      "key": "nhs_number",
+      "label": "id"
+    },
+    {
+      "key": "diagnosis",
+      "label": null
+    },
+    {
+      "key": "email",
+      "label": null
+    },
+    {
+      "key": "",
+      "label": null
+    },
+    {
+      "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "label": null
+    }
+  ],
+  "hidden": [
+    {
+      "words": [
+        "Jane Doe"
+      ],
+      "text": "jane said doe and Janet and DOE. JaneDoe called Jane Doe.",
+      "masked": "[redacted:hidden] said [redacted:hidden] and Janet and [redacted:hidden]. JaneDoe called [redacted:hidden]."
+    },
+    {
+      "words": [
+        "José García",
+        "  ",
+        "x"
+      ],
+      "text": "José, garcía! García-López and joséa",
+      "masked": "[redacted:hidden], [redacted:hidden]! [redacted:hidden]-López and joséa"
+    },
+    {
+      "words": [
+        "Ade",
+        "Okonkwo-Bello"
+      ],
+      "text": "Ade Okonkwo-Bello met ade; Okonkwo and Bello are not hidden alone.",
+      "masked": "[redacted:hidden] [redacted:hidden] met [redacted:hidden]; Okonkwo and Bello are not hidden alone."
+    },
+    {
+      "words": [
+        "李伟"
+      ],
+      "text": "患者李伟今天来了。李伟 came.",
+      "masked": "患者[redacted:hidden]今天来了。[redacted:hidden] came."
+    },
+    {
+      "words": [
+        "a.b+c"
+      ],
+      "text": "a.b+c and aXb+c",
+      "masked": "[redacted:hidden] and aXb+c"
+    }
+  ]
+}

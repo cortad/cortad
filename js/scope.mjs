@@ -102,7 +102,7 @@ export class Scope {
       user: user?.value, user_source: user?.source, conversation: conversation?.value, conversation_source: conversation?.source,
       properties: this.said.properties, replay: this.said.replay, visit: this.said.visit ?? seen.visit,
       status: seen.status, aborted: seen.aborted || undefined, error: seen.error,
-      delivered: seen.delivered, calls: this.calls, spans: this.spans, body: seen.body,
+      delivered: seen.delivered, calls: this.calls, spans: this.spans, body: seen.body, hidden: this.hidden,
     });
     keepAlive(() => wire.flush());
   }

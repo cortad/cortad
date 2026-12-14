@@ -16,7 +16,7 @@ _DEEPEST = 24
 # a turn carries is words. A name keeps a string or a list of strings, never what a dict under it holds,
 # and `user` is the person's digest on the turn itself alone: inside what the app sent a model it is
 # words like any other.
-_KEEP = frozenset(("id", "conversation", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId"))
+_KEEP = frozenset(("id", "conversation", "links", "answers", "release", "replay", "visit", "model", "provider", "host", "sdk", "role", "type", "finish", "user_source", "conversation_source", "method", "kind", "turn", "name", "tool_call_id", "tool_use_id", "call_id", "toolUseId", "mask"))
 
 
 def _words(v):
@@ -25,6 +25,15 @@ def _words(v):
 
 def _kept(key, value, depth):
     return _words(value) and (key in _KEEP or (key == "user" and depth == 0))
+
+
+def _under(clean, key, value, depth):
+    """The mask for what lies under key: a kept name's (emails, or clean.kept), the one clean.under gives
+    for the key, or clean itself."""
+    if _kept(key, value, depth):
+        return getattr(clean, "kept", emails)
+    under = getattr(clean, "under", None)
+    return (under and under(key)) or clean
 
 
 def encode(value, clean=None):
@@ -38,6 +47,8 @@ def plain(value, depth=0, stack=None, clean=None):
         cut = len(value) - _MOST_STRING
         value = f"{value[:_MOST_STRING]}[cut {cut} characters]" if cut > 0 else value
         return clean(value) if clean else value
+    if isinstance(value, (int, float)) and getattr(clean, "whole", False):
+        return clean(str(value))
     if isinstance(value, int):
         return value if abs(value) < 2**53 else str(value)
     if isinstance(value, float):
@@ -45,7 +56,7 @@ def plain(value, depth=0, stack=None, clean=None):
     if isinstance(value, (bytes, bytearray, memoryview)):
         return {"bytes": len(value)}
     if isinstance(value, (datetime.datetime, datetime.date)):
-        return value.isoformat()
+        return clean(value.isoformat()) if clean else value.isoformat()
     if depth > _DEEPEST:
         return "[deep]"
     stack = stack if stack is not None else set()
@@ -54,7 +65,7 @@ def plain(value, depth=0, stack=None, clean=None):
     stack.add(id(value))
     try:
         if isinstance(value, dict):
-            out = {str(k): plain(v, depth + 1, stack, clean and (emails if _kept(str(k), v, depth) else clean)) for k, v in value.items() if not callable(v)}
+            out = {str(k): plain(v, depth + 1, stack, clean and _under(clean, str(k), v, depth)) for k, v in value.items() if not callable(v)}
         elif isinstance(value, (list, tuple, set, frozenset)):
             out = [plain(v, depth + 1, stack, clean) for v in value]
         elif hasattr(value, "model_dump"):

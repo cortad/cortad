@@ -9,6 +9,7 @@ import time
 import uuid
 
 from . import state
+from .health import hide
 from .hooks import hook
 from .scope import Scope, adopt, alone, current, enter, settled, within
 from .state import context, now, on
@@ -21,6 +22,7 @@ from .wire import KEY_PREFIX
 # one at a time made every call scan the slots a dict's deletions leave.
 _young, _old = {}, {}
 _traits_lock = threading.Lock()
+_hidden_lock = threading.Lock()
 _MOST_PEOPLE = 10_000
 
 
@@ -181,6 +183,17 @@ class _Deming:
             _young[str(user)] = {**(_traits_of(user) or {}), **traits}
             if len(_young) >= _MOST_PEOPLE:
                 _old, _young = _young, {}
+
+    def hide(self, *phrases):
+        """Words masked wherever they stand in the turn being answered, a patient's name say, as
+        [redacted:hidden]. They stay in this process and never leave it."""
+        turn = current() if on() is not None else None
+        if turn is None:
+            return
+        with _hidden_lock:
+            if getattr(turn, "hidden", None) is None:
+                turn.hidden = set()
+            hide(turn.hidden, [p for item in phrases for p in (item if isinstance(item, (list, tuple)) else [item])])
 
     def otlp(self):
         """Where the app's own OpenTelemetry exports to Cortad, as OTLPSpanExporter's arguments: the

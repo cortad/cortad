@@ -1,4 +1,5 @@
 import { turnAround } from "./capture/runtimes.mjs";
+import { hide } from "./health.mjs";
 import { hook } from "./hooks.mjs";
 import { conversationOf, personOf } from "./infer.mjs";
 import { Scope, alone, current, enter, keepAlive, leave, within } from "./scope.mjs";
@@ -183,6 +184,13 @@ export const deming = {
     if (!traits) return;
     young.set(String(user), { ...traitsOf(user), ...traits });
     if (young.size >= MOST_PEOPLE) [old, young] = [young, new Map()];
+  },
+
+  // Words masked wherever they stand in the turn being answered, a patient's name say, as
+  // [redacted:hidden]. They stay in this process and never leave it.
+  hide(...phrases) {
+    const turn = on() && current();
+    if (turn) hide((turn.hidden ??= new Set()), phrases.flat());
   },
 
   // Where an app's own OpenTelemetry exports to Cortad: the traces endpoint, and a token derived from
