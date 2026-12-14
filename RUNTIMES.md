@@ -78,11 +78,13 @@ another.
    strings, `null`, `true` and `false` stay. In a JSON body, everything under a key `keyed` names
    goes whole, numbers and the keys in `keep` too, and a keyed key under it gives its own label.
    `keyed` names a bare `name` too, so a person's name goes, but a `name` that names a tool, a
-   function, an error or a signal stays: one in an object that also holds `arguments`, `input`,
-   `parameters`, `args`, `description`, `input_schema`, `inputSchema` or `response`, or whose
-   `type` is `function`, `tool`, `tool_use`, `function_call` or `tool-call`, or, in a body, an
-   object under `error`, `function` or `signals`. In text, braces are counted outside strings to
-   find a name's object, and a name that reading misses is masked. The raw turn carries
+   function, an error or a signal stays: one in an object that also holds an object under `input`,
+   `parameters`, `args`, `input_schema`, `inputSchema` or `response`, or a string or an object
+   under `arguments`, or whose `type` is `function`, `tool`, `tool_use`, `function_call` or
+   `tool-call`, or, in a body, an object under `error`, `function` or `signals`. In text, braces
+   are counted outside strings to find a name's object, a tool key counts only when the first
+   character of its value is `{` (or `"` for `arguments`), and a name that reading misses is
+   masked. A `description` beside a `name` keeps nothing. The raw turn carries
    `"mask": "health"`, and `fromRaw` masks it again with the same list. `send-history` masks every
    message with `scrub` and `HEALTH` as well when `CORTAD_MASK` is set. Every runtime must give
    `test/fixtures/health.json`.
