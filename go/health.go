@@ -30,8 +30,8 @@ const (
 	// Inline media after scrub, which may have masked runs of it as [redacted:token].
 	media = `/[A-Za-z0-9.+-]{1,40};base64,[A-Za-z0-9+/=_:\[\]-]*`
 	// Medicare's beneficiary identifier: its letters leave out B, I, L, O, S and Z.
-	mbi = `AC-HJKMNP-RT-Y`
-	hex = `[0-9A-Fa-f]{1,4}`
+	mbi      = `AC-HJKMNP-RT-Y`
+	hexGroup = `[0-9A-Fa-f]{1,4}`
 )
 
 func cued(cues, value string) string {
@@ -54,7 +54,7 @@ var healthList = []struct{ label, pattern string }{
 	{"license", cued(`[Ll]icen[cs]e|[Cc]ertificate|[Pp]assport|DEA|NPI`, anyNumber)},
 	{"device", cued(`[Ss]erial|S/N|SN|[Dd]evice|UDI|IMEI`, anyNumber)},
 	{"device", `()(\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b)`},
-	{"ip", `()(\b(?:` + hex + `:){7}` + hex + `\b|\b(?:` + hex + `:){1,7}:` + hex + `(?::` + hex + `){0,6}\b)`},
+	{"ip", `()(\b(?:` + hexGroup + `:){7}` + hexGroup + `\b|\b(?:` + hexGroup + `:){1,7}:` + hexGroup + `(?::` + hexGroup + `){0,6}\b)`},
 	{"id", cued(`ID|[Ii]dentifier|[Cc]ase`+numbered+`|[Rr]eference`+numbered+`|[Tt]ax`+numbered, number)},
 	{"id", `()(\b[A-Za-z]{0,3}\d{6,}\b)`},
 	{"vehicle", `()(\b[A-HJ-NPR-Z0-9]{8}[0-9X][A-HJ-NPR-Z0-9]{2}\d{6}\b)`},
