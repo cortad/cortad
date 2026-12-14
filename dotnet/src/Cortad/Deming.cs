@@ -34,9 +34,9 @@ public static class Deming
 
     /// <summary>
     /// Names the person the current turn answers, where the request does not carry them as Cortad
-    /// reads it, and lays <paramref name="traits"/> (plain values such as plan, role or country) on
-    /// that person's turns from here on. Call it from the request's own flow, after the app knows who
-    /// signed in.
+    /// reads it, and lays <paramref name="traits"/> (plain values such as plan, role, name or email) on
+    /// that person's turns from here on, unmasked: the app chose them to say who the person is. Call it
+    /// from the request's own flow, after the app knows who signed in.
     /// </summary>
     public static void Identify(string userId, IEnumerable<KeyValuePair<string, object?>>? traits = null)
     {

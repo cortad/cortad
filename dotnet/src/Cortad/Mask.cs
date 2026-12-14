@@ -56,10 +56,6 @@ internal static class Mask
         return lines ? string.Join('\n', text.Split('\n').Select(Line)) : Pii.Scrub(text);
     }
 
-    /// <summary>The values of plain traits, masked, under the names they came with.</summary>
-    public static Dictionary<string, object?> Traits(IReadOnlyDictionary<string, object?> traits) =>
-        traits.ToDictionary(t => t.Key, t => t.Value is string s ? Pii.Scrub(s) : t.Value);
-
     static string Line(string line)
     {
         var prefix = "";

@@ -2,7 +2,10 @@ using System.Globalization;
 
 namespace Cortad;
 
-/// <summary>What Identify said of each person, laid on their later turns as plain values.</summary>
+/// <summary>
+/// What Identify said of each person, laid on their later turns as plain values, unmasked: the app
+/// chose them to say who the person is.
+/// </summary>
 internal static class Traits
 {
     // At least the MostPeople people identified last, in two generations, as the npm package keeps them:

@@ -88,7 +88,7 @@ internal static class TurnWriter
         WriteProblem(json, "error", turn.Failure);
         Optional(json, "visit", turn.Visit);
         Optional(json, "release", release);
-        if (user.Length > 0 && Traits.For(user) is { } traits) WriteTraits(json, Mask.Traits(traits));
+        if (user.Length > 0 && Traits.For(user) is { } traits) WriteTraits(json, traits);
         if (!delivered.IsEmpty)
         {
             json.WriteStartObject("delivered");
@@ -161,9 +161,9 @@ internal static class TurnWriter
         json.WriteEndArray();
     }
 
-    static void WriteTraits(Utf8JsonWriter json, Dictionary<string, object?> traits)
+    static void WriteTraits(Utf8JsonWriter json, IReadOnlyDictionary<string, object?> traits)
     {
-        json.WriteStartObject("properties");
+        json.WriteStartObject("traits");
         foreach (var (name, value) in traits)
         {
             json.WritePropertyName(name);
