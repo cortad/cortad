@@ -57,9 +57,12 @@ module Cortad
     # masking one leaves every other id as the evaluation needs it.
     EMAIL = Regexp.new("(?a)#{PII.assoc('email')[1]}")
 
+    MOST_KEYS = 10_000
+
     # How one turn's strings are masked: PII alone, or with Health's list after it, and the words the app
     # hid on the turn. A kept name's value loses emails and hidden words alone; with health on, everything
-    # under a key Health.keyed names goes whole, numbers too.
+    # under a key Health.keyed names goes whole, numbers too. With either, keys are masked as words, each
+    # once a turn.
     Clean = Struct.new(:health, :hide) do
       def scrub(text)
         out = Mask.scrub(text)
@@ -72,7 +75,14 @@ module Cortad
         hide ? hide.call(out) : out
       end
 
-      def label(key) = health ? Health.keyed(key) : nil
+      def label(key, holder = nil, at = nil) = health ? Health.keyed_in(key, holder, at) : nil
+
+      def keys? = health || !hide.nil?
+
+      def key(text)
+        seen = (@keys ||= {})
+        seen.fetch(text) { seen.size < MOST_KEYS ? (seen[text] = scrub(text)) : scrub(text) }
+      end
     end
 
     PLAIN = Clean.new(false, nil).freeze
@@ -195,27 +205,45 @@ module Cortad
       "[inline #{(value.length * 3 / 4.0 / 1024).round} KB]"
     end
 
-    def masked(value, key, clean = PLAIN)
-      label = clean.label(key)
-      return whole(value, label) if label
-
+    # at: the key the value stands under, which a list hands on to what it holds.
+    def masked(value, key, clean = PLAIN, at = key)
       case value
       when String then inline(value, key) || (KEEP[key] ? clean.kept(value) : clean.scrub(value))
-      when Hash then value.to_h { |k, v| [k, masked(v, k, clean)] }
-      when Array then value.map { masked(_1, "", clean) }
+      when Hash then object(value, clean) { |k, v| (label = clean.label(k, value, at)) ? whole(v, label, clean, k) : masked(v, k, clean) }
+      when Array then value.map { masked(_1, "", clean, at) }
       else value
       end
     end
 
     # Everything under a key Health.keyed names, kept names too. A keyed key further down gives its own label.
-    def whole(value, label)
+    def whole(value, label, clean = PLAIN, at = nil)
       case value
       when "" then value
       when String, Integer, Float, Number then "[redacted:#{label}]"
-      when Hash then value.to_h { |k, v| [k, whole(v, Health.keyed(k) || label)] }
-      when Array then value.map { whole(_1, label) }
+      when Hash then object(value, clean) { |k, v| whole(v, Health.keyed_in(k, value, at) || label, clean, k) }
+      when Array then value.map { whole(_1, label, clean, at) }
       else value
       end
+    end
+
+    # A hash with each value as the block gives it and, where the turn masks keys, each key masked too.
+    def object(hash, clean)
+      used = clean.keys? ? {} : nil
+      hash.each_with_object({}) { |(k, v), out| out[used ? key_of(clean, k, used) : k] = yield(k, v) }
+    end
+
+    # A key masked as words are, but a kept name; two keys of one object masked alike are told apart by a count.
+    def key_of(clean, key, used)
+      name = key.to_s
+      masked = KEEP[name] ? name : clean.key(name)
+      out = masked
+      n = 2
+      while masked != name && used[out]
+        out = "#{masked} #{n}"
+        n += 1
+      end
+      used[out] = true
+      masked == name ? key : out
     end
   end
 end

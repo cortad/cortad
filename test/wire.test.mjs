@@ -173,13 +173,34 @@ test("CORTAD_MASK=health and deming.hide mask a turn the app began, a misspelled
   assert.equal(health.sent.mask, "health");
   assert.equal(health.sent.input, "Hi, my name is [redacted:name]. [redacted:hidden] is my surname.");
   assert.equal(health.sent.output, "[redacted:hidden], your results are in.", "hide after the turn ended changes nothing");
-  assert.equal(health.stderr, "");
+  assert.equal(health.stderr, "cortad: hide was called after the request's turn ended, so these words are not masked. Call it before the request ends.\n");
   const misspelled = await run(" Helth ");
   assert.equal(misspelled.sent.mask, "health");
-  assert.match(misspelled.stderr, /CORTAD_MASK is not "health"; health masking is on/);
+  assert.match(misspelled.stderr, /CORTAD_MASK is set but is not "health", so health masking is on anyway\. Set it to health to silence this, or unset it to turn masking off\./);
   const off = await run("");
   assert.equal(off.sent.mask, undefined);
   assert.equal(off.sent.input, "Hi, my name is [redacted:hidden]. [redacted:hidden] is my surname.");
+});
+
+test("hide warns once outside a request and once past its limits, and the 100 phrases it holds are masked", async () => {
+  const script = `
+    import { deming } from ${JSON.stringify(new URL("../js/deming.mjs", import.meta.url).href)};
+    deming.hide("Ana Ruiz");
+    deming.hide("Ana Ruiz");
+    const names = Array.from({ length: 105 }, (_, i) => "Patient" + String.fromCharCode(65 + (i % 26)) + String.fromCharCode(65 + Math.floor(i / 26)));
+    const turn = deming.begin({ input: names.join(" ") });
+    deming.hide(names);
+    deming.hide("x".repeat(201));
+    turn.end("ok");
+    await deming.flush();`;
+  const { stderr } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, CORTAD_API_KEY: KEY, CORTAD_URL: server.origin } });
+  assert.equal(stderr, [
+    "cortad: hide was called outside a request, so these words are not masked. Mask the text yourself before the model call.",
+    "cortad: hide holds at most 100 phrases of 200 characters; the rest are not masked.",
+    "",
+  ].join("\n"));
+  const input = server.batches.at(-1).body.turns[0].input.split(" ");
+  assert.equal(input.filter((w) => w === "[redacted:hidden]").length, 100);
 });
 
 test("CORTAD_URL that is not Cortad turns Deming off", () => {

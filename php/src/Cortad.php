@@ -51,8 +51,8 @@ final class Cortad
     }
 
     /**
-     * Masks these words (a patient's name, say) wherever they stand in the current turn, as
-     * [redacted:hidden]: each phrase and each word of it, in any case. They never leave the app.
+     * Masks these words anywhere in the current request's turn, at most 100 phrases of 200 characters
+     * each. Outside a request it does nothing and warns once; mask the text yourself before the call.
      */
     public static function hide(string|array ...$phrases): void
     {

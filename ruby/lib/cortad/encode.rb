@@ -58,13 +58,13 @@ module Cortad
       out[:user] = digest(key, "user", turn.user)
       out[:user_source] = turn.user_source
       traits = Traits.for(turn.user)
-      out[:properties] = traits.to_h { |k, v| [k, trait(v, k.to_s, clean)] } if traits
+      out[:properties] = Mask.object(traits, clean) { |k, v| trait(v, k.to_s, clean) } if traits
     end
 
     # A trait is words whatever its name, unless health is on and the name is one Health.keyed knows.
     def trait(value, name, clean)
       label = clean.label(name)
-      label ? Mask.whole(value, label) : Mask.masked(value, "", clean)
+      label ? Mask.whole(value, label, clean) : Mask.masked(value, "", clean)
     end
 
     def conversation(turn, out, key)

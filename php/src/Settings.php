@@ -62,7 +62,7 @@ final class Settings
             return false;
         }
         if ($value !== 'health') {
-            Guard::warn('mask', 'CORTAD_MASK is not "health"; health masking is on.');
+            Guard::warn('mask', 'CORTAD_MASK is set but is not "health", so health masking is on anyway. Set it to health to silence this, or unset it to turn masking off.');
         }
 
         return true;

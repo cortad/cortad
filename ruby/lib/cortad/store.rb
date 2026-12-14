@@ -13,6 +13,9 @@ module Cortad
       turn if turn&.live?
     end
 
+    # Whether the running code is inside a request, its turn open or not.
+    def held? = !Fiber[KEY].nil?
+
     # Runs the block as part of turn, and puts back whatever turn the caller was in.
     def within(turn)
       before = Fiber[KEY]
