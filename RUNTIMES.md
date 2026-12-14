@@ -69,10 +69,13 @@ another.
    sent inline, and goes as `[inline <n> KB]`, n its decoded size in bytes divided by 1,024, rounded.
    With `CORTAD_MASK=health` (any other non-empty value turns it on too, with one warning), every
    string is then masked with `js/health.mjs`'s `HEALTH`, in its order, one pattern at a time: each is
-   `(cue)(value)`, the cue kept and the value written `[redacted:<label>]`. Before them, a JSON
-   key and its string value written out as text (`"first_name": "Ana"`) lose the value when
-   `keyed(key)` names a label. In a JSON body, everything under a key `keyed` names goes whole,
-   numbers too, but for the keys in `keep`. The raw turn carries `"mask": "health"`, and `fromRaw`
+   `(cue)(value)`, the cue kept and the value written `[redacted:<label>]`, the label one of the
+   18 Safe Harbor categories. Before them, in JSON written out as text, the value after a key
+   `keyed(key)` names is written `"[redacted:<label>]"`: a string to its closing quote, a number,
+   or an object or a list to its matching close, strings inside skipped; a value cut short runs
+   to the end of the text. Empty strings, `null`, `true` and `false` stay. In a JSON body,
+   everything under a key `keyed` names goes whole, numbers and the keys in `keep` too, and a
+   keyed key under it gives its own label. The raw turn carries `"mask": "health"`, and `fromRaw`
    masks it again with the same list. Every runtime must give `test/fixtures/health.json`.
 9. **hide.** `hide(...phrases)` holds words on the current turn, in the process only, at most 100,
    each trimmed to 200 characters. Each phrase and each of its words of two characters or more is

@@ -27,16 +27,43 @@ final class Health
     private const DAY = '\d{1,2}(?:st|nd|rd|th)?';
     private const OVER_89 = '(?:9\d|1[0-4]\d)';
 
+    /** A cue's tail and the values a cue names, as js/health.mjs spells them; # is escaped for the delimiter. */
+    private const SUFFIX = '(?:[ \t]{0,8}(?:ID|Id|id|[Nn]o\.?|[Nn]umber|\#))?[ \t]{0,8}[:\#=]?[ \t]{0,8}';
+    private const NUMBERED = '[ \t]{0,8}(?:ID|[Nn]o\.?|[Nn]umber|\#)';
+    private const NUMBER = '\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}-?\d[A-Za-z0-9-]{1,40}';
+    private const PLATE = '\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}[ -]?\d[A-Za-z0-9-]{1,40}';
+    private const DIALED = '\+?\(?\d[\d \t().-]{5,24}\d';
+    private const SCRUBBED = '\(?\[redacted:(?:phone|card|ssn|iban)\]';
+    private const MEDIA = '/[A-Za-z0-9.+-]{1,40};base64,[A-Za-z0-9+/=_:\[\]-]*';
+    private const MBI = 'AC-HJKMNP-RT-Y';
+    private const HEX = '[0-9A-Fa-f]{1,4}';
+
     /** U+0041-005A, a-z, 0-9, U+00C0-00D6, U+00D8-00F6, U+00F8-024F, as code points for a /u pattern. */
     private const LATIN = 'A-Za-z0-9\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{024F}';
 
-    private const KEYED_TEXT = '#("([A-Za-z][A-Za-z0-9_ -]{0,39})"[ \t]*:[ \t]*")([^"\\\\\n]+)#';
+    /** A JSON key written out as text, and what ends a value that is neither a string, an object nor a list. */
+    private const KEY = '#"([A-Za-z][A-Za-z0-9_ -]{0,39})"[ \t\r\n]*:[ \t\r\n]*#';
+    private const LEFT = ['', '""', 'null', 'true', 'false'];
+    private const ENDS = ",}] \t\r\n";
 
     private const KEYS = [
         'name' => '#\A(?:(?:first|last|full|middle|given|family|maiden|patient|legal|preferred|nick|sur|fore)name|patient)\z#',
-        'date' => '#\A(?:dob|dateofbirth|birthdate|birthday)\z#',
-        'address' => '#\A(?:address(?:line\d?)?|streetaddress|street|city|town|zip|zipcode|postalcode|postcode)\z#',
-        'id' => '#\A(?:mrn|medicalrecordnumber|nhsnumber|memberid|policynumber|insuranceid)\z#',
+        'date' => '#\A(?:dob|dod|dateofbirth|birthdate|birthday|dateofdeath|deathdate|admissiondate|admitdate|dischargedate)\z#',
+        'address' => '#\A(?:(?:home|mailing|street)?address(?:line\d?)?|street|city|town|county|precinct|zip|zipcode|postalcode|postcode|latitude|longitude|lat|lng|lon|geo|geolocation|coordinates)\z#',
+        'phone' => '#\A(?:phone|phonenumber|telephone|tel|mobile|mobilenumber|cellphone)\z#',
+        'fax' => '#\A(?:fax|faxnumber)\z#',
+        'email' => '#\A(?:email|emailaddress)\z#',
+        'ssn' => '#\A(?:ssn|socialsecuritynumber)\z#',
+        'mrn' => '#\A(?:mrn|medicalrecordnumber|patientid|nhsnumber)\z#',
+        'health-plan' => '#\A(?:memberid|membernumber|policynumber|policyid|insuranceid|insurancenumber|subscriberid|groupnumber|beneficiaryid|healthplanid|mbi|medicareid|medicaidid|claimnumber|claimid)\z#',
+        'account' => '#\A(?:accountnumber|acctnumber|bankaccount|iban|cardnumber)\z#',
+        'license' => '#\A(?:licen[cs]enumber|drivers?licen[cs]e|passport|passportnumber|certificatenumber|npi|dea)\z#',
+        'vehicle' => '#\A(?:vin|licen[cs]eplate|plate|platenumber|vehicleid)\z#',
+        'device' => '#\A(?:serial|serialnumber|deviceid|udi|imei|macaddress)\z#',
+        'ip' => '#\A(?:ip|ipaddress)\z#',
+        'biometric' => '#\A(?:fingerprint|voiceprint|faceprint|biometric|biometrics)\z#',
+        'photo' => '#\A(?:photo|photograph|picture|avatar|headshot|selfie|portrait|profilephoto|profilepicture)\z#',
+        'id' => '#\A(?:username|nationalid|governmentid|taxid)\z#',
     ];
 
     private const MOST_HIDDEN = 100;
@@ -66,16 +93,81 @@ final class Health
         if (strlen($text) < 2) {
             return $text;
         }
-        $text = preg_replace_callback(self::KEYED_TEXT, static function (array $m): string {
-            $label = self::keyed($m[2]);
-
-            return $label === null ? $m[0] : "{$m[1]}[redacted:{$label}]";
-        }, $text) ?? Mask::UNREADABLE;
+        $text = self::keyedText($text);
         foreach (self::patterns() as [$pattern, $to]) {
             $text = preg_replace($pattern, $to, $text) ?? Mask::UNREADABLE;
         }
 
         return $text;
+    }
+
+    /**
+     * JSON written out as text: the value under a key keyed names goes whole, as js/health.mjs's keyedText:
+     * a string, a number, or an object or a list with all it holds, and one cut short runs to the end.
+     */
+    private static function keyedText(string $text): string
+    {
+        if (!str_contains($text, '"')) {
+            return $text;
+        }
+        $out = '';
+        $from = $at = 0;
+        while (($found = preg_match(self::KEY, $text, $m, PREG_OFFSET_CAPTURE, $at)) === 1) {
+            $at = $m[0][1] + strlen($m[0][0]);
+            $label = self::keyed($m[1][0]);
+            $end = $label === null ? $at : self::valueEnd($text, $at);
+            if (in_array(substr($text, $at, $end - $at), self::LEFT, true)) {
+                continue;
+            }
+            $out .= substr($text, $from, $at - $from) . "\"[redacted:{$label}]\"";
+            $from = $at = $end;
+        }
+        if ($found === false) {
+            return Mask::UNREADABLE;
+        }
+
+        return $from === 0 ? $text : $out . substr($text, $from);
+    }
+
+    private static function valueEnd(string $text, int $at): int
+    {
+        $size = strlen($text);
+        $first = $text[$at] ?? '';
+        if ($first === '"') {
+            for ($i = $at + 1; $i < $size; $i++) {
+                if ($text[$i] === '\\') {
+                    $i++;
+                } elseif ($text[$i] === '"') {
+                    return $i + 1;
+                }
+            }
+
+            return $size;
+        }
+        if ($first === '{' || $first === '[') {
+            $depth = 0;
+            for ($i = $at; $i < $size; $i++) {
+                $c = $text[$i];
+                if ($c === '"') {
+                    $i = self::valueEnd($text, $i) - 1;
+                } elseif ($c === '{' || $c === '[') {
+                    $depth++;
+                } elseif (($c === '}' || $c === ']') && --$depth === 0) {
+                    return $i + 1;
+                }
+            }
+
+            return $size;
+        }
+
+        return $at + strcspn($text, self::ENDS, $at);
+    }
+
+    private static function cued(string $cues, ?string $value = null): string
+    {
+        $value ??= self::SCRUBBED . '|' . self::NUMBER;
+
+        return '(\b(?:' . $cues . ')' . self::SUFFIX . ')(' . $value . ')';
     }
 
     /**
@@ -145,17 +237,37 @@ final class Health
         $capitalized = "{$word}(?:[ \\t]{1,8}{$word}){0,3}";
         $name = '(?:' . $capitalized . '|' . self::LOWER . self::LETTER . '*(?:[ \t]{1,8}' . self::LOWER . self::LETTER . '*)?)';
         [$month, $day, $over89] = [self::MONTH, self::DAY, self::OVER_89];
+        [$scrubbed, $numbered, $media, $mbi, $hex] = [self::SCRUBBED, self::NUMBERED, self::MEDIA, self::MBI, self::HEX];
         $list = [
             ['url', '()(\b(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)[^ \t\r\n"\'<>]{0,2048}[^ \t\r\n"\'<>.,;:!?)\]])'],
-            ['id', '(\b(?:MRN|NHS|NPI|VIN|[Mm]edical[ \t]{1,8}[Rr]ecord|[Mm]ember|[Pp]olicy|[Aa]ccount|[Aa]cct|[Ll]icen[cs]e|[Pp]atient|[Cc]laim|[Ss]ubscriber|[Bb]eneficiary|[Ii]nsurance|[Hh]ealth[ \t]{1,8}[Pp]lan|[Cc]ertificate|[Ss]erial|[Pp]late)(?:[ \t]{0,8}(?:ID|Id|id|[Nn]o\.?|[Nn]umber|\#))?[ \t]{0,8}[:\#=]?[ \t]{0,8})(\d[A-Za-z0-9-]{2,40}|[A-Za-z]{1,4}-?\d[A-Za-z0-9-]{1,40})'],
+            ['photo', "()(\\bdata:(?:image|video){$media})"],
+            ['biometric', "()(\\bdata:audio{$media})"],
+            ['biometric', '(\b(?:[Ff]ingerprint|[Ff]ace[ \t]?print|[Vv]oice[ \t]?print|[Rr]etinal?[ \t]{1,8}scan|[Ii]ris[ \t]{1,8}scan|[Bb]iometric)(?:[ \t]{1,8}(?:ID|[Tt]emplate|[Hh]ash|[Dd]ata))?[ \t]{0,8}[:=][ \t]{0,8})([^ \t\r\n"\',;]{4,2048})'],
+            ['fax', self::cued('FAX|[Ff]ax', $scrubbed . '|' . self::DIALED)],
+            ['phone', self::cued('PHONE|[Pp]hone|[Tt]elephone|TEL|[Tt]el\.?|[Mm]obile|[Cc]ell[ \t]?[Pp]hone|[Cc]ontact[ \t]{1,8}[Nn]umber', self::DIALED)],
+            ['ssn', self::cued('SSN|[Ss]ocial[ \t]{1,8}[Ss]ecurity', '\d{3}[ \t-]?\d{2}[ \t-]?\d{4}\b')],
+            ['mrn', self::cued('MRN|NHS|[Mm]edical[ \t]{1,8}[Rr]ecords?|[Pp]atient')],
+            ['health-plan', self::cued("[Mm]ember|[Pp]olicy|[Ss]ubscriber|[Bb]eneficiary|[Ii]nsurance|[Hh]ealth[ \\t]{1,8}[Pp]lan|[Cc]laim|MBI|[Mm]edica(?:re|id){$numbered}|[Gg]roup{$numbered}")],
+            ['health-plan', "()(\\b[1-9][{$mbi}][{$mbi}0-9]\\d-?[{$mbi}][{$mbi}0-9]\\d-?[{$mbi}]{2}\\d{2}\\b)"],
+            ['account', self::cued('[Aa]ccount|[Aa]cct|[Ii]nvoice')],
+            ['vehicle', self::cued("VIN|[Vv]ehicle|[Ll]icen[cs]e[ \\t]{1,8}[Pp]late|[Pp]late|[Rr]egistration{$numbered}", $scrubbed . '|' . self::PLATE)],
+            ['license', self::cued('[Ll]icen[cs]e|[Cc]ertificate|[Pp]assport|DEA|NPI')],
+            ['device', self::cued('[Ss]erial|S/N|SN|[Dd]evice|UDI|IMEI')],
+            ['device', '()(\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b)'],
+            ['ip', "()(\\b(?:{$hex}:){7}{$hex}\\b|\\b(?:{$hex}:){1,7}:{$hex}(?::{$hex}){0,6}\\b)"],
+            ['id', self::cued("ID|[Ii]dentifier|[Cc]ase{$numbered}|[Rr]eference{$numbered}|[Tt]ax{$numbered}", self::NUMBER)],
             ['id', '()(\b[A-Za-z]{0,3}\d{6,}\b)'],
+            ['vehicle', '()(\b[A-HJ-NPR-Z0-9]{8}[0-9X][A-HJ-NPR-Z0-9]{2}\d{6}\b)'],
             ['date', '()(\b(?:\d{4}[/.-]\d{1,2}[/.-]\d{1,2}(?:T\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))\b)'],
             ['date', "()(\\b(?:{$month}[ \\t]{1,8}{$day}(?:,?[ \\t]{1,8}\\d{4})?|{$day}[ \\t]{1,8}(?:of[ \\t]{1,8})?{$month}(?:,?[ \\t]{1,8}\\d{4})?|{$month},?[ \\t]{1,8}\\d{4})\\b)"],
+            ['date', '(\b(?:[Aa]dmitted|[Dd]ischarged|[Dd]ied|[Bb]orn|DOB|[Dd]ate[ \t]{1,8}of[ \t]{1,8}(?:[Bb]irth|[Dd]eath|[Aa]dmission|[Dd]ischarge|[Ss]ervice))(?:[ \t]{1,8}on)?[ \t]{0,8}:?[ \t]{0,8})(\d{1,2}[/-]\d{1,2}\b)'],
             ['age', "()(\\b{$over89}[ \\t-]{0,8}(?:[Yy]ears?|[Yy]rs?|[Yy]/?[Oo])(?:[ \\t-]{0,8}[Oo]ld)?\\b)"],
             ['age', "(\\b[Aa]ged?[ \\t]{0,8}:?[ \\t]{0,8})({$over89}\\b)"],
             ['address', '()(\b\d{1,6}[A-Za-z]?[ \t]{1,8}(?:[A-Z0-9][A-Za-z0-9.\'-]*[ \t]{1,8}){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Close|Crescent|Parkway|Pkwy|Highway|Hwy|Square|Sq|Circle|Cir|street|avenue|road|lane|drive|court|way|place)\b\.?)'],
             ['address', '(\b(?:(?:ZIP|[Zz]ip)(?:[ \t]?[Cc]ode)?|[Pp]ost(?:al)?[ \t]?[Cc]ode)[ \t]{0,8}:?[ \t]{0,8})(\d{5}(?:-\d{4})?\b|[A-Z]{1,2}\d[A-Z\d]?[ \t]?\d[A-Z]{2}\b)'],
             ['address', '()(\b[A-Z]{2}[ \t]{1,8}\d{5}(?:-\d{4})?\b|\b[A-Z]{1,2}\d[A-Z\d]?[ \t]\d[A-Z]{2}\b)'],
+            ['address', "(\\b(?:[Cc]ity|[Tt]own|[Cc]ounty|[Pp]recinct)[ \\t]{0,8}[:=][ \\t]{0,8}|\\b(?:[Ll]ives?|[Ll]iving|[Rr]esides?|[Rr]esiding)[ \\t]{1,8}in[ \\t]{1,8})({$capitalized})"],
+            ['address', "()(\\b(?:{$word}[ \\t]{1,8}){1,3}(?:County|Parish|Borough)\\b)"],
             ['name', "(\\b(?:Mr|Mrs|Ms|Miss|Mx|[Dd]r|Prof|Mme|Mlle|Sr|Sra|Herr|Frau)\\.?[ \\t]{1,8})({$capitalized})"],
             ['name', "(\\b(?:[Mm]y[ \\t]{1,8}name[ \\t]{1,8}is|[Mm]y[ \\t]{1,8}name's|[Nn]ame[ \\t]{1,8}is|[Cc]all[ \\t]{1,8}me|(?:[Ff]ull|[Ff]irst|[Ll]ast|[Mm]iddle|[Gg]iven|[Ff]amily|[Mm]aiden|[Pp]atient)?[ \\t]{0,8}[Nn]ame[ \\t]{0,8}[:=]|[Pp]atient[ \\t]{0,8}[:=]|[Ss]urname[ \\t]{0,8}[:=]?)[ \\t]{0,8})({$name})"],
             ['name', "(\\b(?:I[ \\t]{1,8}am|I'm|I\\xE2\\x80\\x99m|[Tt]his[ \\t]{1,8}is|[Nn]amed|[Cc]alled|[Pp]atient|[Ss]on|[Dd]aughter|[Ww]ife|[Hh]usband|[Mm]other|[Ff]ather|[Bb]rother|[Ss]ister|[Mm]om|[Mm]um|[Dd]ad|[Pp]artner|[Cc]aregiver|[Cc]arer|[Gg]rand(?:mother|father|ma|pa)|[Ff]riend|[Nn]urse|[Dd]octor|[Hh]i|[Hh]ello|[Hh]ey|[Dd]ear|[Tt]hanks|[Tt]hank[ \\t]{1,8}you)[ \\t]{0,8},?[ \\t]{1,8})({$capitalized})"],

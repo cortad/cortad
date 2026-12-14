@@ -207,12 +207,12 @@ module Cortad
       end
     end
 
-    # Everything under a key that names a person, a birth date, an address or a record number.
+    # Everything under a key Health.keyed names, kept names too. A keyed key further down gives its own label.
     def whole(value, label)
       case value
       when "" then value
       when String, Integer, Float, Number then "[redacted:#{label}]"
-      when Hash then value.to_h { |k, v| [k, KEEP[k] && v.is_a?(String) ? emails(v) : whole(v, label)] }
+      when Hash then value.to_h { |k, v| [k, whole(v, Health.keyed(k) || label)] }
       when Array then value.map { whole(_1, label) }
       else value
       end

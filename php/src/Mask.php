@@ -137,7 +137,7 @@ final class Mask
         return $value;
     }
 
-    /** Everything under a key that names a person, a birth date, an address or a record number. */
+    /** Everything under a key Health::keyed names, kept names too. A keyed key further down gives its own label. */
     private static function whole(mixed $value, string $label): mixed
     {
         if ($value === '') {
@@ -148,14 +148,14 @@ final class Mask
         }
         if ($value instanceof \stdClass) {
             foreach ($value as $name => $item) {
-                $value->{$name} = isset(self::keep()[(string) $name]) && is_string($item) ? self::emails($item) : self::whole($item, $label);
+                $value->{$name} = self::whole($item, Health::keyed((string) $name) ?? $label);
             }
 
             return $value;
         }
         if (is_array($value)) {
             foreach ($value as $name => $item) {
-                $value[$name] = is_string($name) && isset(self::keep()[$name]) && is_string($item) ? self::emails($item) : self::whole($item, $label);
+                $value[$name] = self::whole($item, (is_string($name) ? Health::keyed($name) : null) ?? $label);
             }
         }
 
