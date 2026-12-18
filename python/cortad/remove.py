@@ -105,7 +105,7 @@ def _uninstall_python(dir):
 def _delete_preview(session):
     request = urllib.request.Request(f"{session['api']}/v1/setup/preview", method="DELETE", headers={"authorization": f"Bearer {session['session']}", "user-agent": f"cortad/{VERSION} python"})
     try:
-        with urllib.request.urlopen(request, timeout=_TIMEOUT_S):
-            return True
-    except (urllib.error.URLError, OSError):
+        with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as res:
+            return (json.loads(res.read() or b"{}").get("deleted") or 0) > 0
+    except (urllib.error.URLError, OSError, ValueError):
         return False

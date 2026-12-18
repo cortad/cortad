@@ -31,9 +31,11 @@ class Deleted(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         self.seen.append((self.path, self.headers.get("authorization")))
+        body = b'{"deleted": 1}'
         self.send_response(200)
-        self.send_header("content-length", "0")
+        self.send_header("content-length", str(len(body)))
         self.end_headers()
+        self.wfile.write(body)
 
     def log_message(self, *args):
         pass

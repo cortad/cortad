@@ -79,7 +79,7 @@ function uninstallPython(dir) {
 async function deletePreview(session) {
   try {
     const res = await fetch(`${session.api}/v1/setup/preview`, { method: "DELETE", headers: { authorization: `Bearer ${session.session}` }, signal: AbortSignal.timeout(30_000) });
-    return res.ok;
+    return res.ok && ((await res.json())?.deleted ?? 0) > 0;
   } catch {
     return false;
   }
