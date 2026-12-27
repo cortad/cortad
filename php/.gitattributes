@@ -1,0 +1,5 @@
+# What composer install fetches: the package, without its tests.
+/tests export-ignore
+/phpunit.xml export-ignore
+/composer.lock export-ignore
+/.gitattributes export-ignore

@@ -1,0 +1,1 @@
+{ "name": "helpdesk", "description": "Helpdesk answers questions about Acme's broadband plans.", "dependencies": { "express": "4.21.0", "openai": "4.80.0", "@opentelemetry/sdk-node": "0.57.0" } }

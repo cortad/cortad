@@ -1,0 +1,5 @@
+{
+  "name": "acme-claims",
+  "description": "Acme Claims helps policyholders file and follow motor insurance claims.",
+  "dependencies": { "next": "15.1.0", "ai": "5.0.0", "@ai-sdk/openai": "2.0.0", "zod": "3.24.0", "langfuse": "3.30.0", "posthog-js": "1.200.0" }
+}

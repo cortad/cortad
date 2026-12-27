@@ -1,0 +1,70 @@
+{
+  "name": "cortad",
+  "version": "3.5.0",
+  "description": "Adds Cortad Deming to an AI app.",
+  "type": "module",
+  "main": "./js/deming.cjs",
+  "types": "./js/index.d.ts",
+  "bin": {
+    "cortad": "js/cli.mjs"
+  },
+  "exports": {
+    ".": {
+      "require": {
+        "types": "./js/index.d.cts",
+        "default": "./js/deming.cjs"
+      },
+      "default": {
+        "types": "./js/index.d.ts",
+        "default": "./js/deming.mjs"
+      }
+    },
+    "./register": {
+      "require": {
+        "types": "./js/register.d.cts",
+        "default": "./js/register.cjs"
+      },
+      "default": {
+        "types": "./js/register.d.ts",
+        "default": "./js/register.mjs"
+      }
+    },
+    "./raw": {
+      "types": "./js/raw.d.ts",
+      "default": "./js/raw.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "register": [
+        "./js/register.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "js/",
+    "rules.json",
+    "words.json",
+    "README.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://cortad.com",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cortad/cortad.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cortad/cortad/issues"
+  }
+}

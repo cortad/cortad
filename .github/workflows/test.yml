@@ -1,0 +1,244 @@
+name: Test
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        node: ["22", "24", "26"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: The SDKs the tests run against
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: test
+      - run: node --test test/*.test.mjs
+      - name: Speed, against its budget
+        run: node test/bench.mjs
+      - name: Speed of the register line, against its budget
+        run: node test/bench-capture.mjs
+
+  runtimes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+      - name: The SDKs the tests run against
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: test
+      - name: A turn per request under Bun, through node:http and Bun.serve
+        run: bun test/runtimes.mjs
+      - name: A turn per request under Deno, through node:http and Deno.serve
+        run: deno run -A test/runtimes.mjs
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: The SDKs the tests run against
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --require-virtualenv -r test/python/requirements.txt
+      - run: .venv/bin/python test/python/test_runtime.py
+      - run: .venv/bin/python test/python/test_capture.py
+      - run: .venv/bin/python test/python/test_clients.py
+      - run: .venv/bin/python test/python/test_realtime.py
+      - run: .venv/bin/python test/python/test_servers.py
+      - run: .venv/bin/python test/python/test_requests.py
+      - run: .venv/bin/python test/python/test_stdlib.py
+      - run: .venv/bin/python test/python/test_cli.py
+      - run: .venv/bin/python test/python/test_grpc.py
+      - run: .venv/bin/python test/python/test_sockets.py
+      - name: Speed of import cortad.auto, against its budget
+        run: .venv/bin/python test/python/bench_capture.py
+
+  python-oldest:
+    # Python 3.9 builds stop at Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - name: The capture on the standard library alone, on the oldest Python cortad supports
+        run: python test/python/test_stdlib.py
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        go: ["1.19", "stable"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Capture, under the race detector
+        run: go vet ./... && go test -race -count=1 ./...
+        working-directory: go
+      - name: Overhead against its budget
+        run: go test -run TestOverheadBudgets -count=1 .
+        working-directory: go
+
+  go-sdks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: openai-go, go-openai, Anthropic, Gemini and langchaingo, each turn read back by js/raw.mjs
+        run: go test -count=1 ./...
+        working-directory: go/sdktest
+
+  php:
+    # The oldest PHP the package supports and the newest stable one; setup-php's 8.6 is a nightly.
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.1", "8.5"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: json, zlib, openssl
+          tools: composer:v2
+          coverage: none
+      - name: php-fpm, which the process tests speak FastCGI to, comes with setup-php's build
+        run: /usr/sbin/php-fpm${{ matrix.php }} -v
+      - name: The locked dependencies, or on PHP 8.1, which no supported Laravel runs on, the newest without Laravel
+        run: |
+          if [ "${{ matrix.php }}" = "8.1" ]; then
+            composer remove --dev --no-update laravel/framework openai-php/laravel
+            composer update --no-interaction --no-progress --prefer-dist
+          else composer install --no-interaction --no-progress --prefer-dist; fi
+        working-directory: php
+      - name: Unit, process and real SDK tests, Laravel included where it runs
+        run: vendor/bin/phpunit --testsuite unit,process,sdk ${{ matrix.php == '8.1' && '--exclude-group laravel' || '' }}
+        working-directory: php
+      - name: Overhead against its budgets
+        run: composer bench
+        working-directory: php
+
+  dotnet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - name: Capture, hostile input and overhead against its budget (CI is set, so the budget test runs)
+        run: dotnet test test/Cortad.Tests -c Release
+        working-directory: dotnet
+      - name: OpenAI, Microsoft.Extensions.AI and Anthropic, each turn read back by js/raw.mjs
+        run: dotnet test test/Cortad.SdkTests -c Release
+        working-directory: dotnet
+
+  ruby:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.2", "3.3", "4.0"]
+    defaults:
+      run:
+        working-directory: ruby
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: false
+      - name: Gems the tests run against
+        run: |
+          bundle config set --local path vendor/bundle
+          bundle install
+      - name: Capture, masking, hostile input and overhead against its budget (CI is set, so the budget test runs)
+        run: bundle exec rake test
+      - name: The real SDKs and Rails, against the stand-in server; the official gems need 3.3
+        if: matrix.ruby != '3.2'
+        run: |
+          BUNDLE_PATH="$PWD/vendor/bundle" BUNDLE_GEMFILE="$PWD/test/rails/Gemfile" bundle install
+          bundle exec rake sdk
+
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["17", "26"]
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Capture, masking, hostile input and the classpath of a plain Spring app
+        run: mvn --batch-mode --no-transfer-progress -pl cortad test
+      - name: Overhead against its budgets
+        run: mvn --batch-mode --no-transfer-progress -pl cortad test -Dtest=BudgetTest -Dcortad.budgets=1
+      - name: Spring Boot 4, Spring AI 2, LangChain4j and openai-java, each turn read back by js/raw.mjs
+        run: mvn --batch-mode --no-transfer-progress -pl sdktest -am test -Dtest='*SdkTest' -Dsurefire.failIfNoSpecifiedTests=false
+      - name: Spring Boot 3, Spring AI 1, LangChain4j and openai-java, each turn read back by js/raw.mjs
+        run: mvn --batch-mode --no-transfer-progress -pl sdktest -am test -Pboot3 -Dtest='*SdkTest' -Dsurefire.failIfNoSpecifiedTests=false

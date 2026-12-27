@@ -1,0 +1,182 @@
+[
+ {
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "host": "api.openai.com",
+  "api": "openai.chat"
+ },
+ {
+  "method": "POST",
+  "path": "/openai/deployments/gpt4/chat/completions",
+  "host": "x.openai.azure.com",
+  "api": "openai.chat"
+ },
+ {
+  "method": "POST",
+  "path": "/v1/completions",
+  "host": "api.together.xyz",
+  "api": "completion"
+ },
+ {
+  "method": "POST",
+  "path": "/v1/responses",
+  "host": "api.openai.com",
+  "api": "openai.responses"
+ },
+ {
+  "method": "POST",
+  "path": "/v1/messages",
+  "host": "api.anthropic.com",
+  "api": "anthropic.messages"
+ },
+ {
+  "method": "POST",
+  "path": "/v1beta/models/gemini-2.5-flash:generateContent",
+  "host": "generativelanguage.googleapis.com",
+  "api": "google.generate"
+ },
+ {
+  "method": "POST",
+  "path": "/v1beta/models/gemini-2.5-flash:streamGenerateContent",
+  "host": "generativelanguage.googleapis.com",
+  "api": "google.generate"
+ },
+ {
+  "method": "POST",
+  "path": "/v1/projects/p/locations/us/publishers/anthropic/models/claude:rawPredict",
+  "host": "us-aiplatform.googleapis.com",
+  "api": "vertex.raw"
+ },
+ {
+  "method": "POST",
+  "path": "/v1/projects/p/locations/us/publishers/anthropic/models/claude:streamRawPredict",
+  "host": "us-aiplatform.googleapis.com",
+  "api": "vertex.raw"
+ },
+ {
+  "method": "POST",
+  "path": "/api/chat",
+  "host": "localhost:11434",
+  "api": "ollama.chat"
+ },
+ {
+  "method": "POST",
+  "path": "/api/generate",
+  "host": "localhost:11434",
+  "api": "completion"
+ },
+ {
+  "method": "POST",
+  "path": "/v2/chat",
+  "host": "api.cohere.com",
+  "api": "cohere.chat"
+ },
+ {
+  "method": "POST",
+  "path": "/v1/chat",
+  "host": "api.cohere.ai",
+  "api": "cohere.chat"
+ },
+ {
+  "method": "POST",
+  "path": "/generate",
+  "host": "tgi.local:8080",
+  "api": "completion"
+ },
+ {
+  "method": "POST",
+  "path": "/generate_stream",
+  "host": "tgi.local:8080",
+  "api": "completion"
+ },
+ {
+  "method": "POST",
+  "path": "/model/anthropic.claude-3-haiku/converse",
+  "host": "bedrock-runtime.us-east-1.amazonaws.com",
+  "api": "bedrock.converse"
+ },
+ {
+  "method": "POST",
+  "path": "/model/anthropic.claude-3-haiku/converse-stream",
+  "host": "bedrock-runtime.us-east-1.amazonaws.com",
+  "api": "bedrock.converse"
+ },
+ {
+  "method": "POST",
+  "path": "/model/amazon.nova-pro/invoke",
+  "host": "bedrock-runtime.us-east-1.amazonaws.com",
+  "api": "bedrock.invoke"
+ },
+ {
+  "method": "POST",
+  "path": "/model/x/invoke-with-response-stream",
+  "host": "bedrock-runtime.us-east-1.amazonaws.com",
+  "api": "bedrock.invoke"
+ },
+ {
+  "method": "POST",
+  "path": "/models/meta-llama/Llama-3-8B",
+  "host": "api-inference.huggingface.co",
+  "api": "completion"
+ },
+ {
+  "method": "POST",
+  "path": "/models/meta-llama/Llama-3-8B",
+  "host": "example.com",
+  "api": null
+ },
+ {
+  "method": "GET",
+  "path": "/v1/chat/completions",
+  "host": "api.openai.com",
+  "api": null
+ },
+ {
+  "method": "POST",
+  "path": "/v1/embeddings",
+  "host": "api.openai.com",
+  "api": null
+ },
+ {
+  "method": "POST",
+  "path": "/v1/images/generations",
+  "host": "api.openai.com",
+  "api": null
+ },
+ {
+  "method": "POST",
+  "path": "/search",
+  "host": "search.local",
+  "api": null
+ },
+ {
+  "method": "POST",
+  "path": "/v1/audio/transcriptions",
+  "host": "api.openai.com",
+  "api": null
+ },
+ {
+  "method": "POST",
+  "path": "/v1/chat/completions/extra",
+  "host": "api.openai.com",
+  "api": null
+ },
+ {
+  "method": "POST",
+  "path": "/inference/v1/chat/completions",
+  "host": "api.fireworks.ai",
+  "api": "openai.chat"
+ },
+ {
+  "method": "POST",
+  "path": "/openai/v1/chat/completions",
+  "host": "api.groq.com",
+  "api": "openai.chat"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/chat/completions",
+  "host": "openrouter.ai",
+  "api": "openai.chat"
+ }
+]

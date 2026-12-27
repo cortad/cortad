@@ -1,0 +1,11 @@
+source "https://rubygems.org"
+
+gem "cortad", path: "../..", require: "cortad/auto"
+
+gem "actionpack", require: false
+gem "minitest", require: false
+gem "rack", require: false
+gem "rackup", require: false
+gem "railties", require: false
+gem "ruby-openai", require: "openai"
+gem "webrick", require: false

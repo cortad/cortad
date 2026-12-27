@@ -1,0 +1,41 @@
+name: Publish to NuGet
+
+# The package's versions run apart from npm's, so they are tagged dotnet-v<version>.
+on:
+  push:
+    tags: ["dotnet-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Trusted publishing: NuGet accepts this workflow in this environment and holds no key of ours.
+    environment: nuget
+    permissions:
+      id-token: write
+    defaults:
+      run:
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - name: The tag is the version in Cortad.csproj
+        run: test "dotnet-v$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' src/Cortad/Cortad.csproj)" = "$GITHUB_REF_NAME"
+      - name: Tests
+        run: |
+          dotnet test test/Cortad.Tests -c Release
+          dotnet test test/Cortad.SdkTests -c Release
+      - run: dotnet pack src/Cortad -c Release -o out
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: cortad
+      - run: dotnet nuget push 'out/*.nupkg' --api-key '${{ steps.login.outputs.NUGET_API_KEY }}' --source https://api.nuget.org/v3/index.json
